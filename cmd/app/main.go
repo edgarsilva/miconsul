@@ -156,7 +156,7 @@ func bootstrapServer(ctx context.Context) (bootstrapResult, error) {
 	})
 
 	fmt.Println(" Opening object store...")
-	objectStore, err := server.NewObjectStore(env)
+	objectStore, err := server.NewObjectStore(ctx, env)
 	if err != nil {
 		log.Printf("failed to initialize object store: %v", err)
 		return result, err

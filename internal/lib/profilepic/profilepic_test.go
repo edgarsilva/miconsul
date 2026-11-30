@@ -161,7 +161,7 @@ func (r *recordingStore) Put(_ context.Context, key string, body io.Reader, size
 	return nil
 }
 
-func (r *recordingStore) Open(context.Context, string) (objstore.Object, error) {
+func (r *recordingStore) Get(context.Context, string) (objstore.Object, error) {
 	return objstore.Object{}, objstore.ErrNotFound
 }
 
@@ -208,9 +208,9 @@ func TestPutThroughDiskStore(t *testing.T) {
 	if err := Put(t.Context(), disk, "users/u1_avatar", uploadHeader(t, "me.png", []byte("\x89PNG\r\n\x1a\n"))); err != nil {
 		t.Fatalf("Put: %v", err)
 	}
-	obj, err := disk.Open(t.Context(), "users/u1_avatar")
+	obj, err := disk.Get(t.Context(), "users/u1_avatar")
 	if err != nil {
-		t.Fatalf("Open: %v", err)
+		t.Fatalf("Get: %v", err)
 	}
 	defer func() { _ = obj.Body.Close() }()
 

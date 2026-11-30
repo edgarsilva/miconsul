@@ -90,9 +90,9 @@ func (d *Disk) Put(_ context.Context, key string, body io.Reader, _ int64, _ str
 	return nil
 }
 
-// Open returns the file for key. Its content type comes from the file
+// Get returns the file for key. Its content type comes from the file
 // extension, or from the first bytes when there is no known extension.
-func (d *Disk) Open(_ context.Context, key string) (Object, error) {
+func (d *Disk) Get(_ context.Context, key string) (Object, error) {
 	if !ValidKey(key) {
 		return Object{}, ErrInvalidKey
 	}

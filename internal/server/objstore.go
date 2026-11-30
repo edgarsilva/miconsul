@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"fmt"
 
@@ -8,13 +9,9 @@ import (
 	"miconsul/internal/lib/objstore"
 )
 
-// ErrObjectStoreBackendNotImplemented is returned by NewObjectStore for a backend
-// that has no implementation yet.
-var ErrObjectStoreBackendNotImplemented = errors.New("object store backend is not implemented")
-
 // NewObjectStore returns the object store for env.ObjectStoreBackend: files under
-// env.AssetsDir for disk.
-func NewObjectStore(env *appenv.Env) (objstore.Store, error) {
+// env.AssetsDir for disk, the bucket env.S3Bucket for s3.
+func NewObjectStore(ctx context.Context, env *appenv.Env) (objstore.Store, error) {
 	if env == nil {
 		return nil, errors.New("environment config is required")
 	}
@@ -28,7 +25,19 @@ func NewObjectStore(env *appenv.Env) (objstore.Store, error) {
 
 		return store, nil
 	case appenv.ObjectStoreBackendS3:
-		return nil, fmt.Errorf("%w: %s", ErrObjectStoreBackendNotImplemented, env.ObjectStoreBackend)
+		store, err := objstore.NewS3(ctx, objstore.S3Config{
+			Endpoint:  env.S3Endpoint,
+			AccessKey: env.S3AccessKey,
+			SecretKey: env.S3SecretKey,
+			Region:    env.S3Region,
+			Bucket:    env.S3Bucket,
+			UseSSL:    env.S3UseSSL,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("create s3 object store: %w", err)
+		}
+
+		return store, nil
 	default:
 		return nil, fmt.Errorf("unknown object store backend %q", env.ObjectStoreBackend)
 	}

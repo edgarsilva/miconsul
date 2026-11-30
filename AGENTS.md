@@ -95,6 +95,7 @@ Name data-access methods `<GormVerb><Model>[By<Field>]`, verb first. Exported or
 - A domain action that is not plain CRUD keeps its domain verb (`ConfirmAppointment`, `clearUserConfirmToken`).
 - No `With` suffix. No resource-first prefix (`userFetch`); the model name follows the verb.
 - Normalizers are `normalize<Model>` (`normalizeClinic`).
+- Object store calls (`objstore.Store`) use the S3 verbs `Put`, `Get` and `Delete`, and so do the helpers that make them (`PutProfilePic`, `deleteReplacedPic`). Never `Save`, `Open`, `Remove` or `Fetch` for them. HTTP response helpers keep Fiber's verbs (`SendObject`).
 
 ## Code Rules
 

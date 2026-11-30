@@ -367,7 +367,7 @@ func TestAttachClinicPicDeletesTheReplacedFile(t *testing.T) {
 	if got == "" || got == clinic.ProfilePic {
 		t.Fatalf("picture = %q, want the new one", got)
 	}
-	if _, err := svc.ObjectStore.Open(t.Context(), ProfilePicKey(oldName)); !errors.Is(err, objstore.ErrNotFound) {
+	if _, err := svc.ObjectStore.Get(t.Context(), ProfilePicKey(oldName)); !errors.Is(err, objstore.ErrNotFound) {
 		t.Errorf("old picture still exists: %v", err)
 	}
 	dir := filepath.Join(assetsDir, "clinics")

@@ -20,9 +20,9 @@ type Store interface {
 	// Put stores size bytes from body under key with the given content type,
 	// replacing any object already there.
 	Put(ctx context.Context, key string, body io.Reader, size int64, contentType string) error
-	// Open returns the object under key. The caller closes Object.Body. It
+	// Get returns the object under key. The caller closes Object.Body. It
 	// returns ErrNotFound when there is no such object.
-	Open(ctx context.Context, key string) (Object, error)
+	Get(ctx context.Context, key string) (Object, error)
 	// Delete removes the object under key. A missing object is not an error.
 	Delete(ctx context.Context, key string) error
 }

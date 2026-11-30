@@ -8,6 +8,8 @@ services:
         condition: service_started
       valkey:
         condition: service_started
+      rustfs:
+        condition: service_healthy
     volumes:
       - ./store:/app/store
     ports:
@@ -29,6 +31,27 @@ services:
       VALKEY_HOST: ${VALKEY_HOST:-valkey}
       VALKEY_PORT: ${VALKEY_PORT:-6379}
       VALKEY_DB: ${VALKEY_DB:-0}
+      OBJECT_STORE_BACKEND: s3
+      S3_ENDPOINT: rustfs:9000
+      S3_USE_SSL: "false"
+      S3_REGION: ""
+
+  rustfs:
+    image: rustfs/rustfs:1.0.7
+    ports:
+      - 9000:9000
+      - 9001:9001
+    environment:
+      RUSTFS_ACCESS_KEY: ${S3_ACCESS_KEY:-}
+      RUSTFS_SECRET_KEY: ${S3_SECRET_KEY:-}
+    volumes:
+      - rustfs-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9000/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   lgtm:
     image: grafana/otel-lgtm:latest
@@ -52,3 +75,4 @@ services:
 volumes:
   lgtm-data:
   valkey-data:
+  rustfs-data:
