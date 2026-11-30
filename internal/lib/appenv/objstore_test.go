@@ -30,7 +30,7 @@ func TestNewRejectsUnknownObjectStoreBackend(t *testing.T) {
 
 func TestNewRequiresS3SettingsForS3Backend(t *testing.T) {
 	setRequiredEnv(t)
-	clearEnv(t, "S3_ENDPOINT", "S3_ACCESS_KEY", "S3_SECRET_KEY", "S3_BUCKET")
+	clearEnv(t, "S3_ENDPOINT", "S3_ACCESS_KEY", "S3_SECRET_KEY", "S3_BUCKET", "S3_USE_SSL")
 	t.Setenv("OBJECT_STORE_BACKEND", "s3")
 
 	_, err := New()
