@@ -44,6 +44,11 @@
   - Add Facebook Messenger provider integration.
   - Define per-channel opt-in/opt-out + fallback policy (email as default fallback).
 
+- [audit/idempotency] Libraries with side effects are idempotent
+  - [ ] List every library and helper that writes, deletes or sends (object store `Put`/`Delete`, mailer, jobs, notifications).
+  - [ ] Check each one: repeating a call with the same input leaves the same state and sends nothing twice.
+  - [ ] Fix the ones that are not, with a test per library.
+
 - [feature/storage] Object storage uploads for images (RustFS S3-compatible)
   - Define storage abstraction and configuration wiring for local disk vs S3-compatible backends.
   - Upload and retrieval path for patient/profile images via RustFS.
