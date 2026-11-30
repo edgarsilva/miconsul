@@ -28,16 +28,16 @@ func hasUnsupportedProfilePic(c fiber.Ctx) bool {
 	return errors.Is(profilepic.CheckType(upload.Filename), profilepic.ErrUnsupportedType)
 }
 
-// SaveProfilePic stores the uploaded profilePic in store as the user's avatar
+// PutProfilePic stores the uploaded profilePic in store as the user's avatar
 // and returns the URL path that serves it.
-func SaveProfilePic(c fiber.Ctx, store objstore.Store, user models.User) (string, error) {
-	return saveUpload(c, store, user, "_avatar", "/profile/avatar")
+func PutProfilePic(c fiber.Ctx, store objstore.Store, user models.User) (string, error) {
+	return putUpload(c, store, user, "_avatar", "/profile/avatar")
 }
 
-// SaveProfilePicPreview stores the uploaded profilePic in store as the user's
+// PutProfilePicPreview stores the uploaded profilePic in store as the user's
 // avatar preview and returns the URL path that serves it.
-func SaveProfilePicPreview(c fiber.Ctx, store objstore.Store, user models.User) (string, error) {
-	return saveUpload(c, store, user, "_preview", "/profile/avatar/preview")
+func PutProfilePicPreview(c fiber.Ctx, store objstore.Store, user models.User) (string, error) {
+	return putUpload(c, store, user, "_preview", "/profile/avatar/preview")
 }
 
 // ProfilePicKey returns the object key of a user picture file.
@@ -45,8 +45,8 @@ func ProfilePicKey(filename string) string {
 	return usersKeyPrefix + filename
 }
 
-// removeProfilePicFiles deletes the user's avatar and avatar preview.
-func (s service) removeProfilePicFiles(ctx context.Context, userUID string) {
+// deleteProfilePicFiles deletes the user's avatar and avatar preview.
+func (s service) deleteProfilePicFiles(ctx context.Context, userUID string) {
 	for _, suffix := range []string{"_avatar", "_preview"} {
 		err := s.ObjectStore.Delete(ctx, ProfilePicKey(userUID+suffix))
 		if err != nil {
@@ -55,7 +55,7 @@ func (s service) removeProfilePicFiles(ctx context.Context, userUID string) {
 	}
 }
 
-func saveUpload(c fiber.Ctx, store objstore.Store, user models.User, suffix, urlPath string) (string, error) {
+func putUpload(c fiber.Ctx, store objstore.Store, user models.User, suffix, urlPath string) (string, error) {
 	upload, err := c.FormFile("profilePic")
 	if err != nil {
 		return "", profilepic.FormFileError(err)

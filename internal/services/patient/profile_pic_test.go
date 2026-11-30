@@ -36,7 +36,7 @@ func TestSaveProfilePic(t *testing.T) {
 	t.Run("returns profilepic.ErrNotProvided when form file missing", func(t *testing.T) {
 		app := fiber.New()
 		app.Post("/", func(c fiber.Ctx) error {
-			_, err := SaveProfilePic(c, newTestStore(t, t.TempDir()), models.Patient{UID: "pat_1"})
+			_, err := PutProfilePic(c, newTestStore(t, t.TempDir()), models.Patient{UID: "pat_1"})
 			if !errors.Is(err, profilepic.ErrNotProvided) {
 				t.Fatalf("expected profilepic.ErrNotProvided, got %v", err)
 			}
@@ -52,7 +52,7 @@ func TestSaveProfilePic(t *testing.T) {
 	t.Run("fails when patient id is blank", func(t *testing.T) {
 		app := fiber.New()
 		app.Post("/", func(c fiber.Ctx) error {
-			_, err := SaveProfilePic(c, newTestStore(t, t.TempDir()), models.Patient{})
+			_, err := PutProfilePic(c, newTestStore(t, t.TempDir()), models.Patient{})
 			if err == nil {
 				t.Fatalf("expected missing patient id error")
 			}

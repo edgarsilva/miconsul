@@ -40,7 +40,7 @@ func closeBody(t *testing.T, obj Object) {
 	}
 }
 
-func TestDiskPutOpenDelete(t *testing.T) {
+func TestDiskPutGetDelete(t *testing.T) {
 	d, dir := newDisk(t)
 	ctx := context.Background()
 
@@ -52,9 +52,9 @@ func TestDiskPutOpenDelete(t *testing.T) {
 		t.Fatalf("expected file at the key's path: %v", err)
 	}
 
-	obj, err := d.Open(ctx, "clinics/c1_ppic_ab.png")
+	obj, err := d.Get(ctx, "clinics/c1_ppic_ab.png")
 	if err != nil {
-		t.Fatalf("Open: %v", err)
+		t.Fatalf("Get: %v", err)
 	}
 	defer closeBody(t, obj)
 
@@ -72,12 +72,12 @@ func TestDiskPutOpenDelete(t *testing.T) {
 	if err := d.Delete(ctx, "clinics/c1_ppic_ab.png"); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	if _, err := d.Open(ctx, "clinics/c1_ppic_ab.png"); !errors.Is(err, ErrNotFound) {
+	if _, err := d.Get(ctx, "clinics/c1_ppic_ab.png"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected ErrNotFound after delete, got %v", err)
 	}
 }
 
-func TestDiskOpenSniffsTypeWithoutExtension(t *testing.T) {
+func TestDiskGetSniffsTypeWithoutExtension(t *testing.T) {
 	d, _ := newDisk(t)
 	ctx := context.Background()
 
@@ -85,9 +85,9 @@ func TestDiskOpenSniffsTypeWithoutExtension(t *testing.T) {
 		t.Fatalf("Put: %v", err)
 	}
 
-	obj, err := d.Open(ctx, "users/u1_avatar")
+	obj, err := d.Get(ctx, "users/u1_avatar")
 	if err != nil {
-		t.Fatalf("Open: %v", err)
+		t.Fatalf("Get: %v", err)
 	}
 	defer closeBody(t, obj)
 
@@ -110,9 +110,9 @@ func TestDiskPutReplacesObject(t *testing.T) {
 		}
 	}
 
-	obj, err := d.Open(ctx, "users/u1_avatar")
+	obj, err := d.Get(ctx, "users/u1_avatar")
 	if err != nil {
-		t.Fatalf("Open: %v", err)
+		t.Fatalf("Get: %v", err)
 	}
 	defer closeBody(t, obj)
 
@@ -129,13 +129,13 @@ func TestDiskDeleteMissingIsNotAnError(t *testing.T) {
 	}
 }
 
-func TestDiskOpenDirectoryIsNotFound(t *testing.T) {
+func TestDiskGetDirectoryIsNotFound(t *testing.T) {
 	d, dir := newDisk(t)
 	if err := os.MkdirAll(filepath.Join(dir, "clinics"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 
-	if _, err := d.Open(context.Background(), "clinics"); !errors.Is(err, ErrNotFound) {
+	if _, err := d.Get(context.Background(), "clinics"); !errors.Is(err, ErrNotFound) {
 		t.Fatalf("expected ErrNotFound for a directory, got %v", err)
 	}
 }
@@ -145,8 +145,8 @@ func TestDiskRejectsInvalidKeys(t *testing.T) {
 	ctx := context.Background()
 
 	for _, key := range invalidKeys {
-		if _, err := d.Open(ctx, key); !errors.Is(err, ErrInvalidKey) {
-			t.Errorf("Open(%q) = %v, want ErrInvalidKey", key, err)
+		if _, err := d.Get(ctx, key); !errors.Is(err, ErrInvalidKey) {
+			t.Errorf("Get(%q) = %v, want ErrInvalidKey", key, err)
 		}
 		if err := d.Put(ctx, key, bytes.NewReader(nil), 0, ""); !errors.Is(err, ErrInvalidKey) {
 			t.Errorf("Put(%q) = %v, want ErrInvalidKey", key, err)
@@ -182,13 +182,13 @@ func TestDiskSymlinkCannotEscapeRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if obj, err := d.Open(ctx, "users/file_link"); err == nil {
+	if obj, err := d.Get(ctx, "users/file_link"); err == nil {
 		closeBody(t, obj)
-		t.Fatal("Open followed a symlink out of the root")
+		t.Fatal("Get followed a symlink out of the root")
 	}
-	if obj, err := d.Open(ctx, "users/dir_link/secret.txt"); err == nil {
+	if obj, err := d.Get(ctx, "users/dir_link/secret.txt"); err == nil {
 		closeBody(t, obj)
-		t.Fatal("Open followed a directory symlink out of the root")
+		t.Fatal("Get followed a directory symlink out of the root")
 	}
 	if err := d.Put(ctx, "users/dir_link/planted", bytes.NewReader([]byte("x")), 1, ""); err == nil {
 		t.Fatal("Put wrote through a directory symlink out of the root")
@@ -215,9 +215,9 @@ func TestDiskSymlinkInsideRootIsFollowed(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	obj, err := d.Open(ctx, "users/alias")
+	obj, err := d.Get(ctx, "users/alias")
 	if err != nil {
-		t.Fatalf("Open through an in-root symlink: %v", err)
+		t.Fatalf("Get through an in-root symlink: %v", err)
 	}
 	closeBody(t, obj)
 }
@@ -292,12 +292,12 @@ func TestDiskConcurrentUse(t *testing.T) {
 func checkWhole(t *testing.T, d *Disk, key string, mayBeMissing bool) {
 	t.Helper()
 
-	obj, err := d.Open(context.Background(), key)
+	obj, err := d.Get(context.Background(), key)
 	if errors.Is(err, ErrNotFound) && mayBeMissing {
 		return
 	}
 	if err != nil {
-		t.Errorf("Open %s: %v", key, err)
+		t.Errorf("Get %s: %v", key, err)
 		return
 	}
 	defer closeBody(t, obj)
@@ -321,9 +321,9 @@ func checkWhole(t *testing.T, d *Disk, key string, mayBeMissing bool) {
 func checkOwn(t *testing.T, d *Disk, key string, want []byte) {
 	t.Helper()
 
-	obj, err := d.Open(context.Background(), key)
+	obj, err := d.Get(context.Background(), key)
 	if err != nil {
-		t.Errorf("Open %s: %v", key, err)
+		t.Errorf("Get %s: %v", key, err)
 		return
 	}
 	defer closeBody(t, obj)

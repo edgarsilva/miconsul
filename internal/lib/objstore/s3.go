@@ -77,30 +77,24 @@ func (s *S3) Put(ctx context.Context, key string, body io.Reader, size int64, co
 	return nil
 }
 
-// Open returns the object for key. Only a missing key is ErrNotFound; any other
-// failure, access denied included, is returned wrapped.
-func (s *S3) Open(ctx context.Context, key string) (Object, error) {
+// Get returns the object for key with one GET request; its metadata comes
+// from the response headers, so no HEAD request is made. Only a missing key is
+// ErrNotFound; any other failure, access denied included, is returned wrapped.
+func (s *S3) Get(ctx context.Context, key string) (Object, error) {
 	if !ValidKey(key) {
 		return Object{}, ErrInvalidKey
 	}
 
-	obj, err := s.client.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
+	body, info, _, err := s.core().GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
+	if s3ErrorCode(err) == s3CodeNoSuchKey {
+		return Object{}, ErrNotFound
+	}
 	if err != nil {
 		return Object{}, fmt.Errorf("get object: %w", err)
 	}
 
-	info, err := obj.Stat()
-	if err != nil {
-		_ = obj.Close()
-		if s3ErrorCode(err) == s3CodeNoSuchKey {
-			return Object{}, ErrNotFound
-		}
-
-		return Object{}, fmt.Errorf("stat object: %w", err)
-	}
-
 	return Object{
-		Body:        obj,
+		Body:        body,
 		Size:        info.Size,
 		ModTime:     info.LastModified,
 		ContentType: info.ContentType,
@@ -119,6 +113,12 @@ func (s *S3) Delete(ctx context.Context, key string) error {
 	}
 
 	return nil
+}
+
+// core returns the low-level client over the same connection. Its GetObject
+// returns the body and the object's metadata from one GET request.
+func (s *S3) core() *minio.Core {
+	return &minio.Core{Client: s.client}
 }
 
 func (s *S3) ensureBucket(ctx context.Context, region string) error {

@@ -271,7 +271,7 @@ func TestHandleRemovePicDeletesTheFile(t *testing.T) {
 		t.Fatalf("remove picture: status=%d err=%v", resp.StatusCode, err)
 	}
 
-	if _, err := svc.ObjectStore.Open(t.Context(), ProfilePicKey(filename)); !errors.Is(err, objstore.ErrNotFound) {
+	if _, err := svc.ObjectStore.Get(t.Context(), ProfilePicKey(filename)); !errors.Is(err, objstore.ErrNotFound) {
 		t.Errorf("picture file still exists: %v", err)
 	}
 	saved, err := svc.TakePatientByID(t.Context(), user.ID, seed.UID)

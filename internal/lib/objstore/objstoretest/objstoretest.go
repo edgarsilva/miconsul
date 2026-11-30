@@ -27,8 +27,8 @@ func (f Failing) Put(context.Context, string, io.Reader, int64, string) error {
 	return f.Err
 }
 
-// Open returns f.Err.
-func (f Failing) Open(context.Context, string) (objstore.Object, error) {
+// Get returns f.Err.
+func (f Failing) Get(context.Context, string) (objstore.Object, error) {
 	return objstore.Object{}, f.Err
 }
 
@@ -50,9 +50,9 @@ func Run(t *testing.T, newStore NewStore) {
 		name string
 		run  func(t *testing.T, store objstore.Store, prefix string)
 	}{
-		{"PutOpenDelete", testPutOpenDelete},
+		{"PutGetDelete", testPutGetDelete},
 		{"PutReplacesObject", testPutReplaces},
-		{"OpenMissingIsNotFound", testOpenMissing},
+		{"GetMissingIsNotFound", testGetMissing},
 		{"DeleteMissingIsNotAnError", testDeleteMissing},
 		{"RejectsInvalidKeys", testInvalidKeys},
 		{"ConcurrentUse", testConcurrentUse},
@@ -70,7 +70,7 @@ func Run(t *testing.T, newStore NewStore) {
 
 var cleanupKeys = []string{"a.png"}
 
-func testPutOpenDelete(t *testing.T, store objstore.Store, prefix string) {
+func testPutGetDelete(t *testing.T, store objstore.Store, prefix string) {
 	ctx := t.Context()
 	key := prefix + "/a.png"
 	body := []byte("png-bytes")
@@ -79,9 +79,9 @@ func testPutOpenDelete(t *testing.T, store objstore.Store, prefix string) {
 		t.Fatalf("Put: %v", err)
 	}
 
-	obj, err := store.Open(ctx, key)
+	obj, err := store.Get(ctx, key)
 	if err != nil {
-		t.Fatalf("Open: %v", err)
+		t.Fatalf("Get: %v", err)
 	}
 	got, err := io.ReadAll(obj.Body)
 	closeBody(t, obj)
@@ -104,8 +104,8 @@ func testPutOpenDelete(t *testing.T, store objstore.Store, prefix string) {
 	if err := store.Delete(ctx, key); err != nil {
 		t.Fatalf("Delete: %v", err)
 	}
-	if _, err := store.Open(ctx, key); !errors.Is(err, objstore.ErrNotFound) {
-		t.Fatalf("Open after Delete = %v, want ErrNotFound", err)
+	if _, err := store.Get(ctx, key); !errors.Is(err, objstore.ErrNotFound) {
+		t.Fatalf("Get after Delete = %v, want ErrNotFound", err)
 	}
 }
 
@@ -119,9 +119,9 @@ func testPutReplaces(t *testing.T, store objstore.Store, prefix string) {
 		}
 	}
 
-	obj, err := store.Open(ctx, key)
+	obj, err := store.Get(ctx, key)
 	if err != nil {
-		t.Fatalf("Open: %v", err)
+		t.Fatalf("Get: %v", err)
 	}
 	got, err := io.ReadAll(obj.Body)
 	closeBody(t, obj)
@@ -133,9 +133,9 @@ func testPutReplaces(t *testing.T, store objstore.Store, prefix string) {
 	}
 }
 
-func testOpenMissing(t *testing.T, store objstore.Store, prefix string) {
-	if _, err := store.Open(t.Context(), prefix+"/missing.png"); !errors.Is(err, objstore.ErrNotFound) {
-		t.Fatalf("Open = %v, want ErrNotFound", err)
+func testGetMissing(t *testing.T, store objstore.Store, prefix string) {
+	if _, err := store.Get(t.Context(), prefix+"/missing.png"); !errors.Is(err, objstore.ErrNotFound) {
+		t.Fatalf("Get = %v, want ErrNotFound", err)
 	}
 }
 
@@ -155,8 +155,8 @@ func testInvalidKeys(t *testing.T, store objstore.Store, _ string) {
 		if !errors.Is(err, objstore.ErrInvalidKey) {
 			t.Errorf("Put %q = %v, want ErrInvalidKey", key, err)
 		}
-		if _, err := store.Open(ctx, key); !errors.Is(err, objstore.ErrInvalidKey) {
-			t.Errorf("Open %q = %v, want ErrInvalidKey", key, err)
+		if _, err := store.Get(ctx, key); !errors.Is(err, objstore.ErrInvalidKey) {
+			t.Errorf("Get %q = %v, want ErrInvalidKey", key, err)
 		}
 		if err := store.Delete(ctx, key); !errors.Is(err, objstore.ErrInvalidKey) {
 			t.Errorf("Delete %q = %v, want ErrInvalidKey", key, err)
@@ -177,7 +177,7 @@ func testConcurrentUse(t *testing.T, store objstore.Store, prefix string) {
 				errs <- fmt.Errorf("put %s: %w", key, err)
 				return
 			}
-			obj, err := store.Open(t.Context(), key)
+			obj, err := store.Get(t.Context(), key)
 			if err != nil {
 				errs <- fmt.Errorf("open %s: %w", key, err)
 				return

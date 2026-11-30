@@ -31,9 +31,9 @@ func hasUnsupportedProfilePic(c fiber.Ctx) bool {
 	return errors.Is(profilepic.CheckType(upload.Filename), profilepic.ErrUnsupportedType)
 }
 
-// SaveProfilePic stores the uploaded profilePic in store under a random name
+// PutProfilePic stores the uploaded profilePic in store under a random name
 // and returns the URL path that serves it.
-func SaveProfilePic(c fiber.Ctx, store objstore.Store, patient models.Patient) (string, error) {
+func PutProfilePic(c fiber.Ctx, store objstore.Store, patient models.Patient) (string, error) {
 	upload, err := c.FormFile("profilePic")
 	if err != nil {
 		return "", profilepic.FormFileError(err)
@@ -66,7 +66,7 @@ func (s service) attachPatientPic(c fiber.Ctx, userID uint, patient models.Patie
 
 	span.SetAttributes(attribute.String("patient.uid", patient.UID))
 
-	path, err := SaveProfilePic(c, s.ObjectStore, patient)
+	path, err := PutProfilePic(c, s.ObjectStore, patient)
 	if errors.Is(err, profilepic.ErrNotProvided) {
 		return patient.ProfilePic
 	}
@@ -85,14 +85,14 @@ func (s service) attachPatientPic(c fiber.Ctx, userID uint, patient models.Patie
 		return patient.ProfilePic
 	}
 
-	s.removeReplacedPic(ctx, patient, path)
+	s.deleteReplacedPic(ctx, patient, path)
 
 	return path
 }
 
-// removeReplacedPic deletes the patient's previous picture file after a new one
+// deleteReplacedPic deletes the patient's previous picture file after a new one
 // is saved. Pictures that are not stored in the object store are kept.
-func (s service) removeReplacedPic(ctx context.Context, patient models.Patient, newPath string) {
+func (s service) deleteReplacedPic(ctx context.Context, patient models.Patient, newPath string) {
 	prefix := "/patients/" + patient.UID + "/profilepic/"
 	if patient.ProfilePic == newPath || !strings.HasPrefix(patient.ProfilePic, prefix) {
 		return

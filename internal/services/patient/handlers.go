@@ -223,7 +223,7 @@ func (s *service) HandleRemovePic(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/patients", "Failed to remove profile picture", view.LevelError)
 	}
 
-	s.removeReplacedPic(c.Context(), patient, "")
+	s.deleteReplacedPic(c.Context(), patient, "")
 	patient.ProfilePic = ""
 
 	vc := view.NewCtx(c)
@@ -288,7 +288,7 @@ func (s *service) HandleProfilePic(c fiber.Ctx) error {
 		return c.SendStatus(fiber.StatusInternalServerError)
 	}
 
-	obj, err := s.ObjectStore.Open(c.Context(), ProfilePicKey(filename))
+	obj, err := s.ObjectStore.Get(c.Context(), ProfilePicKey(filename))
 	if errors.Is(err, objstore.ErrNotFound) || errors.Is(err, objstore.ErrInvalidKey) {
 		return c.SendStatus(fiber.StatusNotFound)
 	}
