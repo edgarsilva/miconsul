@@ -17,7 +17,13 @@ Minimum runtime vars for production deploy:
 
 Optional database pool limits (defaults in parentheses): `DB_MAX_OPEN_CONNS` (10), `DB_MAX_IDLE_CONNS` (5), `DB_CONN_MAX_LIFETIME` (30m), `DB_CONN_MAX_IDLE_TIME` (5m).
 
-Optional object store: `OBJECT_STORE_BACKEND` is `disk` (default, files under `ASSETS_DIR`) or `s3`. With `s3`, `S3_ENDPOINT` (host:port, no scheme), `S3_ACCESS_KEY`, `S3_SECRET_KEY` and `S3_BUCKET` are required, and startup fails naming the missing ones. `S3_USE_SSL` (false) and `S3_REGION` are optional. Use one bucket per environment (`miconsul-prod`, `miconsul-stg`, `miconsul-dev`, `miconsul-preview`); buckets cannot be renamed.
+Optional object store: `OBJECT_STORE_BACKEND` is `disk` (default, files under `ASSETS_DIR`) or `s3`. With `s3`, `S3_ENDPOINT` (host:port, no scheme), `S3_ACCESS_KEY`, `S3_SECRET_KEY` and `S3_BUCKET` are required, and startup fails naming the missing ones. `S3_USE_SSL` (false) and `S3_REGION` are optional. Use one bucket per environment (`miconsul-prod`, `miconsul-stg`, `miconsul-dev`, `miconsul-preview`, `miconsul-local`); buckets cannot be renamed. The app creates the bucket at startup when it is missing and fails to start if the store is unreachable or refuses the credentials.
+
+`docker compose up` also runs RustFS (`rustfs/rustfs:1.0.7`, data in the `rustfs-data` volume, S3 API on port 9000, console on 9001) and starts the app with `OBJECT_STORE_BACKEND=s3` against it. RustFS takes its root credentials from `S3_ACCESS_KEY` and `S3_SECRET_KEY` in `.env`, and the app uses the same values and `S3_BUCKET`; there are no defaults, and RustFS refuses to start without them.
+
+The S3 credentials need list access on the bucket: without it a missing object is reported as access denied, not as not found.
+
+The S3 contract test runs against a live service with `OBJECT_STORE_S3_TEST=1` and the `S3_*` variables set, and is skipped otherwise, CI included.
 
 Optional runtime history for `/admin/runtime` (defaults in parentheses): `RUNTIME_SAMPLE_INTERVAL` (5s) and `RUNTIME_SAMPLE_SIZE` (720 samples, one hour at the default interval). History is kept in memory per process and resets on every deploy.
 
