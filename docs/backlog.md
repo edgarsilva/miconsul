@@ -49,10 +49,12 @@
   - [ ] Check each one: repeating a call with the same input leaves the same state and sends nothing twice.
   - [ ] Fix the ones that are not, with a test per library.
 
-- [feature/object-store] Metadata, image sizes and signed URLs
-  - [ ] Local metadata table (key, URL path, content type, size, dimensions) so no object store call is needed to know what a file is; store both key and URL path.
-  - [ ] Own image library: resize for the web and serve sizes by width and DPI, later extracted like appenv.
-  - [ ] Signed URLs and uploads: check size and type with a HEAD at confirm, CORS, CSP `connect-src`. HEAD requests to the homelab RustFS intermittently answer 403 AccessDenied, so confirm HEAD on the real endpoint first.
+- [feature/object-store] Signed URLs and uploads (low priority)
+  - [ ] Browsers upload and download straight to the store with signed URLs, bypassing the handlers.
+  - [ ] Check size and type with a HEAD at confirm, configure CORS on the bucket, and add the endpoint to the CSP `connect-src`.
+
+- [feature/object-store] Own image library (very low priority, last)
+  - [ ] Resize for the web and serve sizes by width and DPI, later extracted like appenv. Needs the stored width and height from `assets`.
 
 - [feature/clinic] Validate the clinic timezone
   - [ ] Add an allowlist of the timezones a clinic can use (`libtime.Timezones`, `libtime.IsTimezone`) and reject anything else in the clinic form.
@@ -85,6 +87,7 @@
 ## Done
 
 - [feature/object-store] Uploads live in an object store behind `internal/lib/objstore`: a disk backend and an S3 backend (`minio-go`, RustFS or any S3-compatible service) chosen by `OBJECT_STORE_BACKEND`. Clinic, patient and user pictures go through it, `docker compose` runs RustFS, and `Get` uses a single GET because HEAD is unreliable on the homelab RustFS.
+- [feature/object-store] Every clinic, patient and user picture has a row in `assets` (key, URL path, content type, size, width and height read with `image.DecodeConfig`, owner type and id). The object is put first and then the row; a replace or removal deletes the row and then the object. Uploads accept JPG and PNG only; WebP is left to the image library.
 
 - [infra/ids] Record UIDs are UUIDv7 from the standard library `uuid.NewV7()`, written as 26 characters of a lowercase base32 alphabet without `i`, `l`, `o` and `u` by `newUID` in `internal/models/uid.go`: one word on double-click, sorted by creation time. The `internal/lib/xid` package, `rs/xid` and the type prefixes (`clnc`, `ptnt`, ...) are gone. Existing UIDs keep their XID form; the column is `TEXT`, so both formats live side by side. If a bare ID needs to say what it belongs to, add the entity to the telemetry instead.
 
