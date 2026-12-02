@@ -14,11 +14,12 @@ import (
 	"github.com/gofiber/fiber/v3/log"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	"gorm.io/gorm"
 )
 
 const patientsKeyPrefix = "patients/"
 
-const unsupportedPicMessage = "Unsupported picture type, use JPG, PNG or WebP"
+const unsupportedPicMessage = "Unsupported picture type, use JPG or PNG"
 
 // hasUnsupportedProfilePic reports whether the request uploads a profilePic
 // that is not a picture type.
@@ -32,28 +33,39 @@ func hasUnsupportedProfilePic(c fiber.Ctx) bool {
 }
 
 // PutProfilePic stores the uploaded profilePic in store under a random name
-// and returns the URL path that serves it.
-func PutProfilePic(c fiber.Ctx, store objstore.Store, patient models.Patient) (string, error) {
+// and returns the asset that describes it, including the URL path that serves
+// it.
+func PutProfilePic(c fiber.Ctx, store objstore.Store, patient models.Patient) (models.Asset, error) {
 	upload, err := c.FormFile("profilePic")
 	if err != nil {
-		return "", profilepic.FormFileError(err)
+		return models.Asset{}, profilepic.FormFileError(err)
 	}
 
 	if patient.UID == "" {
-		return "", errors.New("save profile pic without patient.UID")
+		return models.Asset{}, errors.New("save profile pic without patient.UID")
 	}
 
 	filename, err := profilepic.RandomName(patient.UID+"_ppic_", upload.Filename)
 	if err != nil {
-		return "", fmt.Errorf("name profile pic: %w", err)
+		return models.Asset{}, fmt.Errorf("name profile pic: %w", err)
 	}
 
-	err = profilepic.Put(c.Context(), store, ProfilePicKey(filename), upload)
+	key := ProfilePicKey(filename)
+	info, err := profilepic.Put(c.Context(), store, key, upload)
 	if err != nil {
-		return "", fmt.Errorf("save profile pic: %w", err)
+		return models.Asset{}, fmt.Errorf("save profile pic: %w", err)
 	}
 
-	return "/patients/" + patient.UID + "/profilepic/" + filename, nil
+	return models.Asset{
+		Key:         key,
+		URLPath:     "/patients/" + patient.UID + "/profilepic/" + filename,
+		ContentType: info.ContentType,
+		Size:        info.Size,
+		Width:       info.Width,
+		Height:      info.Height,
+		OwnerType:   models.AssetOwnerPatient,
+		OwnerID:     patient.ID,
+	}, nil
 }
 
 // attachPatientPic saves the uploaded profile picture and stores its path on
@@ -66,7 +78,7 @@ func (s service) attachPatientPic(c fiber.Ctx, userID uint, patient models.Patie
 
 	span.SetAttributes(attribute.String("patient.uid", patient.UID))
 
-	path, err := PutProfilePic(c, s.ObjectStore, patient)
+	asset, err := PutProfilePic(c, s.ObjectStore, patient)
 	if errors.Is(err, profilepic.ErrNotProvided) {
 		return patient.ProfilePic
 	}
@@ -77,7 +89,14 @@ func (s service) attachPatientPic(c fiber.Ctx, userID uint, patient models.Patie
 		return patient.ProfilePic
 	}
 
-	err = s.UpdatePatientProfilePic(ctx, userID, patient.UID, path)
+	err = s.DB.GormDB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		err := gorm.G[models.Asset](tx, asset.UpsertOnKey()).Create(ctx, &asset)
+		if err != nil {
+			return fmt.Errorf("save asset: %w", err)
+		}
+
+		return s.updatePatientProfilePic(ctx, tx, userID, patient.UID, asset.URLPath)
+	})
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, "attach profile pic failed")
@@ -85,9 +104,9 @@ func (s service) attachPatientPic(c fiber.Ctx, userID uint, patient models.Patie
 		return patient.ProfilePic
 	}
 
-	s.deleteReplacedPic(ctx, patient, path)
+	s.deleteReplacedPic(ctx, patient, asset.URLPath)
 
-	return path
+	return asset.URLPath
 }
 
 // deleteReplacedPic deletes the patient's previous picture file after a new one
@@ -103,7 +122,15 @@ func (s service) deleteReplacedPic(ctx context.Context, patient models.Patient, 
 		return
 	}
 
-	err := s.ObjectStore.Delete(ctx, ProfilePicKey(filename))
+	key := ProfilePicKey(filename)
+
+	_, err := gorm.G[models.Asset](s.DB.GormDB()).Where("key = ?", key).Delete(ctx)
+	if err != nil {
+		log.Errorf("remove replaced patient profile pic row: %v", err)
+		return
+	}
+
+	err = s.ObjectStore.Delete(ctx, key)
 	if err != nil {
 		log.Errorf("remove replaced patient profile pic: %v", err)
 	}

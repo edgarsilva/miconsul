@@ -121,13 +121,18 @@ func (s *service) HandleUpdateProfile(c fiber.Ctx) error {
 		return s.respondWithUserToast(c, userWithUpdates(cu, userUpds), unsupportedPicMessage, view.LevelWarning)
 	}
 
-	path, picErr := PutProfilePic(c, s.ObjectStore, cu)
+	avatar, picErr := PutProfilePic(c, s.ObjectStore, cu)
 	if picErr != nil {
 		if !errors.Is(picErr, profilepic.ErrNotProvided) {
 			return s.RedirectWithToast(c, "/profile", "Failed to upload profile picture", view.LevelError)
 		}
 	} else {
-		userUpds.ProfilePic = path
+		err = gorm.G[models.Asset](s.DB.GormDB(), avatar.UpsertOnKey()).Create(c.Context(), &avatar)
+		if err != nil {
+			return s.RedirectWithToast(c, "/profile", "Failed to upload profile picture", view.LevelError)
+		}
+
+		userUpds.ProfilePic = avatar.URLPath
 	}
 
 	updatedUser, err := s.UpdateUserProfileByUID(c.Context(), cu.UID, userUpds)
@@ -168,12 +173,12 @@ func (s *service) HandleProfilePicPreview(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/profile", unsupportedPicMessage, view.LevelWarning)
 	}
 
-	previewPath, err := PutProfilePicPreview(c, s.ObjectStore, user)
+	preview, err := PutProfilePicPreview(c, s.ObjectStore, user)
 	if err != nil {
 		return s.RedirectWithToast(c, "/profile", "Failed to display profile picture", view.LevelError)
 	}
 
-	user.ProfilePic = previewPath
+	user.ProfilePic = preview.URLPath
 	vc := view.NewCtx(c)
 	return view.Render(c, view.UserAvatar(vc, user))
 }

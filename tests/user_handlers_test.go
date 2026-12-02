@@ -137,7 +137,7 @@ func TestUserHandlers(t *testing.T) {
 		if err != nil {
 			t.Fatalf("create form file: %v", err)
 		}
-		if _, err := part.Write([]byte("preview-bits")); err != nil {
+		if _, err := part.Write(testPNG(t, 4, 4)); err != nil {
 			t.Fatalf("write form file: %v", err)
 		}
 		if err := writer.Close(); err != nil {

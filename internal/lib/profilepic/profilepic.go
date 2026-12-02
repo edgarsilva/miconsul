@@ -7,6 +7,10 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"image"
+	_ "image/jpeg"
+	_ "image/png"
+	"io"
 	"mime/multipart"
 	"net/http"
 	"path/filepath"
@@ -23,7 +27,7 @@ var (
 // Accept lists the picture MIME types for the accept attribute of a file
 // input. Phones offer the camera and gallery for them, and desktop pickers show
 // every extension of these types.
-const Accept = "image/jpeg,image/png,image/webp"
+const Accept = "image/jpeg,image/png"
 
 var contentTypes = map[string]string{
 	".jpg":  "image/jpeg",
@@ -31,7 +35,6 @@ var contentTypes = map[string]string{
 	".jpe":  "image/jpeg",
 	".jfif": "image/jpeg",
 	".png":  "image/png",
-	".webp": "image/webp",
 }
 
 // FormFileError maps the error of a multipart file lookup. A missing file
@@ -82,29 +85,58 @@ func ContentType(uploadName string) (string, error) {
 	return contentTypes[ext], nil
 }
 
+// Info describes a stored picture.
+type Info struct {
+	ContentType string
+	Size        int64
+	Width       int
+	Height      int
+}
+
 // Put stores the uploaded picture in store under key, with the content type of
-// the upload's extension.
-func Put(ctx context.Context, store objstore.Store, key string, upload *multipart.FileHeader) error {
+// the upload's extension, and returns its content type, size and pixel
+// dimensions. It returns ErrUnsupportedType when the content is not a JPEG or
+// PNG image.
+func Put(ctx context.Context, store objstore.Store, key string, upload *multipart.FileHeader) (Info, error) {
 	contentType, err := ContentType(upload.Filename)
 	if err != nil {
-		return err
+		return Info{}, err
 	}
 
 	file, err := upload.Open()
 	if err != nil {
-		return fmt.Errorf("open uploaded picture: %w", err)
+		return Info{}, fmt.Errorf("open uploaded picture: %w", err)
 	}
 
-	err = store.Put(ctx, key, file, upload.Size, contentType)
+	info, err := putFile(ctx, store, key, file, upload.Size, contentType)
 	closeErr := file.Close()
 	if err != nil {
-		return fmt.Errorf("store picture: %w", err)
+		return Info{}, err
 	}
 	if closeErr != nil {
-		return fmt.Errorf("close uploaded picture: %w", closeErr)
+		return Info{}, fmt.Errorf("close uploaded picture: %w", closeErr)
 	}
 
-	return nil
+	return info, nil
+}
+
+func putFile(ctx context.Context, store objstore.Store, key string, file multipart.File, size int64, contentType string) (Info, error) {
+	cfg, _, err := image.DecodeConfig(file)
+	if err != nil {
+		return Info{}, fmt.Errorf("read picture dimensions: %w: %w", ErrUnsupportedType, err)
+	}
+
+	_, err = file.Seek(0, io.SeekStart)
+	if err != nil {
+		return Info{}, fmt.Errorf("rewind uploaded picture: %w", err)
+	}
+
+	err = store.Put(ctx, key, file, size, contentType)
+	if err != nil {
+		return Info{}, fmt.Errorf("store picture: %w", err)
+	}
+
+	return Info{ContentType: contentType, Size: size, Width: cfg.Width, Height: cfg.Height}, nil
 }
 
 // IsSafeFilename reports whether name is a single path segment made of

@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"context"
 	"errors"
+	"image"
+	"image/jpeg"
+	"image/png"
 	"io"
 	"mime/multipart"
 	"net/http"
@@ -99,7 +102,7 @@ func TestCheckTypeAndAccept(t *testing.T) {
 func TestContentType(t *testing.T) {
 	cases := map[string]string{
 		"me.jpg": "image/jpeg", "me.JPEG": "image/jpeg", "me.jpe": "image/jpeg", "me.jfif": "image/jpeg",
-		"me.png": "image/png", `C:\pics\Me.PNG`: "image/png", "me.webp": "image/webp",
+		"me.png": "image/png", `C:\pics\Me.PNG`: "image/png",
 	}
 	for name, want := range cases {
 		got, err := ContentType(name)
@@ -108,7 +111,7 @@ func TestContentType(t *testing.T) {
 		}
 	}
 
-	for _, name := range []string{"", "me", "me.gif", "me.heic", "me.png.exe", "a.png/../b.php"} {
+	for _, name := range []string{"", "me", "me.gif", "me.webp", "me.heic", "me.png.exe", "a.png/../b.php"} {
 		if _, err := ContentType(name); !errors.Is(err, ErrUnsupportedType) {
 			t.Fatalf("ContentType(%q) = %v, want ErrUnsupportedType", name, err)
 		}
@@ -167,22 +170,62 @@ func (r *recordingStore) Get(context.Context, string) (objstore.Object, error) {
 
 func (r *recordingStore) Delete(context.Context, string) error { return nil }
 
-func TestPutStoresUploadWithItsContentType(t *testing.T) {
-	store := &recordingStore{}
-	upload := uploadHeader(t, "Me.JPG", []byte("jpeg-bytes"))
+func pngBytes(t *testing.T, w, h int) []byte {
+	t.Helper()
 
-	if err := Put(t.Context(), store, "clinics/c1_ppic_ab.jpg", upload); err != nil {
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, w, h))); err != nil {
+		t.Fatal(err)
+	}
+
+	return buf.Bytes()
+}
+
+func jpegBytes(t *testing.T, w, h int) []byte {
+	t.Helper()
+
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, image.NewRGBA(image.Rect(0, 0, w, h)), nil); err != nil {
+		t.Fatal(err)
+	}
+
+	return buf.Bytes()
+}
+
+func TestPutStoresUploadWithItsContentTypeAndDimensions(t *testing.T) {
+	store := &recordingStore{}
+	body := jpegBytes(t, 40, 30)
+	upload := uploadHeader(t, "Me.JPG", body)
+
+	info, err := Put(t.Context(), store, "clinics/c1_ppic_ab.jpg", upload)
+	if err != nil {
 		t.Fatalf("Put: %v", err)
 	}
-	if store.key != "clinics/c1_ppic_ab.jpg" || string(store.body) != "jpeg-bytes" || store.size != 10 || store.contentType != "image/jpeg" {
+	if store.key != "clinics/c1_ppic_ab.jpg" || !bytes.Equal(store.body, body) || store.size != int64(len(body)) || store.contentType != "image/jpeg" {
 		t.Fatalf("unexpected store call: %+v", store)
+	}
+
+	want := Info{ContentType: "image/jpeg", Size: int64(len(body)), Width: 40, Height: 30}
+	if info != want {
+		t.Fatalf("info = %+v, want %+v", info, want)
 	}
 }
 
 func TestPutRejectsUnsupportedTypeWithoutStoring(t *testing.T) {
+	for _, name := range []string{"x.exe", "x.webp"} {
+		store := &recordingStore{}
+
+		_, err := Put(t.Context(), store, "clinics/x", uploadHeader(t, name, []byte("x")))
+		if !errors.Is(err, ErrUnsupportedType) || store.key != "" {
+			t.Fatalf("%s: expected ErrUnsupportedType and no store call, got %v (key %q)", name, err, store.key)
+		}
+	}
+}
+
+func TestPutRejectsContentThatIsNotAnImage(t *testing.T) {
 	store := &recordingStore{}
 
-	err := Put(t.Context(), store, "clinics/x.exe", uploadHeader(t, "x.exe", []byte("x")))
+	_, err := Put(t.Context(), store, "clinics/x.png", uploadHeader(t, "x.png", []byte("not an image")))
 	if !errors.Is(err, ErrUnsupportedType) || store.key != "" {
 		t.Fatalf("expected ErrUnsupportedType and no store call, got %v (key %q)", err, store.key)
 	}
@@ -192,7 +235,7 @@ func TestPutReturnsStoreError(t *testing.T) {
 	boom := errors.New("boom")
 	store := &recordingStore{err: boom}
 
-	err := Put(t.Context(), store, "clinics/c1.png", uploadHeader(t, "me.png", []byte("x")))
+	_, err := Put(t.Context(), store, "clinics/c1.png", uploadHeader(t, "me.png", pngBytes(t, 2, 2)))
 	if !errors.Is(err, boom) {
 		t.Fatalf("expected the store error, got %v", err)
 	}
@@ -205,9 +248,14 @@ func TestPutThroughDiskStore(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = disk.Close() })
 
-	if err := Put(t.Context(), disk, "users/u1_avatar", uploadHeader(t, "me.png", []byte("\x89PNG\r\n\x1a\n"))); err != nil {
+	info, err := Put(t.Context(), disk, "users/u1_avatar", uploadHeader(t, "me.png", pngBytes(t, 8, 4)))
+	if err != nil {
 		t.Fatalf("Put: %v", err)
 	}
+	if info.Width != 8 || info.Height != 4 {
+		t.Fatalf("dimensions = %dx%d, want 8x4", info.Width, info.Height)
+	}
+
 	obj, err := disk.Get(t.Context(), "users/u1_avatar")
 	if err != nil {
 		t.Fatalf("Get: %v", err)

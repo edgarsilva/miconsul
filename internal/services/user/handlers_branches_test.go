@@ -442,7 +442,7 @@ func TestHandleUpdateProfileBlankNameKeepsTheAvatar(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create multipart file: %v", err)
 	}
-	if _, err := part.Write([]byte("new-avatar")); err != nil {
+	if _, err := part.Write(testPNG(t, 4, 4)); err != nil {
 		t.Fatalf("write multipart file: %v", err)
 	}
 	if err := writer.Close(); err != nil {

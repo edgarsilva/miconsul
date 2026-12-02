@@ -20,6 +20,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"gorm.io/gorm"
 )
 
 func TestClinicHandlerBranches(t *testing.T) {
@@ -183,7 +184,7 @@ func TestHandleUpdateClinicProfilePic(t *testing.T) {
 			if err != nil {
 				t.Fatalf("create multipart file: %v", err)
 			}
-			if _, err := part.Write([]byte("png-data")); err != nil {
+			if _, err := part.Write(testPNG(t, 4, 4)); err != nil {
 				t.Fatalf("write multipart file: %v", err)
 			}
 			if err := writer.Close(); err != nil {
@@ -251,7 +252,7 @@ func TestAttachClinicPicRecordsAFailedSave(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create multipart file: %v", err)
 	}
-	if _, err := part.Write([]byte("png-data")); err != nil {
+	if _, err := part.Write(testPNG(t, 4, 4)); err != nil {
 		t.Fatalf("write multipart file: %v", err)
 	}
 	if err := writer.Close(); err != nil {
@@ -299,7 +300,7 @@ func TestAttachClinicPicRecordsAFailedDBUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create multipart file: %v", err)
 	}
-	if _, err := part.Write([]byte("png-data")); err != nil {
+	if _, err := part.Write(testPNG(t, 4, 4)); err != nil {
 		t.Fatalf("write multipart file: %v", err)
 	}
 	if err := writer.Close(); err != nil {
@@ -338,6 +339,10 @@ func TestAttachClinicPicDeletesTheReplacedFile(t *testing.T) {
 		t.Fatalf("write old picture: %v", err)
 	}
 	clinic.ProfilePic = "/clinics/" + clinic.UID + "/profilepic/" + oldName
+	oldAsset := models.Asset{Key: ProfilePicKey(oldName), URLPath: clinic.ProfilePic, ContentType: "image/png", OwnerType: models.AssetOwnerClinic, OwnerID: clinic.ID}
+	if err := gorm.G[models.Asset](svc.DB.GormDB(), oldAsset.UpsertOnKey()).Create(t.Context(), &oldAsset); err != nil {
+		t.Fatalf("seed old asset: %v", err)
+	}
 
 	var got string
 	app := fiber.New()
@@ -352,7 +357,7 @@ func TestAttachClinicPicDeletesTheReplacedFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create multipart file: %v", err)
 	}
-	if _, err := part.Write([]byte("new")); err != nil {
+	if _, err := part.Write(testPNG(t, 4, 4)); err != nil {
 		t.Fatalf("write multipart file: %v", err)
 	}
 	if err := writer.Close(); err != nil {
@@ -374,5 +379,13 @@ func TestAttachClinicPicDeletesTheReplacedFile(t *testing.T) {
 	entries, err := os.ReadDir(dir)
 	if err != nil || len(entries) != 1 {
 		t.Errorf("want only the new picture in %s, got %d entries err=%v", dir, len(entries), err)
+	}
+
+	assets, err := gorm.G[models.Asset](svc.DB.GormDB()).Find(t.Context())
+	if err != nil {
+		t.Fatalf("find assets: %v", err)
+	}
+	if len(assets) != 1 || assets[0].URLPath != got || assets[0].Width != 4 || assets[0].Height != 4 || assets[0].OwnerID != clinic.ID {
+		t.Errorf("want one asset row for the new picture %q, got %+v", got, assets)
 	}
 }

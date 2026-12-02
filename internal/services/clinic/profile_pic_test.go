@@ -3,6 +3,8 @@ package clinic
 import (
 	"bytes"
 	"errors"
+	"image"
+	"image/png"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
@@ -47,20 +49,38 @@ func TestSaveProfilePic(t *testing.T) {
 
 	t.Run("stores the upload under a random name", func(t *testing.T) {
 		dir := t.TempDir()
-		runClinicCtx(t, "Logo.PNG", []byte("img"), func(c fiber.Ctx) {
-			got, err := PutProfilePic(c, newTestStore(t, dir), models.Clinic{UID: "cln_1"})
+		runClinicCtx(t, "Logo.PNG", testPNG(t, 6, 3), func(c fiber.Ctx) {
+			asset, err := PutProfilePic(c, newTestStore(t, dir), models.Clinic{ID: 7, UID: "cln_1"})
 			if err != nil {
 				t.Fatalf("save: %v", err)
 			}
+			got := asset.URLPath
 			filename := strings.TrimPrefix(got, "/clinics/cln_1/profilepic/")
 			if filename == got || !IsSafeProfilePicFilenameForClinic("cln_1", filename) || !strings.HasSuffix(filename, ".png") {
 				t.Fatalf("unexpected url path %q", got)
+			}
+			if asset.Key != ProfilePicKey(filename) || asset.ContentType != "image/png" || asset.Width != 6 || asset.Height != 3 {
+				t.Fatalf("unexpected asset %+v", asset)
+			}
+			if asset.OwnerType != models.AssetOwnerClinic || asset.OwnerID != 7 {
+				t.Fatalf("unexpected owner %q %d", asset.OwnerType, asset.OwnerID)
 			}
 			if _, err := os.Stat(filepath.Join(dir, "clinics", filename)); err != nil {
 				t.Fatalf("expected file on disk: %v", err)
 			}
 		})
 	})
+}
+
+func testPNG(t *testing.T, w, h int) []byte {
+	t.Helper()
+
+	var buf bytes.Buffer
+	if err := png.Encode(&buf, image.NewRGBA(image.Rect(0, 0, w, h))); err != nil {
+		t.Fatalf("encode png: %v", err)
+	}
+
+	return buf.Bytes()
 }
 
 func runClinicCtx(t *testing.T, filename string, content []byte, fn func(c fiber.Ctx)) {
