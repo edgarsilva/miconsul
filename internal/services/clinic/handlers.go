@@ -72,7 +72,7 @@ func (s *service) HandleCreate(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/clinics/new", "Invalid clinic input", view.LevelError)
 	}
 	clinic := input.toClinic(0, "", cu.ID)
-	if hasUnsupportedProfilePic(c) {
+	if input.hasUnsupportedProfilePic() {
 		return s.respondWithClinicToast(c, clinic, unsupportedPicMessage, view.LevelWarning)
 	}
 
@@ -82,7 +82,7 @@ func (s *service) HandleCreate(c fiber.Ctx) error {
 		return s.respondWithClinicToast(c, clinic, "Failed to create clinic", view.LevelError)
 	}
 
-	clinic.ProfilePic = s.attachClinicPic(c, cu.ID, clinic)
+	clinic.ProfilePic = s.attachProfilePic(c.Context(), cu.ID, clinic, input.ProfilePic)
 	return s.respondWithClinicPage(c, clinic)
 }
 
@@ -115,7 +115,7 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 	profilePic := clinic.ProfilePic
 	clinic = input.toClinic(clinic.ID, clinic.UID, clinic.UserID)
 	clinic.ProfilePic = profilePic
-	if hasUnsupportedProfilePic(c) {
+	if input.hasUnsupportedProfilePic() {
 		return s.respondWithClinicToast(c, clinic, unsupportedPicMessage, view.LevelWarning)
 	}
 
@@ -131,7 +131,7 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/clinics", "Failed to update clinic", view.LevelError)
 	}
 
-	clinic.ProfilePic = s.attachClinicPic(c, cu.ID, clinic)
+	clinic.ProfilePic = s.attachProfilePic(c.Context(), cu.ID, clinic, input.ProfilePic)
 	return s.respondWithClinicPage(c, clinic)
 }
 

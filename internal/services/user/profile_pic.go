@@ -4,12 +4,12 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"mime/multipart"
 
 	"miconsul/internal/lib/objstore"
 	"miconsul/internal/lib/profilepic"
 	"miconsul/internal/models"
 
-	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/log"
 )
 
@@ -17,25 +17,9 @@ const usersKeyPrefix = "users/"
 
 const unsupportedPicMessage = "Unsupported picture type, use JPG or PNG"
 
-// hasUnsupportedProfilePic reports whether the request uploads a profilePic
-// that is not a picture type.
-func hasUnsupportedProfilePic(c fiber.Ctx) bool {
-	upload, err := c.FormFile("profilePic")
-	if err != nil || upload == nil {
-		return false
-	}
-
-	return errors.Is(profilepic.CheckType(upload.Filename), profilepic.ErrUnsupportedType)
-}
-
-// PutProfilePic stores the uploaded profilePic in store as a new avatar of the
-// user and returns the asset that describes it.
-func PutProfilePic(c fiber.Ctx, store objstore.Store, user models.User) (models.Asset, error) {
-	upload, err := c.FormFile("profilePic")
-	if err != nil {
-		return models.Asset{}, profilepic.FormFileError(err)
-	}
-
+// putProfilePic stores upload in store as a new avatar of the user and returns
+// the asset that describes it.
+func putProfilePic(ctx context.Context, store objstore.Store, user models.User, upload *multipart.FileHeader) (models.Asset, error) {
 	ext, err := profilepic.Ext(upload.Filename)
 	if err != nil {
 		return models.Asset{}, fmt.Errorf("check profile pic: %w", err)
@@ -46,7 +30,7 @@ func PutProfilePic(c fiber.Ctx, store objstore.Store, user models.User) (models.
 		return models.Asset{}, fmt.Errorf("new profile pic asset: %w", err)
 	}
 
-	info, err := profilepic.Put(c.Context(), store, asset.Key, upload)
+	info, err := profilepic.Put(ctx, store, asset.Key, upload)
 	if err != nil {
 		return models.Asset{}, fmt.Errorf("save profile pic: %w", err)
 	}
@@ -59,24 +43,19 @@ func PutProfilePic(c fiber.Ctx, store objstore.Store, user models.User) (models.
 	return asset, nil
 }
 
-// PutProfilePicPreview stores the uploaded profilePic in store as the user's
-// avatar preview and returns the path that serves it.
-func PutProfilePicPreview(c fiber.Ctx, store objstore.Store, user models.User) (string, error) {
-	upload, err := c.FormFile("profilePic")
-	if err != nil {
-		return "", profilepic.FormFileError(err)
-	}
-
+// putProfilePicPreview stores upload in store as the user's avatar preview and
+// returns the path that serves it.
+func putProfilePicPreview(ctx context.Context, store objstore.Store, user models.User, upload *multipart.FileHeader) (string, error) {
 	if user.UID == "" {
 		return "", errors.New("save profile pic preview without user.UID")
 	}
 
-	err = profilepic.CheckType(upload.Filename)
+	err := profilepic.CheckType(upload.Filename)
 	if err != nil {
 		return "", fmt.Errorf("check profile pic: %w", err)
 	}
 
-	_, err = profilepic.Put(c.Context(), store, previewKey(user.UID), upload)
+	_, err = profilepic.Put(ctx, store, previewKey(user.UID), upload)
 	if err != nil {
 		return "", fmt.Errorf("save profile pic preview: %w", err)
 	}

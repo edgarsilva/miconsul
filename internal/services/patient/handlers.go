@@ -104,7 +104,7 @@ func (s *service) HandleCreate(c fiber.Ctx) error {
 	patient := input.toPatient(0, "", cu.ID)
 
 	patient.Sanitize()
-	if hasUnsupportedProfilePic(c) {
+	if input.hasUnsupportedProfilePic() {
 		return s.respondWithPatientToast(c, patient, unsupportedPicMessage, view.LevelWarning)
 	}
 
@@ -114,7 +114,7 @@ func (s *service) HandleCreate(c fiber.Ctx) error {
 		return s.respondWithPatientToast(c, patient, "Failed to create new patient", view.LevelError)
 	}
 
-	patient.ProfilePic = s.attachPatientPic(c, cu.ID, patient)
+	patient.ProfilePic = s.attachProfilePic(c.Context(), cu.ID, patient, input.ProfilePic)
 
 	c.Set("HX-Push-Url", "/patients/"+patient.UID)
 	vc := view.NewCtx(c)
@@ -156,7 +156,7 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 	patient.ProfilePic = existingPatient.ProfilePic
 
 	patient.Sanitize()
-	if hasUnsupportedProfilePic(c) {
+	if input.hasUnsupportedProfilePic() {
 		return s.respondWithPatientToast(c, patient, unsupportedPicMessage, view.LevelWarning)
 	}
 
@@ -176,7 +176,7 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/patients", "Failed to update patient", view.LevelError)
 	}
 
-	s.attachPatientPic(c, cu.ID, patient)
+	s.attachProfilePic(c.Context(), cu.ID, patient, input.ProfilePic)
 
 	return s.RedirectWithToast(c, "/patients/"+patientID, "Patient changes saved", view.LevelSuccess)
 }

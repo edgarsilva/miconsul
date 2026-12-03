@@ -241,7 +241,8 @@ func TestAttachClinicPicRecordsAFailedSave(t *testing.T) {
 	var got string
 	app := fiber.New()
 	app.Post("/pic", func(c fiber.Ctx) error {
-		got = svc.attachClinicPic(c, user.ID, clinic)
+		upload, _ := c.FormFile("profilePic")
+		got = svc.attachProfilePic(c.Context(), user.ID, clinic, upload)
 		return c.SendStatus(fiber.StatusNoContent)
 	})
 
@@ -289,7 +290,8 @@ func TestAttachClinicPicRecordsAFailedDBUpdate(t *testing.T) {
 	var got string
 	app := fiber.New()
 	app.Post("/pic", func(c fiber.Ctx) error {
-		got = svc.attachClinicPic(c, user.ID+1, clinic)
+		upload, _ := c.FormFile("profilePic")
+		got = svc.attachProfilePic(c.Context(), user.ID+1, clinic, upload)
 		return c.SendStatus(fiber.StatusNoContent)
 	})
 
@@ -349,7 +351,8 @@ func TestAttachClinicPicKeepsThePreviousAsset(t *testing.T) {
 	var got string
 	app := fiber.New()
 	app.Post("/pic", func(c fiber.Ctx) error {
-		got = svc.attachClinicPic(c, user.ID, clinic)
+		upload, _ := c.FormFile("profilePic")
+		got = svc.attachProfilePic(c.Context(), user.ID, clinic, upload)
 		return c.SendStatus(fiber.StatusNoContent)
 	})
 

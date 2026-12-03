@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"miconsul/internal/lib/objstore"
-	"miconsul/internal/lib/profilepic"
 	"miconsul/internal/models"
 	"miconsul/internal/services/auth"
 	view "miconsul/internal/views"
@@ -117,16 +116,16 @@ func (s *service) HandleUpdateProfile(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/profile", "Failed to update profile", view.LevelError)
 	}
 
-	if hasUnsupportedProfilePic(c) {
+	if input.hasUnsupportedProfilePic() {
 		return s.respondWithUserToast(c, userWithUpdates(cu, userUpds), unsupportedPicMessage, view.LevelWarning)
 	}
 
-	avatar, picErr := PutProfilePic(c, s.ObjectStore, cu)
-	if picErr != nil {
-		if !errors.Is(picErr, profilepic.ErrNotProvided) {
+	if input.ProfilePic != nil {
+		avatar, err := putProfilePic(c.Context(), s.ObjectStore, cu, input.ProfilePic)
+		if err != nil {
 			return s.RedirectWithToast(c, "/profile", "Failed to upload profile picture", view.LevelError)
 		}
-	} else {
+
 		err = gorm.G[models.Asset](s.DB.GormDB()).Create(c.Context(), &avatar)
 		if err != nil {
 			return s.RedirectWithToast(c, "/profile", "Failed to upload profile picture", view.LevelError)
@@ -169,11 +168,21 @@ func (s *service) HandleProfilePicPreview(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/profile", "User does not exist", view.LevelError)
 	}
 
-	if hasUnsupportedProfilePic(c) {
+	input := userProfilePicPreviewInput{}
+	err = c.Bind().Body(&input)
+	if err != nil {
+		return s.RedirectWithToast(c, "/profile", "Invalid profile picture input", view.LevelError)
+	}
+
+	if input.ProfilePic == nil {
+		return s.RedirectWithToast(c, "/profile", "Failed to display profile picture", view.LevelError)
+	}
+
+	if input.hasUnsupportedProfilePic() {
 		return s.RedirectWithToast(c, "/profile", unsupportedPicMessage, view.LevelWarning)
 	}
 
-	previewPath, err := PutProfilePicPreview(c, s.ObjectStore, user)
+	previewPath, err := putProfilePicPreview(c.Context(), s.ObjectStore, user, input.ProfilePic)
 	if err != nil {
 		return s.RedirectWithToast(c, "/profile", "Failed to display profile picture", view.LevelError)
 	}

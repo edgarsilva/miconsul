@@ -2,39 +2,22 @@ package patient
 
 import (
 	"bytes"
-	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
-	"miconsul/internal/lib/profilepic"
 	"miconsul/internal/models"
 
 	"github.com/gofiber/fiber/v3"
 )
 
-func TestSaveProfilePic(t *testing.T) {
-	t.Run("returns profilepic.ErrNotProvided when form file missing", func(t *testing.T) {
-		app := fiber.New()
-		app.Post("/", func(c fiber.Ctx) error {
-			_, err := PutProfilePic(c, newTestStore(t, t.TempDir()), models.Patient{UID: "pat_1"})
-			if !errors.Is(err, profilepic.ErrNotProvided) {
-				t.Fatalf("expected profilepic.ErrNotProvided, got %v", err)
-			}
-			return c.SendStatus(fiber.StatusNoContent)
-		})
-
-		req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(nil))
-		if _, err := app.Test(req); err != nil {
-			t.Fatalf("request failed: %v", err)
-		}
-	})
-
+func TestPutProfilePic(t *testing.T) {
 	t.Run("fails when patient id is blank", func(t *testing.T) {
 		app := fiber.New()
 		app.Post("/", func(c fiber.Ctx) error {
-			_, err := PutProfilePic(c, newTestStore(t, t.TempDir()), models.Patient{})
+			upload, _ := c.FormFile("profilePic")
+			_, err := putProfilePic(c.Context(), newTestStore(t, t.TempDir()), models.Patient{}, upload)
 			if err == nil {
 				t.Fatalf("expected missing patient id error")
 			}

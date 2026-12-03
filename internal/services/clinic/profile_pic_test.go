@@ -19,19 +19,11 @@ import (
 	"github.com/gofiber/fiber/v3"
 )
 
-func TestSaveProfilePic(t *testing.T) {
-	t.Run("missing file returns profilepic.ErrNotProvided", func(t *testing.T) {
-		runClinicCtx(t, "", nil, func(c fiber.Ctx) {
-			_, err := PutProfilePic(c, newTestStore(t, t.TempDir()), models.Clinic{UID: "cln_1"})
-			if !errors.Is(err, profilepic.ErrNotProvided) {
-				t.Fatalf("expected profilepic.ErrNotProvided, got %v", err)
-			}
-		})
-	})
-
+func TestPutProfilePic(t *testing.T) {
 	t.Run("missing clinic id returns error", func(t *testing.T) {
 		runClinicCtx(t, "photo.png", []byte("img"), func(c fiber.Ctx) {
-			_, err := PutProfilePic(c, newTestStore(t, t.TempDir()), models.Clinic{})
+			upload, _ := c.FormFile("profilePic")
+			_, err := putProfilePic(c.Context(), newTestStore(t, t.TempDir()), models.Clinic{}, upload)
 			if err == nil {
 				t.Fatalf("expected missing clinic id to fail")
 			}
@@ -40,7 +32,8 @@ func TestSaveProfilePic(t *testing.T) {
 
 	t.Run("rejects a non-image filename", func(t *testing.T) {
 		runClinicCtx(t, "..", []byte("img"), func(c fiber.Ctx) {
-			_, err := PutProfilePic(c, newTestStore(t, t.TempDir()), models.Clinic{UID: "cln_1"})
+			upload, _ := c.FormFile("profilePic")
+			_, err := putProfilePic(c.Context(), newTestStore(t, t.TempDir()), models.Clinic{UID: "cln_1"}, upload)
 			if !errors.Is(err, profilepic.ErrUnsupportedType) {
 				t.Fatalf("expected ErrUnsupportedType, got %v", err)
 			}
@@ -50,7 +43,8 @@ func TestSaveProfilePic(t *testing.T) {
 	t.Run("stores the upload under a key built from the asset uid", func(t *testing.T) {
 		dir := t.TempDir()
 		runClinicCtx(t, "Logo.PNG", testPNG(t, 6, 3), func(c fiber.Ctx) {
-			asset, err := PutProfilePic(c, newTestStore(t, dir), models.Clinic{ID: 7, UID: "cln_1"})
+			upload, _ := c.FormFile("profilePic")
+			asset, err := putProfilePic(c.Context(), newTestStore(t, dir), models.Clinic{ID: 7, UID: "cln_1"}, upload)
 			if err != nil {
 				t.Fatalf("save: %v", err)
 			}
