@@ -10,6 +10,7 @@ import (
 	"miconsul/internal/server"
 	"miconsul/internal/services/admin"
 	"miconsul/internal/services/appointment"
+	"miconsul/internal/services/asset"
 	"miconsul/internal/services/auth"
 	"miconsul/internal/services/clinic"
 	"miconsul/internal/services/dashboard"
@@ -42,6 +43,7 @@ func RegisterServices(s *server.Server) error {
 		{name: "patient", fn: PatientRoutes},
 		{name: "appointment", fn: AppointmentRoutes},
 		{name: "theme", fn: ThemeRoutes},
+		{name: "asset", fn: AssetRoutes},
 	}
 
 	for _, rb := range bootstraps {
@@ -199,6 +201,18 @@ func AppointmentRoutes(s *server.Server, authSvc auth.Runtime) error {
 	patientLinks.Post("/:token/changedate", a.HandlePatientChangeDate)
 	patientLinks.Get("/:token/cancel", a.HandlePatientCancelPage)
 	patientLinks.Post("/:token/cancel", a.HandlePatientCancel)
+
+	return nil
+}
+
+func AssetRoutes(s *server.Server, authSvc auth.Runtime) error {
+	a, err := asset.NewService(s)
+	if err != nil {
+		return err
+	}
+
+	g := s.Group("/assets", mw.MustAuthenticate(authSvc))
+	g.Get("/*", a.HandleShow)
 
 	return nil
 }
