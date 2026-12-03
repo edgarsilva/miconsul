@@ -53,14 +53,14 @@ func putProfilePic(ctx context.Context, store objstore.Store, clinic models.Clin
 // current one when upload is nil or saving failed, which is recorded on the
 // span and logged.
 func (s service) attachProfilePic(ctx context.Context, userID uint, clinic models.Clinic, upload *multipart.FileHeader) string {
-	if upload == nil {
-		return clinic.ProfilePic
-	}
-
 	ctx, span := s.Trace(ctx, "clinic/attachPic")
 	defer span.End()
 
 	span.SetAttributes(attribute.String("clinic.uid", clinic.UID))
+
+	if upload == nil {
+		return clinic.ProfilePic
+	}
 
 	asset, err := putProfilePic(ctx, s.ObjectStore, clinic, upload)
 	if err != nil {

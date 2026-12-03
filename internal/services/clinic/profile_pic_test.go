@@ -17,15 +17,16 @@ import (
 	"miconsul/internal/models"
 
 	"github.com/gofiber/fiber/v3"
+	"gorm.io/gorm"
 )
 
 func TestPutProfilePic(t *testing.T) {
 	t.Run("missing clinic id returns error", func(t *testing.T) {
-		runClinicCtx(t, "photo.png", []byte("img"), func(c fiber.Ctx) {
+		runClinicCtx(t, "photo.png", testPNG(t, 2, 2), func(c fiber.Ctx) {
 			upload, _ := c.FormFile("profilePic")
 			_, err := putProfilePic(c.Context(), newTestStore(t, t.TempDir()), models.Clinic{}, upload)
-			if err == nil {
-				t.Fatalf("expected missing clinic id to fail")
+			if err == nil || errors.Is(err, picture.ErrUnsupportedType) {
+				t.Fatalf("expected the missing clinic id to fail, got %v", err)
 			}
 		})
 	})
@@ -107,5 +108,24 @@ func runClinicCtx(t *testing.T, filename string, content []byte, fn func(c fiber
 	}
 	if resp.StatusCode != http.StatusNoContent {
 		t.Fatalf("expected helper route status 204, got %d", resp.StatusCode)
+	}
+}
+
+func TestAttachProfilePicWithoutUploadKeepsTheCurrentPicture(t *testing.T) {
+	svc, user := newClinicServiceForTests(t)
+
+	clinic := models.Clinic{UserID: user.ID, Name: "Seed", ProfilePic: "old.png"}
+	if err := svc.CreateClinic(t.Context(), &clinic); err != nil {
+		t.Fatalf("seed clinic: %v", err)
+	}
+
+	got := svc.attachProfilePic(t.Context(), user.ID, clinic, nil)
+	if got != "old.png" {
+		t.Fatalf("ProfilePic = %q, want old.png", got)
+	}
+
+	assets, err := gorm.G[models.Asset](svc.DB.GormDB()).Find(t.Context())
+	if err != nil || len(assets) != 0 {
+		t.Fatalf("assets = %d, %v, want none", len(assets), err)
 	}
 }

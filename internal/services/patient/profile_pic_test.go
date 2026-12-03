@@ -2,14 +2,17 @@ package patient
 
 import (
 	"bytes"
+	"errors"
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 
+	"miconsul/internal/lib/picture"
 	"miconsul/internal/models"
 
 	"github.com/gofiber/fiber/v3"
+	"gorm.io/gorm"
 )
 
 func TestPutProfilePic(t *testing.T) {
@@ -18,8 +21,8 @@ func TestPutProfilePic(t *testing.T) {
 		app.Post("/", func(c fiber.Ctx) error {
 			upload, _ := c.FormFile("profilePic")
 			_, err := putProfilePic(c.Context(), newTestStore(t, t.TempDir()), models.Patient{}, upload)
-			if err == nil {
-				t.Fatalf("expected missing patient id error")
+			if err == nil || errors.Is(err, picture.ErrUnsupportedType) {
+				t.Fatalf("expected the missing patient id to fail, got %v", err)
 			}
 			return c.SendStatus(fiber.StatusNoContent)
 		})
@@ -30,7 +33,7 @@ func TestPutProfilePic(t *testing.T) {
 		if err != nil {
 			t.Fatalf("create multipart file: %v", err)
 		}
-		if _, err := part.Write([]byte("png-data")); err != nil {
+		if _, err := part.Write(testPNG(t, 2, 2)); err != nil {
 			t.Fatalf("write multipart file: %v", err)
 		}
 		if err := writer.Close(); err != nil {
@@ -43,4 +46,23 @@ func TestPutProfilePic(t *testing.T) {
 			t.Fatalf("request failed: %v", err)
 		}
 	})
+}
+
+func TestAttachProfilePicWithoutUploadKeepsTheCurrentPicture(t *testing.T) {
+	svc, user := newPatientServiceForTests(t)
+
+	patient := models.Patient{UserID: user.ID, Name: "Alpha", Age: 30, Phone: "111", ProfilePic: "old.png"}
+	if err := svc.CreatePatient(t.Context(), &patient); err != nil {
+		t.Fatalf("seed patient: %v", err)
+	}
+
+	got := svc.attachProfilePic(t.Context(), user.ID, patient, nil)
+	if got != "old.png" {
+		t.Fatalf("ProfilePic = %q, want old.png", got)
+	}
+
+	assets, err := gorm.G[models.Asset](svc.DB.GormDB()).Find(t.Context())
+	if err != nil || len(assets) != 0 {
+		t.Fatalf("assets = %d, %v, want none", len(assets), err)
+	}
 }
