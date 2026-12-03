@@ -38,10 +38,6 @@ func TestPatientHandlerGuardBranches(t *testing.T) {
 		c.Locals("current_user", user)
 		return svc.HandleIndexSearch(c)
 	})
-	app.Get("/patients/:id/profilepic/:filename", func(c fiber.Ctx) error {
-		c.Locals("current_user", user)
-		return svc.HandleProfilePic(c)
-	})
 
 	resp1, err := app.Test(httptest.NewRequest(http.MethodGet, "/patients/%20", nil))
 	if err != nil || resp1.StatusCode != fiber.StatusSeeOther {
@@ -73,11 +69,6 @@ func TestPatientHandlerGuardBranches(t *testing.T) {
 	resp6, err := app.Test(httptest.NewRequest(http.MethodGet, "/patients/search?searchTerm=ab", nil))
 	if err != nil || resp6.StatusCode != fiber.StatusSeeOther {
 		t.Fatalf("index search short term expected 303, got status=%d err=%v", resp6.StatusCode, err)
-	}
-
-	resp8, err := app.Test(httptest.NewRequest(http.MethodGet, "/patients//profilepic/", nil))
-	if err != nil || resp8.StatusCode != fiber.StatusNotFound {
-		t.Fatalf("profile pic missing params expected 404, got status=%d err=%v", resp8.StatusCode, err)
 	}
 }
 

@@ -1,6 +1,9 @@
 package user
 
 import (
+	"mime/multipart"
+
+	"miconsul/internal/lib/picture"
 	"miconsul/internal/lib/preferences"
 	"miconsul/internal/models"
 )
@@ -10,6 +13,24 @@ type userProfileUpdateInput struct {
 	Email  string `form:"email"`
 	Phone  string `form:"phone"`
 	Locale string `form:"locale"`
+
+	ProfilePic *multipart.FileHeader `form:"profilePic"`
+}
+
+// hasUnsupportedProfilePic reports whether the form uploads a profilePic that
+// is not a picture type.
+func (in userProfileUpdateInput) hasUnsupportedProfilePic() bool {
+	return in.ProfilePic != nil && !picture.Supported(in.ProfilePic.Filename)
+}
+
+type userProfilePicPreviewInput struct {
+	ProfilePic *multipart.FileHeader `form:"profilePic"`
+}
+
+// hasUnsupportedProfilePic reports whether the form uploads a profilePic that
+// is not a picture type.
+func (in userProfilePicPreviewInput) hasUnsupportedProfilePic() bool {
+	return in.ProfilePic != nil && !picture.Supported(in.ProfilePic.Filename)
 }
 
 // toUserProfileUpdates maps the input to the user fields to update. A locale

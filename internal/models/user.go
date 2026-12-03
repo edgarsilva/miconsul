@@ -100,3 +100,9 @@ func (u User) Public() PublicUser {
 		UpdatedAt:  u.UpdatedAt,
 	}
 }
+
+// NewProfilePicAsset returns the asset for a new profile picture of the user
+// with the file extension ext.
+func (u User) NewProfilePicAsset(ext string) (Asset, error) {
+	return newOwnedAsset(AssetOwnerUser, u.ID, ext)
+}

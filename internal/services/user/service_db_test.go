@@ -105,7 +105,7 @@ func newUserServiceForTests(t *testing.T) (service, models.User) {
 		t.Fatalf("open sqlite: %v", err)
 	}
 
-	if err := gdb.AutoMigrate(&models.User{}); err != nil {
+	if err := gdb.AutoMigrate(&models.Asset{}, &models.User{}); err != nil {
 		t.Fatalf("automigrate user: %v", err)
 	}
 

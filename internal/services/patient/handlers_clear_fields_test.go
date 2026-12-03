@@ -10,13 +10,11 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
-	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 	"testing"
 
-	"miconsul/internal/lib/objstore"
 	"miconsul/internal/lib/objstore/objstoretest"
 	"miconsul/internal/models"
 
@@ -24,6 +22,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
+	"gorm.io/gorm"
 )
 
 func TestHandleUpdateSavesClearedFields(t *testing.T) {
@@ -151,7 +150,7 @@ func TestHandleUpdateProfilePic(t *testing.T) {
 			if err != nil {
 				t.Fatalf("create multipart file: %v", err)
 			}
-			if _, err := part.Write([]byte("png-data")); err != nil {
+			if _, err := part.Write(testPNG(t, 4, 4)); err != nil {
 				t.Fatalf("write multipart file: %v", err)
 			}
 			if err := writer.Close(); err != nil {
@@ -273,7 +272,8 @@ func TestAttachPatientPicRecordsAFailedSave(t *testing.T) {
 	var got string
 	app := fiber.New()
 	app.Post("/pic", func(c fiber.Ctx) error {
-		got = svc.attachPatientPic(c, user.ID, patient)
+		upload, _ := c.FormFile("profilePic")
+		got = svc.attachProfilePic(c.Context(), user.ID, patient, upload)
 		return c.SendStatus(fiber.StatusNoContent)
 	})
 
@@ -283,7 +283,7 @@ func TestAttachPatientPicRecordsAFailedSave(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create multipart file: %v", err)
 	}
-	if _, err := part.Write([]byte("png-data")); err != nil {
+	if _, err := part.Write(testPNG(t, 4, 4)); err != nil {
 		t.Fatalf("write multipart file: %v", err)
 	}
 	if err := writer.Close(); err != nil {
@@ -322,7 +322,8 @@ func TestAttachPatientPicRecordsAFailedDBUpdate(t *testing.T) {
 	var got string
 	app := fiber.New()
 	app.Post("/pic", func(c fiber.Ctx) error {
-		got = svc.attachPatientPic(c, user.ID+1, patient)
+		upload, _ := c.FormFile("profilePic")
+		got = svc.attachProfilePic(c.Context(), user.ID+1, patient, upload)
 		return c.SendStatus(fiber.StatusNoContent)
 	})
 
@@ -332,7 +333,7 @@ func TestAttachPatientPicRecordsAFailedDBUpdate(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create multipart file: %v", err)
 	}
-	if _, err := part.Write([]byte("png-data")); err != nil {
+	if _, err := part.Write(testPNG(t, 4, 4)); err != nil {
 		t.Fatalf("write multipart file: %v", err)
 	}
 	if err := writer.Close(); err != nil {
@@ -356,26 +357,33 @@ func TestAttachPatientPicRecordsAFailedDBUpdate(t *testing.T) {
 	}
 }
 
-func TestAttachPatientPicDeletesTheReplacedFile(t *testing.T) {
+func TestAttachPatientPicKeepsThePreviousAsset(t *testing.T) {
 	svc, user := newPatientServiceForTests(t)
-	assetsDir := t.TempDir()
-	useDiskStore(t, svc, assetsDir)
+	useDiskStore(t, svc, t.TempDir())
 
 	patient := models.Patient{UserID: user.ID, Name: "Alpha", Age: 30, Phone: "111"}
 	if err := svc.CreatePatient(t.Context(), &patient); err != nil {
 		t.Fatalf("seed patient: %v", err)
 	}
 
-	oldName := patient.UID + "_ppic_old.png"
-	if err := svc.ObjectStore.Put(t.Context(), ProfilePicKey(oldName), strings.NewReader("old"), 3, "image/png"); err != nil {
-		t.Fatalf("write old picture: %v", err)
+	previous, err := patient.NewProfilePicAsset(".png")
+	if err != nil {
+		t.Fatalf("new asset: %v", err)
 	}
-	patient.ProfilePic = "/patients/" + patient.UID + "/profilepic/" + oldName
+	previous.ContentType = "image/png"
+	if err := svc.ObjectStore.Put(t.Context(), previous.Key, strings.NewReader("old"), 3, "image/png"); err != nil {
+		t.Fatalf("write previous picture: %v", err)
+	}
+	if err := gorm.G[models.Asset](svc.DB.GormDB()).Create(t.Context(), &previous); err != nil {
+		t.Fatalf("seed previous asset: %v", err)
+	}
+	patient.ProfilePic = previous.URL()
 
 	var got string
 	app := fiber.New()
 	app.Post("/pic", func(c fiber.Ctx) error {
-		got = svc.attachPatientPic(c, user.ID, patient)
+		upload, _ := c.FormFile("profilePic")
+		got = svc.attachProfilePic(c.Context(), user.ID, patient, upload)
 		return c.SendStatus(fiber.StatusNoContent)
 	})
 
@@ -385,7 +393,7 @@ func TestAttachPatientPicDeletesTheReplacedFile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create multipart file: %v", err)
 	}
-	if _, err := part.Write([]byte("new")); err != nil {
+	if _, err := part.Write(testPNG(t, 4, 4)); err != nil {
 		t.Fatalf("write multipart file: %v", err)
 	}
 	if err := writer.Close(); err != nil {
@@ -397,16 +405,21 @@ func TestAttachPatientPicDeletesTheReplacedFile(t *testing.T) {
 		t.Fatalf("attach picture: %v", err)
 	}
 
-	if got == "" || got == patient.ProfilePic {
-		t.Fatalf("picture = %q, want the new one", got)
+	if got == "" || got == patient.ProfilePic || !strings.HasPrefix(got, "/assets/patients/") {
+		t.Fatalf("picture = %q, want a new /assets/patients/ path", got)
 	}
-	if _, err := svc.ObjectStore.Get(t.Context(), ProfilePicKey(oldName)); !errors.Is(err, objstore.ErrNotFound) {
-		t.Errorf("old picture file still exists: %v", err)
+	obj, err := svc.ObjectStore.Get(t.Context(), previous.Key)
+	if err != nil {
+		t.Fatalf("previous picture was removed: %v", err)
 	}
-	dir := filepath.Join(assetsDir, "patients")
-	entries, err := os.ReadDir(dir)
-	if err != nil || len(entries) != 1 {
-		t.Errorf("want only the new picture in %s, got %d entries err=%v", dir, len(entries), err)
+	_ = obj.Body.Close()
+
+	assets, err := gorm.G[models.Asset](svc.DB.GormDB()).Order("id").Find(t.Context())
+	if err != nil {
+		t.Fatalf("find assets: %v", err)
+	}
+	if len(assets) != 2 || assets[1].URL() != got || assets[1].Width != 4 || assets[1].OwnerID != patient.ID {
+		t.Fatalf("want the previous and the new asset, got %+v", assets)
 	}
 }
 

@@ -98,6 +98,7 @@ func newTestHarness(t *testing.T, envOpts ...func(*appenv.Env)) *testHarness {
 	}
 
 	if err := db.AutoMigrate(
+		&models.Asset{},
 		&models.User{},
 		&models.Clinic{},
 		&models.Patient{},

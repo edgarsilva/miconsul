@@ -2,90 +2,67 @@ package clinic
 
 import (
 	"context"
-	"errors"
 	"fmt"
-	"strings"
+	"mime/multipart"
 
 	"miconsul/internal/lib/objstore"
-	"miconsul/internal/lib/profilepic"
+	"miconsul/internal/lib/picture"
 	"miconsul/internal/models"
 
-	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/log"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	"gorm.io/gorm"
 )
 
-const clinicsKeyPrefix = "clinics/"
+const unsupportedPicMessage = "Unsupported picture type, use JPG or PNG"
 
-const unsupportedPicMessage = "Unsupported picture type, use JPG, PNG or WebP"
-
-// hasUnsupportedProfilePic reports whether the request uploads a profilePic
-// that is not a picture type.
-func hasUnsupportedProfilePic(c fiber.Ctx) bool {
-	upload, err := c.FormFile("profilePic")
-	if err != nil || upload == nil {
-		return false
-	}
-
-	return errors.Is(profilepic.CheckType(upload.Filename), profilepic.ErrUnsupportedType)
-}
-
-// PutProfilePic stores the uploaded profilePic in store under a random name
-// and returns the URL path that serves it.
-func PutProfilePic(c fiber.Ctx, store objstore.Store, clinic models.Clinic) (string, error) {
-	upload, err := c.FormFile("profilePic")
+// putProfilePic stores upload in store and returns the asset that describes it.
+func putProfilePic(ctx context.Context, store objstore.Store, clinic models.Clinic, upload *multipart.FileHeader) (models.Asset, error) {
+	file, err := upload.Open()
 	if err != nil {
-		return "", profilepic.FormFileError(err)
+		return models.Asset{}, fmt.Errorf("open uploaded picture: %w", err)
 	}
+	defer func() { _ = file.Close() }()
 
-	if clinic.UID == "" {
-		return "", errors.New("save profile pic without clinic.UID")
-	}
-
-	filename, err := profilepic.RandomName(clinic.UID+"_ppic_", upload.Filename)
+	pic, err := picture.Inspect(file, upload.Filename, upload.Size)
 	if err != nil {
-		return "", fmt.Errorf("name profile pic: %w", err)
+		return models.Asset{}, fmt.Errorf("check profile pic: %w", err)
 	}
 
-	err = profilepic.Put(c.Context(), store, ProfilePicKey(filename), upload)
+	asset, err := clinic.NewProfilePicAsset(pic.Ext)
 	if err != nil {
-		return "", fmt.Errorf("save profile pic: %w", err)
+		return models.Asset{}, fmt.Errorf("new profile pic asset: %w", err)
 	}
 
-	return "/clinics/" + clinic.UID + "/profilepic/" + filename, nil
-}
-
-// ProfilePicKey returns the object key of a clinic picture file.
-func ProfilePicKey(filename string) string {
-	return clinicsKeyPrefix + filename
-}
-
-// IsSafeProfilePicFilenameForClinic reports whether filename is a safe
-// picture name that belongs to clinicID.
-func IsSafeProfilePicFilenameForClinic(clinicID, filename string) bool {
-	clinicID = strings.TrimSpace(clinicID)
-	if clinicID == "" || !profilepic.IsSafeFilename(filename) {
-		return false
+	err = store.Put(ctx, asset.Key, file, pic.Size, pic.ContentType)
+	if err != nil {
+		return models.Asset{}, fmt.Errorf("save profile pic: %w", err)
 	}
 
-	return strings.HasPrefix(filename, clinicID+"_ppic_")
+	asset.ContentType = pic.ContentType
+	asset.Size = pic.Size
+	asset.Width = pic.Width
+	asset.Height = pic.Height
+
+	return asset, nil
 }
 
-// attachClinicPic saves the uploaded profile picture and stores its path on
-// the clinic. It returns the clinic's picture path: the new one, or the
-// current one when nothing was uploaded or saving failed, which is recorded on
-// the span and logged.
-func (s service) attachClinicPic(c fiber.Ctx, userID uint, clinic models.Clinic) string {
-	ctx, span := s.Trace(c.Context(), "clinic/attachPic")
+// attachProfilePic saves upload as the clinic's profile picture and stores its
+// path on the clinic. It returns the clinic's picture path: the new one, or the
+// current one when upload is nil or saving failed, which is recorded on the
+// span and logged.
+func (s service) attachProfilePic(ctx context.Context, userID uint, clinic models.Clinic, upload *multipart.FileHeader) string {
+	ctx, span := s.Trace(ctx, "clinic/attachPic")
 	defer span.End()
 
 	span.SetAttributes(attribute.String("clinic.uid", clinic.UID))
 
-	path, err := PutProfilePic(c, s.ObjectStore, clinic)
-	if errors.Is(err, profilepic.ErrNotProvided) {
+	if upload == nil {
 		return clinic.ProfilePic
 	}
+
+	asset, err := putProfilePic(ctx, s.ObjectStore, clinic, upload)
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, "save profile pic failed")
@@ -93,7 +70,14 @@ func (s service) attachClinicPic(c fiber.Ctx, userID uint, clinic models.Clinic)
 		return clinic.ProfilePic
 	}
 
-	err = s.UpdateClinicProfilePic(ctx, userID, clinic.UID, path)
+	err = s.DB.GormDB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		err := gorm.G[models.Asset](tx).Create(ctx, &asset)
+		if err != nil {
+			return fmt.Errorf("save asset: %w", err)
+		}
+
+		return s.updateClinicProfilePic(ctx, tx, userID, clinic.UID, asset.URL())
+	})
 	if err != nil {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, "attach profile pic failed")
@@ -101,26 +85,5 @@ func (s service) attachClinicPic(c fiber.Ctx, userID uint, clinic models.Clinic)
 		return clinic.ProfilePic
 	}
 
-	s.deleteReplacedPic(ctx, clinic, path)
-
-	return path
-}
-
-// deleteReplacedPic deletes the clinic's previous picture file after a new one
-// is saved. Pictures that are not stored in the object store are kept.
-func (s service) deleteReplacedPic(ctx context.Context, clinic models.Clinic, newPath string) {
-	prefix := "/clinics/" + clinic.UID + "/profilepic/"
-	if clinic.ProfilePic == newPath || !strings.HasPrefix(clinic.ProfilePic, prefix) {
-		return
-	}
-
-	filename := strings.TrimPrefix(clinic.ProfilePic, prefix)
-	if !IsSafeProfilePicFilenameForClinic(clinic.UID, filename) {
-		return
-	}
-
-	err := s.ObjectStore.Delete(ctx, ProfilePicKey(filename))
-	if err != nil {
-		log.Errorf("remove replaced clinic profile pic: %v", err)
-	}
+	return asset.URL()
 }

@@ -122,7 +122,7 @@ func newClinicServiceForTests(t *testing.T) (service, models.User) {
 		t.Fatalf("open sqlite: %v", err)
 	}
 
-	if err := gdb.AutoMigrate(&models.User{}, &models.Clinic{}); err != nil {
+	if err := gdb.AutoMigrate(&models.Asset{}, &models.User{}, &models.Clinic{}); err != nil {
 		t.Fatalf("automigrate user/clinic: %v", err)
 	}
 

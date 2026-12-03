@@ -17,6 +17,7 @@ import (
 	"miconsul/internal/server/servertest"
 
 	"github.com/gofiber/fiber/v3"
+	"gorm.io/gorm"
 )
 
 func TestUserHandlerBranches(t *testing.T) {
@@ -75,16 +76,21 @@ func TestHandleEditPageSuccess(t *testing.T) {
 	}
 }
 
-func TestHandleProfilePic(t *testing.T) {
+func TestHandleShowProfilePicPreview(t *testing.T) {
 	svc, currentUser := newUserServiceForTests(t)
-
-	putTestObject(t, svc, ProfilePicKey(currentUser.UID+"_preview"), "\x89PNG\r\n\x1a\n")
 
 	app := fiber.New()
 	app.Get("/profile/avatar/preview", func(c fiber.Ctx) error {
 		c.Locals("current_user", currentUser)
-		return svc.HandleProfilePic(c)
+		return svc.HandleShowProfilePicPreview(c)
 	})
+
+	missing, err := app.Test(httptest.NewRequest(http.MethodGet, "/profile/avatar/preview", nil))
+	if err != nil || missing.StatusCode != fiber.StatusNotFound {
+		t.Fatalf("missing preview expected 404, got status=%d err=%v", missing.StatusCode, err)
+	}
+
+	putTestObject(t, svc, previewKey(currentUser.UID), "\x89PNG\r\n\x1a\n")
 
 	resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/profile/avatar/preview", nil))
 	if err != nil || resp.StatusCode != fiber.StatusOK {
@@ -92,11 +98,6 @@ func TestHandleProfilePic(t *testing.T) {
 	}
 	if ct := resp.Header.Get("Content-Type"); ct != "image/png" {
 		t.Errorf("Content-Type = %q, want image/png for a picture stored without an extension", ct)
-	}
-
-	resp2, err := app.Test(httptest.NewRequest(http.MethodGet, "/profile/avatar", nil))
-	if err != nil || resp2.StatusCode != fiber.StatusNotFound {
-		t.Fatalf("missing avatar pic expected 404, got status=%d err=%v", resp2.StatusCode, err)
 	}
 }
 
@@ -425,7 +426,11 @@ func TestHandleUpdateRejectsBlankName(t *testing.T) {
 
 func TestHandleUpdateProfileBlankNameKeepsTheAvatar(t *testing.T) {
 	svc, user := newUserServiceForTests(t)
-	putTestObject(t, svc, ProfilePicKey(user.UID+"_avatar"), "old-avatar")
+	oldAvatar, err := user.NewProfilePicAsset(".png")
+	if err != nil {
+		t.Fatalf("new asset: %v", err)
+	}
+	putTestObject(t, svc, oldAvatar.Key, "old-avatar")
 
 	app := fiber.New()
 	app.Post("/profile", func(c fiber.Ctx) error {
@@ -442,7 +447,7 @@ func TestHandleUpdateProfileBlankNameKeepsTheAvatar(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create multipart file: %v", err)
 	}
-	if _, err := part.Write([]byte("new-avatar")); err != nil {
+	if _, err := part.Write(testPNG(t, 4, 4)); err != nil {
 		t.Fatalf("write multipart file: %v", err)
 	}
 	if err := writer.Close(); err != nil {
@@ -457,7 +462,7 @@ func TestHandleUpdateProfileBlankNameKeepsTheAvatar(t *testing.T) {
 		t.Fatalf("blank name expected 200 with the form re-rendered, got status=%d err=%v", resp.StatusCode, err)
 	}
 
-	obj, err := svc.ObjectStore.Get(t.Context(), ProfilePicKey(user.UID+"_avatar"))
+	obj, err := svc.ObjectStore.Get(t.Context(), oldAvatar.Key)
 	if err != nil {
 		t.Fatalf("open avatar: %v", err)
 	}
@@ -503,12 +508,19 @@ func TestHandleIndexSearch(t *testing.T) {
 	}
 }
 
-func TestHandleRemoveProfilePicDeletesTheFiles(t *testing.T) {
+func TestHandleRemoveProfilePicDeletesThePreviewAndKeepsTheAvatarAsset(t *testing.T) {
 	svc, currentUser := newUserServiceForTests(t)
 
-	for _, suffix := range []string{"_avatar", "_preview"} {
-		putTestObject(t, svc, ProfilePicKey(currentUser.UID+suffix), "img")
+	avatar, err := currentUser.NewProfilePicAsset(".png")
+	if err != nil {
+		t.Fatalf("new asset: %v", err)
 	}
+	avatar.ContentType = "image/png"
+	putTestObject(t, svc, avatar.Key, "img")
+	if err := gorm.G[models.Asset](svc.DB.GormDB()).Create(t.Context(), &avatar); err != nil {
+		t.Fatalf("create asset: %v", err)
+	}
+	putTestObject(t, svc, previewKey(currentUser.UID), "img")
 
 	app := fiber.New()
 	app.Patch("/profile/removepic", func(c fiber.Ctx) error {
@@ -522,9 +534,17 @@ func TestHandleRemoveProfilePicDeletesTheFiles(t *testing.T) {
 		t.Fatalf("remove picture request: %v", err)
 	}
 
-	for _, suffix := range []string{"_avatar", "_preview"} {
-		if _, err := svc.ObjectStore.Get(t.Context(), ProfilePicKey(currentUser.UID+suffix)); !errors.Is(err, objstore.ErrNotFound) {
-			t.Errorf("%s still exists: %v", suffix, err)
-		}
+	if _, err := svc.ObjectStore.Get(t.Context(), previewKey(currentUser.UID)); !errors.Is(err, objstore.ErrNotFound) {
+		t.Errorf("preview still exists: %v", err)
+	}
+	obj, err := svc.ObjectStore.Get(t.Context(), avatar.Key)
+	if err != nil {
+		t.Fatalf("avatar object was removed: %v", err)
+	}
+	_ = obj.Body.Close()
+
+	count, err := gorm.G[models.Asset](svc.DB.GormDB()).Where("key = ?", avatar.Key).Count(t.Context(), "*")
+	if err != nil || count != 1 {
+		t.Errorf("want the avatar asset row kept, got %d err=%v", count, err)
 	}
 }

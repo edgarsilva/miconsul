@@ -8,53 +8,21 @@ import (
 	"net/http/httptest"
 	"testing"
 
-	"miconsul/internal/lib/profilepic"
+	"miconsul/internal/lib/picture"
 	"miconsul/internal/models"
 
 	"github.com/gofiber/fiber/v3"
+	"gorm.io/gorm"
 )
 
-func TestIsSafeProfilePicFilenameForPatient(t *testing.T) {
-	if !IsSafeProfilePicFilenameForPatient("pat_123", "pat_123_ppic_photo.png") {
-		t.Fatalf("expected matching patient-prefixed filename to be valid")
-	}
-	if IsSafeProfilePicFilenameForPatient("pat_123", "pat_999_ppic_photo.png") {
-		t.Fatalf("expected mismatched patient prefix to be invalid")
-	}
-	if IsSafeProfilePicFilenameForPatient("", "pat_123_ppic_photo.png") {
-		t.Fatalf("expected empty patient id to be invalid")
-	}
-}
-
-func TestProfilePicKey(t *testing.T) {
-	if got := ProfilePicKey("pat_1_ppic_photo.png"); got != "patients/pat_1_ppic_photo.png" {
-		t.Fatalf("ProfilePicKey = %q", got)
-	}
-}
-
-func TestSaveProfilePic(t *testing.T) {
-	t.Run("returns profilepic.ErrNotProvided when form file missing", func(t *testing.T) {
-		app := fiber.New()
-		app.Post("/", func(c fiber.Ctx) error {
-			_, err := PutProfilePic(c, newTestStore(t, t.TempDir()), models.Patient{UID: "pat_1"})
-			if !errors.Is(err, profilepic.ErrNotProvided) {
-				t.Fatalf("expected profilepic.ErrNotProvided, got %v", err)
-			}
-			return c.SendStatus(fiber.StatusNoContent)
-		})
-
-		req := httptest.NewRequest(http.MethodPost, "/", bytes.NewReader(nil))
-		if _, err := app.Test(req); err != nil {
-			t.Fatalf("request failed: %v", err)
-		}
-	})
-
+func TestPutProfilePic(t *testing.T) {
 	t.Run("fails when patient id is blank", func(t *testing.T) {
 		app := fiber.New()
 		app.Post("/", func(c fiber.Ctx) error {
-			_, err := PutProfilePic(c, newTestStore(t, t.TempDir()), models.Patient{})
-			if err == nil {
-				t.Fatalf("expected missing patient id error")
+			upload, _ := c.FormFile("profilePic")
+			_, err := putProfilePic(c.Context(), newTestStore(t, t.TempDir()), models.Patient{}, upload)
+			if err == nil || errors.Is(err, picture.ErrUnsupportedType) {
+				t.Fatalf("expected the missing patient id to fail, got %v", err)
 			}
 			return c.SendStatus(fiber.StatusNoContent)
 		})
@@ -65,7 +33,7 @@ func TestSaveProfilePic(t *testing.T) {
 		if err != nil {
 			t.Fatalf("create multipart file: %v", err)
 		}
-		if _, err := part.Write([]byte("png-data")); err != nil {
+		if _, err := part.Write(testPNG(t, 2, 2)); err != nil {
 			t.Fatalf("write multipart file: %v", err)
 		}
 		if err := writer.Close(); err != nil {
@@ -78,4 +46,23 @@ func TestSaveProfilePic(t *testing.T) {
 			t.Fatalf("request failed: %v", err)
 		}
 	})
+}
+
+func TestAttachProfilePicWithoutUploadKeepsTheCurrentPicture(t *testing.T) {
+	svc, user := newPatientServiceForTests(t)
+
+	patient := models.Patient{UserID: user.ID, Name: "Alpha", Age: 30, Phone: "111", ProfilePic: "old.png"}
+	if err := svc.CreatePatient(t.Context(), &patient); err != nil {
+		t.Fatalf("seed patient: %v", err)
+	}
+
+	got := svc.attachProfilePic(t.Context(), user.ID, patient, nil)
+	if got != "old.png" {
+		t.Fatalf("ProfilePic = %q, want old.png", got)
+	}
+
+	assets, err := gorm.G[models.Asset](svc.DB.GormDB()).Find(t.Context())
+	if err != nil || len(assets) != 0 {
+		t.Fatalf("assets = %d, %v, want none", len(assets), err)
+	}
 }

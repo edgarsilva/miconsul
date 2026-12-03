@@ -51,6 +51,7 @@ Seed data from `scripts/stack.sh up`: the admin `admin@seed.local` / `Admin123!`
 |---|---|---|
 | Revenue | "Revenue" in the navbar; a month row in "Last 12 months" selects that month | "Revenue", "Done appointments" and "Monthly average" for the month, plus "By patient", "By clinic" and the "Last 12 months" chart. Tests: `TestRevenueHandlers`, `TestReport` |
 | Profile | The avatar in the navbar opens "My profile": name, phone, "Language", picture, "Save" | The change persists after a reload and the navbar reflects it. Tests: `TestUserHandlers`, `TestProfileUpdateRefreshesSignedInUser` |
+| Pictures | Pick a JPG or PNG in the picture box of a clinic, patient or profile form, then "Save" | The new picture shows and loads from `/assets/<key>`; the previous one stays stored. Tests: `TestHandleShow`, `TestAttachClinicPicKeepsThePreviousAsset`, `TestAttachPatientPicKeepsThePreviousAsset` |
 | Theme | The sun and moon icon in the navbar | The page theme switches and the choice is remembered. Tests: `TestThemeHandlers`, `TestHandleToggle` |
 
 ## Patient links and notifications
@@ -203,6 +204,7 @@ Which source paths belong to which feature, and which plan in `.agents/skills/ve
 | Patients | `internal/services/patient/`, `internal/views/patientspage.templ` | htmx-routes |
 | Revenue | `internal/services/revenue/`, `internal/views/revenuepage.templ` | none yet |
 | Profile | `internal/services/user/`, `internal/views/userspage.templ` | htmx-routes |
+| Pictures | `internal/services/asset/`, `internal/lib/picture/`, `internal/models/asset.go` | htmx-routes |
 | Theme | `internal/services/theme/`, `internal/views/cmpthemetoggle.templ` | htmx-routes |
 | Patient links and notifications | `internal/services/appointment/`, `internal/mailer/` | none yet |
 | Admin | `internal/services/admin/`, `internal/views/adminpage.templ`, `internal/server/diagnostics.go`, `internal/lib/ringbuf/`, `public/js/charts.js` | admin |

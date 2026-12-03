@@ -68,3 +68,9 @@ func (c Clinic) Initials() string {
 func (c *Clinic) PriceInputValue() string {
 	return amount.InputValue(c.Price)
 }
+
+// NewProfilePicAsset returns the asset for a new profile picture of the clinic
+// with the file extension ext.
+func (c Clinic) NewProfilePicAsset(ext string) (Asset, error) {
+	return newOwnedAsset(AssetOwnerClinic, c.ID, ext)
+}

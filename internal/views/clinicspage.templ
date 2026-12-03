@@ -1,7 +1,7 @@
 package views
 
 import (
-	"miconsul/internal/lib/profilepic"
+	"miconsul/internal/lib/picture"
 	"miconsul/internal/models"
 	"strconv"
 )
@@ -180,7 +180,7 @@ templ ClinicProfile(c *Ctx, clinic models.Clinic) {
 									name="profilePic"
 									type="file"
 									class="file-input w-full file-input-primary"
-									accept={ profilepic.Accept }
+									accept={ picture.Accept }
 									data-picture-preview="#clinic_avatar"
 									if len(clinic.FieldErrors()) > 0 {
 										hx-preserve

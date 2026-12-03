@@ -1,7 +1,10 @@
 package clinic
 
 import (
+	"mime/multipart"
+
 	"miconsul/internal/lib/amount"
+	"miconsul/internal/lib/picture"
 	"miconsul/internal/models"
 )
 
@@ -21,6 +24,14 @@ type clinicUpsertInput struct {
 	Telegram  string `form:"telegram"`
 	Instagram string `form:"instagram"`
 	Facebook  string `form:"facebook"`
+
+	ProfilePic *multipart.FileHeader `form:"profilePic"`
+}
+
+// hasUnsupportedProfilePic reports whether the form uploads a profilePic that
+// is not a picture type.
+func (in clinicUpsertInput) hasUnsupportedProfilePic() bool {
+	return in.ProfilePic != nil && !picture.Supported(in.ProfilePic.Filename)
 }
 
 // clinicFormColumns are the columns the clinic form writes, zero values included.

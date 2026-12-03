@@ -10,6 +10,7 @@ import (
 	"miconsul/internal/server"
 	"miconsul/internal/services/admin"
 	"miconsul/internal/services/appointment"
+	"miconsul/internal/services/asset"
 	"miconsul/internal/services/auth"
 	"miconsul/internal/services/clinic"
 	"miconsul/internal/services/dashboard"
@@ -42,6 +43,7 @@ func RegisterServices(s *server.Server) error {
 		{name: "patient", fn: PatientRoutes},
 		{name: "appointment", fn: AppointmentRoutes},
 		{name: "theme", fn: ThemeRoutes},
+		{name: "asset", fn: AssetRoutes},
 	}
 
 	for _, rb := range bootstraps {
@@ -135,7 +137,6 @@ func ClinicsRoutes(s *server.Server, authSvc auth.Runtime) error {
 	g.Get("/search", c.HandleIndexSearch)
 	g.Get("/new", c.HandleNewPage)
 	g.Get("/:id", c.HandleEditPage)
-	g.Get("/:id/profilepic/:filename", c.HandleProfilePic)
 
 	g.Post("/", c.HandleCreate)
 	g.Patch("/:id", c.HandleUpdate)
@@ -156,7 +157,6 @@ func PatientRoutes(s *server.Server, authSvc auth.Runtime) error {
 
 	g.Get("/new", p.HandleNewPage)
 	g.Get("/:id", p.HandleEditPage)
-	g.Get("/:id/profilepic/:filename", p.HandleProfilePic)
 
 	g.Post("/", p.HandleCreate)
 	g.Patch("/:id", p.HandleUpdate)
@@ -203,6 +203,18 @@ func AppointmentRoutes(s *server.Server, authSvc auth.Runtime) error {
 	return nil
 }
 
+func AssetRoutes(s *server.Server, authSvc auth.Runtime) error {
+	a, err := asset.NewService(s)
+	if err != nil {
+		return err
+	}
+
+	g := s.Group("/assets", mw.MustAuthenticate(authSvc))
+	g.Get("/*", a.HandleShow)
+
+	return nil
+}
+
 func ThemeRoutes(s *server.Server, authSvc auth.Runtime) error {
 	t, err := theme.NewService(s)
 	if err != nil {
@@ -226,8 +238,7 @@ func UserRoutes(s *server.Server, authSvc auth.Runtime) error {
 	authedPages.Patch("/", u.HandleUpdateProfile)
 	authedPages.Post("/avatar/preview", u.HandleProfilePicPreview)
 	authedPages.Delete("/avatar", u.HandleRemoveProfilePic)
-	authedPages.Get("/avatar", u.HandleProfilePic)
-	authedPages.Get("/avatar/preview", u.HandleProfilePic)
+	authedPages.Get("/avatar/preview", u.HandleShowProfilePicPreview)
 
 	adminPages := u.Group("/admin/users", mw.MustBeAdmin(authSvc))
 	adminPages.Get("/", u.HandleIndexPage)

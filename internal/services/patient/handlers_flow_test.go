@@ -6,12 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"miconsul/internal/lib/objstore"
 	"miconsul/internal/models"
 
 	"github.com/gofiber/fiber/v3"
@@ -119,50 +116,6 @@ func TestPatientHandlersFlows(t *testing.T) {
 	}
 }
 
-func TestPatientProfilePicImageSourceHandler(t *testing.T) {
-	svc, user := newPatientServiceForTests(t)
-
-	assetsDir := t.TempDir()
-	useDiskStore(t, svc, assetsDir)
-
-	patient := models.Patient{UserID: user.ID, Name: "Pic User", Age: 28, Phone: "123", Email: "pic@example.com"}
-	if err := svc.CreatePatient(t.Context(), &patient); err != nil {
-		t.Fatalf("create patient: %v", err)
-	}
-
-	filename := patient.UID + "_ppic_avatar.png"
-	if err := svc.ObjectStore.Put(t.Context(), ProfilePicKey(filename), strings.NewReader("fake-image"), 10, "image/png"); err != nil {
-		t.Fatalf("write profile pic file: %v", err)
-	}
-
-	if err := svc.DB.WithContext(t.Context()).Model(&models.Patient{}).Where("id = ?", patient.ID).Update("profile_pic", "/patients/"+patient.UID+"/profilepic/"+filename).Error; err != nil {
-		t.Fatalf("attach patient profile pic: %v", err)
-	}
-
-	app := fiber.New()
-	app.Get("/patients/:id/profilepic/:filename", func(c fiber.Ctx) error {
-		c.Locals("current_user", user)
-		return svc.HandleProfilePic(c)
-	})
-
-	resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/patients/"+patient.UID+"/profilepic/"+filename, nil))
-	if err != nil || resp.StatusCode != fiber.StatusOK {
-		t.Fatalf("profile pic src expected 200, got status=%d err=%v", resp.StatusCode, err)
-	}
-
-	var count int64
-	if err := svc.DB.WithContext(t.Context()).Model(&models.Patient{}).Where("id = ?", patient.ID).Count(&count).Error; err != nil {
-		t.Fatalf("count patient rows: %v", err)
-	}
-	if count != 1 {
-		t.Fatalf("expected patient row to remain present, got %d", count)
-	}
-
-	if _, err := os.Stat(filepath.Join(assetsDir, "patients")); err != nil {
-		t.Fatalf("expected profile pic directory to exist: %v", err)
-	}
-}
-
 func TestDeletePatientMissingIDGuardRoute(t *testing.T) {
 	svc, user := newPatientServiceForTests(t)
 
@@ -241,7 +194,7 @@ func TestPatientHTMXResponsesAreFragments(t *testing.T) {
 	}
 }
 
-func TestHandleRemovePicDeletesTheFile(t *testing.T) {
+func TestHandleRemovePicKeepsTheAsset(t *testing.T) {
 	svc, user := newPatientServiceForTests(t)
 	useDiskStore(t, svc, t.TempDir())
 
@@ -250,11 +203,18 @@ func TestHandleRemovePicDeletesTheFile(t *testing.T) {
 		t.Fatalf("create patient: %v", err)
 	}
 
-	filename := seed.UID + "_ppic_0123456789abcdef.png"
-	if err := svc.ObjectStore.Put(t.Context(), ProfilePicKey(filename), strings.NewReader("img"), 3, "image/png"); err != nil {
+	asset, err := seed.NewProfilePicAsset(".png")
+	if err != nil {
+		t.Fatalf("new asset: %v", err)
+	}
+	asset.ContentType = "image/png"
+	if err := svc.ObjectStore.Put(t.Context(), asset.Key, strings.NewReader("img"), 3, "image/png"); err != nil {
 		t.Fatalf("write picture: %v", err)
 	}
-	if err := svc.UpdatePatientProfilePic(t.Context(), user.ID, seed.UID, "/patients/"+seed.UID+"/profilepic/"+filename); err != nil {
+	if err := gorm.G[models.Asset](svc.DB.GormDB()).Create(t.Context(), &asset); err != nil {
+		t.Fatalf("create asset: %v", err)
+	}
+	if err := svc.UpdatePatientProfilePic(t.Context(), user.ID, seed.UID, asset.URL()); err != nil {
 		t.Fatalf("attach picture: %v", err)
 	}
 
@@ -271,8 +231,15 @@ func TestHandleRemovePicDeletesTheFile(t *testing.T) {
 		t.Fatalf("remove picture: status=%d err=%v", resp.StatusCode, err)
 	}
 
-	if _, err := svc.ObjectStore.Get(t.Context(), ProfilePicKey(filename)); !errors.Is(err, objstore.ErrNotFound) {
-		t.Errorf("picture file still exists: %v", err)
+	obj, err := svc.ObjectStore.Get(t.Context(), asset.Key)
+	if err != nil {
+		t.Fatalf("picture file was removed: %v", err)
+	}
+	_ = obj.Body.Close()
+
+	count, err := gorm.G[models.Asset](svc.DB.GormDB()).Where("key = ?", asset.Key).Count(t.Context(), "*")
+	if err != nil || count != 1 {
+		t.Errorf("want the asset row kept, got %d err=%v", count, err)
 	}
 	saved, err := svc.TakePatientByID(t.Context(), user.ID, seed.UID)
 	if err != nil {

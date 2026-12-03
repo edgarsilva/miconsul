@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"miconsul/internal/lib/objstore"
-	"miconsul/internal/lib/profilepic"
 	"miconsul/internal/models"
 	"miconsul/internal/services/auth"
 	view "miconsul/internal/views"
@@ -117,17 +116,22 @@ func (s *service) HandleUpdateProfile(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/profile", "Failed to update profile", view.LevelError)
 	}
 
-	if hasUnsupportedProfilePic(c) {
+	if input.hasUnsupportedProfilePic() {
 		return s.respondWithUserToast(c, userWithUpdates(cu, userUpds), unsupportedPicMessage, view.LevelWarning)
 	}
 
-	path, picErr := PutProfilePic(c, s.ObjectStore, cu)
-	if picErr != nil {
-		if !errors.Is(picErr, profilepic.ErrNotProvided) {
+	if input.ProfilePic != nil {
+		avatar, err := putProfilePic(c.Context(), s.ObjectStore, cu, input.ProfilePic)
+		if err != nil {
 			return s.RedirectWithToast(c, "/profile", "Failed to upload profile picture", view.LevelError)
 		}
-	} else {
-		userUpds.ProfilePic = path
+
+		err = gorm.G[models.Asset](s.DB.GormDB()).Create(c.Context(), &avatar)
+		if err != nil {
+			return s.RedirectWithToast(c, "/profile", "Failed to upload profile picture", view.LevelError)
+		}
+
+		userUpds.ProfilePic = avatar.URL()
 	}
 
 	updatedUser, err := s.UpdateUserProfileByUID(c.Context(), cu.UID, userUpds)
@@ -164,11 +168,21 @@ func (s *service) HandleProfilePicPreview(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/profile", "User does not exist", view.LevelError)
 	}
 
-	if hasUnsupportedProfilePic(c) {
+	input := userProfilePicPreviewInput{}
+	err = c.Bind().Body(&input)
+	if err != nil {
+		return s.RedirectWithToast(c, "/profile", "Invalid profile picture input", view.LevelError)
+	}
+
+	if input.ProfilePic == nil {
+		return s.RedirectWithToast(c, "/profile", "Failed to display profile picture", view.LevelError)
+	}
+
+	if input.hasUnsupportedProfilePic() {
 		return s.RedirectWithToast(c, "/profile", unsupportedPicMessage, view.LevelWarning)
 	}
 
-	previewPath, err := PutProfilePicPreview(c, s.ObjectStore, user)
+	previewPath, err := putProfilePicPreview(c.Context(), s.ObjectStore, user, input.ProfilePic)
 	if err != nil {
 		return s.RedirectWithToast(c, "/profile", "Failed to display profile picture", view.LevelError)
 	}
@@ -178,17 +192,12 @@ func (s *service) HandleProfilePicPreview(c fiber.Ctx) error {
 	return view.Render(c, view.UserAvatar(vc, user))
 }
 
-// HandleProfilePic serves a user's profile picture file.
-// GET: /profile/avatar and /profile/avatar/preview
-func (s *service) HandleProfilePic(c fiber.Ctx) error {
+// HandleShowProfilePicPreview serves the current user's avatar preview file.
+// GET: /profile/avatar/preview
+func (s *service) HandleShowProfilePicPreview(c fiber.Ctx) error {
 	cu := s.CurrentUser(c)
-	isPreview := strings.HasSuffix(c.Path(), "preview")
-	sufix := "avatar"
-	if isPreview {
-		sufix = "preview"
-	}
 
-	obj, err := s.ObjectStore.Get(c.Context(), ProfilePicKey(cu.UID+"_"+sufix))
+	obj, err := s.ObjectStore.Get(c.Context(), previewKey(cu.UID))
 	if errors.Is(err, objstore.ErrNotFound) || errors.Is(err, objstore.ErrInvalidKey) {
 		return c.SendStatus(fiber.StatusNotFound)
 	}
@@ -212,7 +221,7 @@ func (s *service) HandleRemoveProfilePic(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/profile", "Failed to remove profile picture", view.LevelError)
 	}
 
-	s.deleteProfilePicFiles(c.Context(), cu.UID)
+	s.deleteProfilePicPreview(c.Context(), cu.UID)
 
 	cu.ProfilePic = ""
 	if err := auth.RefreshSessionUser(c, s, cu); err != nil {
@@ -235,7 +244,7 @@ func (s *service) HandleAdminRemoveProfilePic(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/admin/users", "Failed to remove profile picture", view.LevelError)
 	}
 
-	s.deleteProfilePicFiles(c.Context(), updatedUser.UID)
+	s.deleteProfilePicPreview(c.Context(), updatedUser.UID)
 
 	vc := view.NewCtx(c)
 	return view.Render(c, templ.Join(

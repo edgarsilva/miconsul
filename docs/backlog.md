@@ -49,10 +49,12 @@
   - [ ] Check each one: repeating a call with the same input leaves the same state and sends nothing twice.
   - [ ] Fix the ones that are not, with a test per library.
 
-- [feature/object-store] Metadata, image sizes and signed URLs
-  - [ ] Local metadata table (key, URL path, content type, size, dimensions) so no object store call is needed to know what a file is; store both key and URL path.
-  - [ ] Own image library: resize for the web and serve sizes by width and DPI, later extracted like appenv.
-  - [ ] Signed URLs and uploads: check size and type with a HEAD at confirm, CORS, CSP `connect-src`. HEAD requests to the homelab RustFS intermittently answer 403 AccessDenied, so confirm HEAD on the real endpoint first.
+- [feature/object-store] Signed URLs and uploads (low priority)
+  - [ ] Browsers upload and download straight to the store with signed URLs, bypassing the handlers.
+  - [ ] Check size and type with a HEAD at confirm, configure CORS on the bucket, and add the endpoint to the CSP `connect-src`.
+
+- [feature/object-store] Own image library (very low priority, last)
+  - [ ] Resize for the web and serve sizes by width and DPI, later extracted like appenv. Needs the stored width and height from `assets`.
 
 - [feature/clinic] Validate the clinic timezone
   - [ ] Add an allowlist of the timezones a clinic can use (`libtime.Timezones`, `libtime.IsTimezone`) and reject anything else in the clinic form.
@@ -85,6 +87,7 @@
 ## Done
 
 - [feature/object-store] Uploads live in an object store behind `internal/lib/objstore`: a disk backend and an S3 backend (`minio-go`, RustFS or any S3-compatible service) chosen by `OBJECT_STORE_BACKEND`. Clinic, patient and user pictures go through it, `docker compose` runs RustFS, and `Get` uses a single GET because HEAD is unreliable on the homelab RustFS.
+- [feature/object-store] Every clinic, patient and user picture is an `assets` row (key, content type, size, width and height read with `image.DecodeConfig`, owner type and id). The asset's key is the owner type's folder and its own UID (`clinics/<uid>.png`), `profile_pic` holds its `/assets/<key>` path, and `GET /assets/*` serves it to the users who may see the owner. Replacing or removing a picture keeps the old asset and object, so earlier pictures stay stored. Uploads accept JPG and PNG only; WebP is left to the image library. Avatar previews keep the fixed key `users/<uid>_preview` and the route `/profile/avatar/preview`, with no row.
 
 - [infra/ids] Record UIDs are UUIDv7 from the standard library `uuid.NewV7()`, written as 26 characters of a lowercase base32 alphabet without `i`, `l`, `o` and `u` by `newUID` in `internal/models/uid.go`: one word on double-click, sorted by creation time. The `internal/lib/xid` package, `rs/xid` and the type prefixes (`clnc`, `ptnt`, ...) are gone. Existing UIDs keep their XID form; the column is `TEXT`, so both formats live side by side. If a bare ID needs to say what it belongs to, add the entity to the telemetry instead.
 
@@ -96,13 +99,13 @@
   - [x] Clinic, patient, user profile and admin user updates re-render the form with the submitted values and a toast. Clinic and patient create failures do the same.
   - [x] `Initials()` no longer panics on a blank name.
   - [x] Clinic and patient forms keep the selected picture file across a failed save: `hx-preserve` on the file input, only when the form has field errors, and `settle:0` on the form swap (htmx copies the old attributes onto the new element during settle, so `hx-preserve` is not seen otherwise). The user form already had it.
-  - [x] An unsupported picture type returns the form with an error toast, and the file pickers list only the supported extensions (`profilepic.Accept`).
+  - [x] An unsupported picture type returns the form with an error toast, and the file pickers list only the supported extensions (`picture.Accept`).
 
 - [infra/profile-pic] Profile picture handling across clinic, patient and user
-  - [x] Shared leaf package `internal/lib/profilepic`: random file names, one safe-filename rule, missing-file detection, path building.
-  - [x] Clinic pictures live in `AssetsDir/clinics` and are served by `GET /clinics/:id/profilepic/:filename`. Old `/public/assets/profile_pics` paths keep working.
+  - [x] Shared leaf package `internal/lib/picture`: extension and content-type checks and `Inspect`, which reads the pixel dimensions.
+  - [x] Clinic, patient and user pictures are served by `GET /assets/*`. Old `/public/assets/profile_pics` paths keep working.
   - [x] Removed the duplicate "cover photo" file inputs from the patient and user forms, and the unused user filename helpers. The clinic form keeps a "Cover photo" box as a placeholder with no backend.
-  - [x] A replaced clinic or patient picture file is deleted after the new one is saved.
+  - [x] A replaced or removed clinic, patient or user picture keeps its asset row and object.
 
 - [bug/dead-ui] Views that point at routes or strings that do not exist
   - [x] `/signup` redirects a signed-in visitor, the session page "Appointments" button links to the patient's appointments, the edit page has a "Cancel appointment" button, the unrouted models page is removed, `/admin/users` has a search and no "New" buttons, and the missing locale keys exist (#162, #163).
