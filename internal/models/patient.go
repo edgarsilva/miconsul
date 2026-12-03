@@ -91,3 +91,9 @@ func (p *Patient) ProfilePicPath() string {
 func (p Patient) AvatarPic() string {
 	return p.ProfilePicPath()
 }
+
+// NewProfilePicAsset returns the asset for a new profile picture of the patient
+// with the file extension ext.
+func (p Patient) NewProfilePicAsset(ext string) (Asset, error) {
+	return newOwnedAsset(AssetOwnerPatient, p.ID, ext)
+}
