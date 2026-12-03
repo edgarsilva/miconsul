@@ -87,7 +87,7 @@
 ## Done
 
 - [feature/object-store] Uploads live in an object store behind `internal/lib/objstore`: a disk backend and an S3 backend (`minio-go`, RustFS or any S3-compatible service) chosen by `OBJECT_STORE_BACKEND`. Clinic, patient and user pictures go through it, `docker compose` runs RustFS, and `Get` uses a single GET because HEAD is unreliable on the homelab RustFS.
-- [feature/object-store] Every clinic, patient and user picture has a row in `assets` (key, URL path, content type, size, width and height read with `image.DecodeConfig`, owner type and id). The object is put first and then the row; a replace or removal deletes the row and then the object. Uploads accept JPG and PNG only; WebP is left to the image library.
+- [feature/object-store] Every clinic, patient and user picture is an `assets` row (key, content type, size, width and height read with `image.DecodeConfig`, owner type and id). The asset's key is the owner type's folder and its own UID (`clinics/<uid>.png`), `profile_pic` holds its `/assets/<key>` path, and `GET /assets/*` serves it to the users who may see the owner. Replacing or removing a picture keeps the old asset and object, so earlier pictures stay stored. Uploads accept JPG and PNG only; WebP is left to the image library. Avatar previews keep the fixed key `users/<uid>_preview` and the route `/profile/avatar/preview`, with no row.
 
 - [infra/ids] Record UIDs are UUIDv7 from the standard library `uuid.NewV7()`, written as 26 characters of a lowercase base32 alphabet without `i`, `l`, `o` and `u` by `newUID` in `internal/models/uid.go`: one word on double-click, sorted by creation time. The `internal/lib/xid` package, `rs/xid` and the type prefixes (`clnc`, `ptnt`, ...) are gone. Existing UIDs keep their XID form; the column is `TEXT`, so both formats live side by side. If a bare ID needs to say what it belongs to, add the entity to the telemetry instead.
 
@@ -102,10 +102,10 @@
   - [x] An unsupported picture type returns the form with an error toast, and the file pickers list only the supported extensions (`profilepic.Accept`).
 
 - [infra/profile-pic] Profile picture handling across clinic, patient and user
-  - [x] Shared leaf package `internal/lib/profilepic`: random file names, one safe-filename rule, missing-file detection, path building.
-  - [x] Clinic pictures live in `AssetsDir/clinics` and are served by `GET /clinics/:id/profilepic/:filename`. Old `/public/assets/profile_pics` paths keep working.
+  - [x] Shared leaf package `internal/lib/profilepic`: extension and content-type checks, missing-file detection, and `Put`, which reads the pixel dimensions.
+  - [x] Clinic, patient and user pictures are served by `GET /assets/*`. Old `/public/assets/profile_pics` paths keep working.
   - [x] Removed the duplicate "cover photo" file inputs from the patient and user forms, and the unused user filename helpers. The clinic form keeps a "Cover photo" box as a placeholder with no backend.
-  - [x] A replaced clinic or patient picture file is deleted after the new one is saved.
+  - [x] A replaced or removed clinic, patient or user picture keeps its asset row and object.
 
 - [bug/dead-ui] Views that point at routes or strings that do not exist
   - [x] `/signup` redirects a signed-in visitor, the session page "Appointments" button links to the patient's appointments, the edit page has a "Cancel appointment" button, the unrouted models page is removed, `/admin/users` has a search and no "New" buttons, and the missing locale keys exist (#162, #163).
