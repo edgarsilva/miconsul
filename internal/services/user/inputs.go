@@ -1,11 +1,10 @@
 package user
 
 import (
-	"errors"
 	"mime/multipart"
 
+	"miconsul/internal/lib/picture"
 	"miconsul/internal/lib/preferences"
-	"miconsul/internal/lib/profilepic"
 	"miconsul/internal/models"
 )
 
@@ -21,7 +20,7 @@ type userProfileUpdateInput struct {
 // hasUnsupportedProfilePic reports whether the form uploads a profilePic that
 // is not a picture type.
 func (in userProfileUpdateInput) hasUnsupportedProfilePic() bool {
-	return in.ProfilePic != nil && errors.Is(profilepic.CheckType(in.ProfilePic.Filename), profilepic.ErrUnsupportedType)
+	return in.ProfilePic != nil && !picture.Supported(in.ProfilePic.Filename)
 }
 
 type userProfilePicPreviewInput struct {
@@ -31,7 +30,7 @@ type userProfilePicPreviewInput struct {
 // hasUnsupportedProfilePic reports whether the form uploads a profilePic that
 // is not a picture type.
 func (in userProfilePicPreviewInput) hasUnsupportedProfilePic() bool {
-	return in.ProfilePic != nil && errors.Is(profilepic.CheckType(in.ProfilePic.Filename), profilepic.ErrUnsupportedType)
+	return in.ProfilePic != nil && !picture.Supported(in.ProfilePic.Filename)
 }
 
 // toUserProfileUpdates maps the input to the user fields to update. A locale

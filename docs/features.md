@@ -204,7 +204,7 @@ Which source paths belong to which feature, and which plan in `.agents/skills/ve
 | Patients | `internal/services/patient/`, `internal/views/patientspage.templ` | htmx-routes |
 | Revenue | `internal/services/revenue/`, `internal/views/revenuepage.templ` | none yet |
 | Profile | `internal/services/user/`, `internal/views/userspage.templ` | htmx-routes |
-| Pictures | `internal/services/asset/`, `internal/lib/profilepic/`, `internal/models/asset.go` | htmx-routes |
+| Pictures | `internal/services/asset/`, `internal/lib/picture/`, `internal/models/asset.go` | htmx-routes |
 | Theme | `internal/services/theme/`, `internal/views/cmpthemetoggle.templ` | htmx-routes |
 | Patient links and notifications | `internal/services/appointment/`, `internal/mailer/` | none yet |
 | Admin | `internal/services/admin/`, `internal/views/adminpage.templ`, `internal/server/diagnostics.go`, `internal/lib/ringbuf/`, `public/js/charts.js` | admin |

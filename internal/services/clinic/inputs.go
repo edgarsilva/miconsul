@@ -1,11 +1,10 @@
 package clinic
 
 import (
-	"errors"
 	"mime/multipart"
 
 	"miconsul/internal/lib/amount"
-	"miconsul/internal/lib/profilepic"
+	"miconsul/internal/lib/picture"
 	"miconsul/internal/models"
 )
 
@@ -32,7 +31,7 @@ type clinicUpsertInput struct {
 // hasUnsupportedProfilePic reports whether the form uploads a profilePic that
 // is not a picture type.
 func (in clinicUpsertInput) hasUnsupportedProfilePic() bool {
-	return in.ProfilePic != nil && errors.Is(profilepic.CheckType(in.ProfilePic.Filename), profilepic.ErrUnsupportedType)
+	return in.ProfilePic != nil && !picture.Supported(in.ProfilePic.Filename)
 }
 
 // clinicFormColumns are the columns the clinic form writes, zero values included.

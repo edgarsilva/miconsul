@@ -7,7 +7,7 @@ import (
 	"mime/multipart"
 
 	"miconsul/internal/lib/objstore"
-	"miconsul/internal/lib/profilepic"
+	"miconsul/internal/lib/picture"
 	"miconsul/internal/models"
 
 	"github.com/gofiber/fiber/v3/log"
@@ -20,25 +20,31 @@ const unsupportedPicMessage = "Unsupported picture type, use JPG or PNG"
 // putProfilePic stores upload in store as a new avatar of the user and returns
 // the asset that describes it.
 func putProfilePic(ctx context.Context, store objstore.Store, user models.User, upload *multipart.FileHeader) (models.Asset, error) {
-	ext, err := profilepic.Ext(upload.Filename)
+	file, err := upload.Open()
+	if err != nil {
+		return models.Asset{}, fmt.Errorf("open uploaded picture: %w", err)
+	}
+	defer func() { _ = file.Close() }()
+
+	pic, err := picture.Inspect(file, upload.Filename, upload.Size)
 	if err != nil {
 		return models.Asset{}, fmt.Errorf("check profile pic: %w", err)
 	}
 
-	asset, err := user.NewProfilePicAsset(ext)
+	asset, err := user.NewProfilePicAsset(pic.Ext)
 	if err != nil {
 		return models.Asset{}, fmt.Errorf("new profile pic asset: %w", err)
 	}
 
-	info, err := profilepic.Put(ctx, store, asset.Key, upload)
+	err = store.Put(ctx, asset.Key, file, pic.Size, pic.ContentType)
 	if err != nil {
 		return models.Asset{}, fmt.Errorf("save profile pic: %w", err)
 	}
 
-	asset.ContentType = info.ContentType
-	asset.Size = info.Size
-	asset.Width = info.Width
-	asset.Height = info.Height
+	asset.ContentType = pic.ContentType
+	asset.Size = pic.Size
+	asset.Width = pic.Width
+	asset.Height = pic.Height
 
 	return asset, nil
 }
@@ -50,12 +56,18 @@ func putProfilePicPreview(ctx context.Context, store objstore.Store, user models
 		return "", errors.New("save profile pic preview without user.UID")
 	}
 
-	err := profilepic.CheckType(upload.Filename)
+	file, err := upload.Open()
+	if err != nil {
+		return "", fmt.Errorf("open uploaded picture: %w", err)
+	}
+	defer func() { _ = file.Close() }()
+
+	pic, err := picture.Inspect(file, upload.Filename, upload.Size)
 	if err != nil {
 		return "", fmt.Errorf("check profile pic: %w", err)
 	}
 
-	_, err = profilepic.Put(ctx, store, previewKey(user.UID), upload)
+	err = store.Put(ctx, previewKey(user.UID), file, pic.Size, pic.ContentType)
 	if err != nil {
 		return "", fmt.Errorf("save profile pic preview: %w", err)
 	}

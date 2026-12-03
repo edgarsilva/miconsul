@@ -99,10 +99,10 @@
   - [x] Clinic, patient, user profile and admin user updates re-render the form with the submitted values and a toast. Clinic and patient create failures do the same.
   - [x] `Initials()` no longer panics on a blank name.
   - [x] Clinic and patient forms keep the selected picture file across a failed save: `hx-preserve` on the file input, only when the form has field errors, and `settle:0` on the form swap (htmx copies the old attributes onto the new element during settle, so `hx-preserve` is not seen otherwise). The user form already had it.
-  - [x] An unsupported picture type returns the form with an error toast, and the file pickers list only the supported extensions (`profilepic.Accept`).
+  - [x] An unsupported picture type returns the form with an error toast, and the file pickers list only the supported extensions (`picture.Accept`).
 
 - [infra/profile-pic] Profile picture handling across clinic, patient and user
-  - [x] Shared leaf package `internal/lib/profilepic`: extension and content-type checks, missing-file detection, and `Put`, which reads the pixel dimensions.
+  - [x] Shared leaf package `internal/lib/picture`: extension and content-type checks and `Inspect`, which reads the pixel dimensions.
   - [x] Clinic, patient and user pictures are served by `GET /assets/*`. Old `/public/assets/profile_pics` paths keep working.
   - [x] Removed the duplicate "cover photo" file inputs from the patient and user forms, and the unused user filename helpers. The clinic form keeps a "Cover photo" box as a placeholder with no backend.
   - [x] A replaced or removed clinic, patient or user picture keeps its asset row and object.

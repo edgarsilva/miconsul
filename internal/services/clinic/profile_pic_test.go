@@ -13,7 +13,7 @@ import (
 	"strings"
 	"testing"
 
-	"miconsul/internal/lib/profilepic"
+	"miconsul/internal/lib/picture"
 	"miconsul/internal/models"
 
 	"github.com/gofiber/fiber/v3"
@@ -34,7 +34,7 @@ func TestPutProfilePic(t *testing.T) {
 		runClinicCtx(t, "..", []byte("img"), func(c fiber.Ctx) {
 			upload, _ := c.FormFile("profilePic")
 			_, err := putProfilePic(c.Context(), newTestStore(t, t.TempDir()), models.Clinic{UID: "cln_1"}, upload)
-			if !errors.Is(err, profilepic.ErrUnsupportedType) {
+			if !errors.Is(err, picture.ErrUnsupportedType) {
 				t.Fatalf("expected ErrUnsupportedType, got %v", err)
 			}
 		})
