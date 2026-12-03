@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 const (
@@ -20,7 +19,6 @@ type Asset struct {
 	ID          uint   `gorm:"primaryKey"`
 	UID         string `gorm:"uniqueIndex;default:null;not null"`
 	Key         string `gorm:"uniqueIndex;default:null;not null"`
-	URLPath     string `gorm:"default:null;not null"`
 	ContentType string `gorm:"default:null;not null"`
 	Size        int64
 	Width       int
@@ -73,15 +71,4 @@ func newOwnedAsset(ownerType string, ownerID uint, ext string) (Asset, error) {
 	uid := newUID()
 
 	return Asset{UID: uid, Key: prefix + uid + ext, OwnerType: ownerType, OwnerID: ownerID}, nil
-}
-
-// UpsertOnKey returns the clause that makes Create update the row that has the
-// same key instead of failing.
-func (Asset) UpsertOnKey() clause.OnConflict {
-	return clause.OnConflict{
-		Columns: []clause.Column{{Name: "key"}},
-		DoUpdates: clause.AssignmentColumns([]string{
-			"url_path", "content_type", "size", "width", "height", "owner_type", "owner_id", "updated_at",
-		}),
-	}
 }

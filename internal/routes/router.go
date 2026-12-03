@@ -137,7 +137,6 @@ func ClinicsRoutes(s *server.Server, authSvc auth.Runtime) error {
 	g.Get("/search", c.HandleIndexSearch)
 	g.Get("/new", c.HandleNewPage)
 	g.Get("/:id", c.HandleEditPage)
-	g.Get("/:id/profilepic/:filename", c.HandleProfilePic)
 
 	g.Post("/", c.HandleCreate)
 	g.Patch("/:id", c.HandleUpdate)
@@ -158,7 +157,6 @@ func PatientRoutes(s *server.Server, authSvc auth.Runtime) error {
 
 	g.Get("/new", p.HandleNewPage)
 	g.Get("/:id", p.HandleEditPage)
-	g.Get("/:id/profilepic/:filename", p.HandleProfilePic)
 
 	g.Post("/", p.HandleCreate)
 	g.Patch("/:id", p.HandleUpdate)
@@ -240,8 +238,7 @@ func UserRoutes(s *server.Server, authSvc auth.Runtime) error {
 	authedPages.Patch("/", u.HandleUpdateProfile)
 	authedPages.Post("/avatar/preview", u.HandleProfilePicPreview)
 	authedPages.Delete("/avatar", u.HandleRemoveProfilePic)
-	authedPages.Get("/avatar", u.HandleProfilePic)
-	authedPages.Get("/avatar/preview", u.HandleProfilePic)
+	authedPages.Get("/avatar/preview", u.HandleShowProfilePicPreview)
 
 	adminPages := u.Group("/admin/users", mw.MustBeAdmin(authSvc))
 	adminPages.Get("/", u.HandleIndexPage)

@@ -3,8 +3,6 @@ package profilepic
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"image"
@@ -50,34 +48,17 @@ func FormFileError(err error) error {
 	return fmt.Errorf("grab profilePic from form: %w", err)
 }
 
-// RandomName returns prefix, 16 random bytes in hex and the extension of
-// uploadName, for example ("u1_ppic_", "me.PNG") -> "u1_ppic_9f2c...e1.png".
-// It returns ErrUnsupportedType when the extension is not a picture type.
-func RandomName(prefix, uploadName string) (string, error) {
-	ext, err := uploadExt(uploadName)
-	if err != nil {
-		return "", err
-	}
-
-	buf := make([]byte, 16)
-	if _, err := rand.Read(buf); err != nil {
-		return "", fmt.Errorf("generate profile pic name: %w", err)
-	}
-
-	return prefix + hex.EncodeToString(buf) + ext, nil
-}
-
 // CheckType returns ErrUnsupportedType when uploadName does not have a picture
 // extension.
 func CheckType(uploadName string) error {
-	_, err := uploadExt(uploadName)
+	_, err := Ext(uploadName)
 	return err
 }
 
 // ContentType returns the MIME type for the extension of uploadName. It returns
 // ErrUnsupportedType when the extension is not a picture type.
 func ContentType(uploadName string) (string, error) {
-	ext, err := uploadExt(uploadName)
+	ext, err := Ext(uploadName)
 	if err != nil {
 		return "", err
 	}
@@ -139,25 +120,9 @@ func putFile(ctx context.Context, store objstore.Store, key string, file multipa
 	return Info{ContentType: contentType, Size: size, Width: cfg.Width, Height: cfg.Height}, nil
 }
 
-// IsSafeFilename reports whether name is a single path segment made of
-// letters, digits, dot, dash and underscore.
-func IsSafeFilename(name string) bool {
-	if name == "" || name == "." || name == ".." || len(name) > 255 {
-		return false
-	}
-	for _, r := range name {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9':
-		case r == '.', r == '-', r == '_':
-		default:
-			return false
-		}
-	}
-
-	return true
-}
-
-func uploadExt(uploadName string) (string, error) {
+// Ext returns the lowercase extension of uploadName, for example ".png". It
+// returns ErrUnsupportedType when the extension is not a picture type.
+func Ext(uploadName string) (string, error) {
 	uploadName = strings.ReplaceAll(strings.TrimSpace(uploadName), "\\", "/")
 	ext := strings.ToLower(filepath.Ext(filepath.Base(uploadName)))
 	if _, ok := contentTypes[ext]; !ok {

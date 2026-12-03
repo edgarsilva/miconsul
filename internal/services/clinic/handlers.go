@@ -5,7 +5,6 @@ import (
 	"errors"
 	"strings"
 
-	"miconsul/internal/lib/objstore"
 	"miconsul/internal/models"
 	view "miconsul/internal/views"
 
@@ -182,36 +181,6 @@ func (s *service) HandleIndexSearch(c fiber.Ctx) error {
 
 	vc := view.NewCtx(c)
 	return view.Render(c, view.ClinicList(vc, clinics))
-}
-
-// HandleProfilePic serves a clinic's profile picture file.
-// GET: /clinics/:id/profilepic/:filename
-func (s *service) HandleProfilePic(c fiber.Ctx) error {
-	cu := s.CurrentUser(c)
-
-	id := strings.TrimSpace(c.Params("id", ""))
-	filename := strings.TrimSpace(c.Params("filename", ""))
-	if !IsSafeProfilePicFilenameForClinic(id, filename) {
-		return c.SendStatus(fiber.StatusNotFound)
-	}
-
-	_, err := s.TakeClinicByID(c.Context(), cu.ID, id)
-	if errors.Is(err, ErrIDRequired) || errors.Is(err, gorm.ErrRecordNotFound) {
-		return c.SendStatus(fiber.StatusNotFound)
-	}
-	if err != nil {
-		return c.SendStatus(fiber.StatusInternalServerError)
-	}
-
-	obj, err := s.ObjectStore.Get(c.Context(), ProfilePicKey(filename))
-	if errors.Is(err, objstore.ErrNotFound) || errors.Is(err, objstore.ErrInvalidKey) {
-		return c.SendStatus(fiber.StatusNotFound)
-	}
-	if err != nil {
-		return c.SendStatus(fiber.StatusInternalServerError)
-	}
-
-	return s.SendObject(c, obj)
 }
 
 func (s *service) respondWithClinicToast(c fiber.Ctx, clinic models.Clinic, message string, level view.Level) error {

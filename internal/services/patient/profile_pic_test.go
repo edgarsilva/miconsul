@@ -14,24 +14,6 @@ import (
 	"github.com/gofiber/fiber/v3"
 )
 
-func TestIsSafeProfilePicFilenameForPatient(t *testing.T) {
-	if !IsSafeProfilePicFilenameForPatient("pat_123", "pat_123_ppic_photo.png") {
-		t.Fatalf("expected matching patient-prefixed filename to be valid")
-	}
-	if IsSafeProfilePicFilenameForPatient("pat_123", "pat_999_ppic_photo.png") {
-		t.Fatalf("expected mismatched patient prefix to be invalid")
-	}
-	if IsSafeProfilePicFilenameForPatient("", "pat_123_ppic_photo.png") {
-		t.Fatalf("expected empty patient id to be invalid")
-	}
-}
-
-func TestProfilePicKey(t *testing.T) {
-	if got := ProfilePicKey("pat_1_ppic_photo.png"); got != "patients/pat_1_ppic_photo.png" {
-		t.Fatalf("ProfilePicKey = %q", got)
-	}
-}
-
 func TestSaveProfilePic(t *testing.T) {
 	t.Run("returns profilepic.ErrNotProvided when form file missing", func(t *testing.T) {
 		app := fiber.New()

@@ -11,50 +11,24 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
-	"regexp"
 	"strings"
 	"testing"
 
 	"miconsul/internal/lib/objstore"
 )
 
-func TestRandomName(t *testing.T) {
-	re := regexp.MustCompile(`^u1_ppic_[0-9a-f]{32}\.png$`)
-
-	a, err := RandomName("u1_ppic_", `C:\pics\Me.PNG`)
-	if err != nil || !re.MatchString(a) {
-		t.Fatalf("unexpected name %q err=%v", a, err)
-	}
-
-	b, _ := RandomName("u1_ppic_", "me.png")
-	if a == b {
-		t.Fatalf("names must differ, got %q twice", a)
-	}
-
-	for _, upload := range []string{"", "..", "photo", "x.exe", "a.png/../b.php"} {
-		if _, err := RandomName("p_", upload); !errors.Is(err, ErrUnsupportedType) {
-			t.Fatalf("expected ErrUnsupportedType for %q, got %v", upload, err)
+func TestExt(t *testing.T) {
+	cases := map[string]string{"me.png": ".png", `C:\pics\Me.PNG`: ".png", "Me.JPEG": ".jpeg", "a.b.jpg": ".jpg"}
+	for name, want := range cases {
+		got, err := Ext(name)
+		if err != nil || got != want {
+			t.Fatalf("Ext(%q) = %q, %v, want %q", name, got, err, want)
 		}
 	}
-}
 
-func TestIsSafeFilename(t *testing.T) {
-	cases := map[string]bool{
-		"patient_ppic.png":       true,
-		"a..b.png":               true,
-		"":                       false,
-		".":                      false,
-		"..":                     false,
-		"a/b.png":                false,
-		`a\b.png`:                false,
-		"a\x00.png":              false,
-		"a?.png":                 false,
-		"a b.png":                false,
-		strings.Repeat("a", 256): false,
-	}
-	for name, want := range cases {
-		if got := IsSafeFilename(name); got != want {
-			t.Fatalf("IsSafeFilename(%q) = %v, want %v", name, got, want)
+	for _, name := range []string{"", "..", "photo", "x.exe", "a.png/../b.php"} {
+		if _, err := Ext(name); !errors.Is(err, ErrUnsupportedType) {
+			t.Fatalf("Ext(%q) = %v, want ErrUnsupportedType", name, err)
 		}
 	}
 }

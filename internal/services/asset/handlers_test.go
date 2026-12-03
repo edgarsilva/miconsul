@@ -29,7 +29,7 @@ func TestHandleShow(t *testing.T) {
 	svc := newAssetServiceForTests(t)
 	ctx := t.Context()
 
-	stored := models.Asset{UID: "u1", Key: "clinics/u1.png", URLPath: "/assets/clinics/u1.png", ContentType: "image/png", OwnerType: models.AssetOwnerClinic, OwnerID: 1}
+	stored := models.Asset{UID: "u1", Key: "clinics/u1.png", ContentType: "image/png", OwnerType: models.AssetOwnerClinic, OwnerID: 1}
 	if err := gorm.G[models.Asset](svc.DB.GormDB()).Create(ctx, &stored); err != nil {
 		t.Fatalf("create asset: %v", err)
 	}
@@ -40,7 +40,7 @@ func TestHandleShow(t *testing.T) {
 		t.Fatalf("put preview: %v", err)
 	}
 
-	missing := models.Asset{UID: "u3", Key: "clinics/u3.png", URLPath: "/assets/clinics/u3.png", ContentType: "image/png", OwnerType: models.AssetOwnerClinic, OwnerID: 1}
+	missing := models.Asset{UID: "u3", Key: "clinics/u3.png", ContentType: "image/png", OwnerType: models.AssetOwnerClinic, OwnerID: 1}
 	if err := gorm.G[models.Asset](svc.DB.GormDB()).Create(ctx, &missing); err != nil {
 		t.Fatalf("create asset without object: %v", err)
 	}

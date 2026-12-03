@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"strings"
 
-	"miconsul/internal/lib/objstore"
 	"miconsul/internal/models"
 	view "miconsul/internal/views"
 
@@ -223,7 +222,6 @@ func (s *service) HandleRemovePic(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/patients", "Failed to remove profile picture", view.LevelError)
 	}
 
-	s.deleteReplacedPic(c.Context(), patient, "")
 	patient.ProfilePic = ""
 
 	vc := view.NewCtx(c)
@@ -261,40 +259,4 @@ func normalizeSearchTerm(raw string) (string, error) {
 	}
 
 	return term, nil
-}
-
-// HandleProfilePic serves a patient's profile picture file.
-// GET: /patients/:id/profilepic/:filename
-func (s *service) HandleProfilePic(c fiber.Ctx) error {
-	cu := s.CurrentUser(c)
-
-	id := strings.TrimSpace(c.Params("id", ""))
-	filename := strings.TrimSpace(c.Params("filename", ""))
-	if id == "" || filename == "" {
-		return c.SendStatus(fiber.StatusNotFound)
-	}
-	if !IsSafeProfilePicFilenameForPatient(id, filename) {
-		return c.SendStatus(fiber.StatusNotFound)
-	}
-
-	_, err := s.TakePatientByID(c.Context(), cu.ID, id)
-	if errors.Is(err, ErrIDRequired) {
-		return c.SendStatus(fiber.StatusNotFound)
-	}
-	if errors.Is(err, gorm.ErrRecordNotFound) {
-		return c.SendStatus(fiber.StatusNotFound)
-	}
-	if err != nil {
-		return c.SendStatus(fiber.StatusInternalServerError)
-	}
-
-	obj, err := s.ObjectStore.Get(c.Context(), ProfilePicKey(filename))
-	if errors.Is(err, objstore.ErrNotFound) || errors.Is(err, objstore.ErrInvalidKey) {
-		return c.SendStatus(fiber.StatusNotFound)
-	}
-	if err != nil {
-		return c.SendStatus(fiber.StatusInternalServerError)
-	}
-
-	return s.SendObject(c, obj)
 }

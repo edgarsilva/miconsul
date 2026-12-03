@@ -11,7 +11,6 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/log"
-	"gorm.io/gorm"
 )
 
 const usersKeyPrefix = "users/"
@@ -29,72 +28,71 @@ func hasUnsupportedProfilePic(c fiber.Ctx) bool {
 	return errors.Is(profilepic.CheckType(upload.Filename), profilepic.ErrUnsupportedType)
 }
 
-// PutProfilePic stores the uploaded profilePic in store as the user's avatar
-// and returns the asset that describes it, including the URL path that serves
-// it.
+// PutProfilePic stores the uploaded profilePic in store as a new avatar of the
+// user and returns the asset that describes it.
 func PutProfilePic(c fiber.Ctx, store objstore.Store, user models.User) (models.Asset, error) {
-	return putUpload(c, store, user, "_avatar", "/profile/avatar")
-}
-
-// PutProfilePicPreview stores the uploaded profilePic in store as the user's
-// avatar preview and returns the asset that describes it, including the URL
-// path that serves it.
-func PutProfilePicPreview(c fiber.Ctx, store objstore.Store, user models.User) (models.Asset, error) {
-	return putUpload(c, store, user, "_preview", "/profile/avatar/preview")
-}
-
-// ProfilePicKey returns the object key of a user picture file.
-func ProfilePicKey(filename string) string {
-	return usersKeyPrefix + filename
-}
-
-// deleteProfilePicFiles deletes the user's avatar and avatar preview.
-func (s service) deleteProfilePicFiles(ctx context.Context, userUID string) {
-	for _, suffix := range []string{"_avatar", "_preview"} {
-		key := ProfilePicKey(userUID + suffix)
-
-		_, err := gorm.G[models.Asset](s.DB.GormDB()).Where("key = ?", key).Delete(ctx)
-		if err != nil {
-			log.Errorf("remove user profile pic row: %v", err)
-			continue
-		}
-
-		err = s.ObjectStore.Delete(ctx, key)
-		if err != nil {
-			log.Errorf("remove user profile pic file: %v", err)
-		}
-	}
-}
-
-func putUpload(c fiber.Ctx, store objstore.Store, user models.User, suffix, urlPath string) (models.Asset, error) {
 	upload, err := c.FormFile("profilePic")
 	if err != nil {
 		return models.Asset{}, profilepic.FormFileError(err)
 	}
 
-	if user.UID == "" {
-		return models.Asset{}, errors.New("save profile pic without user.UID")
-	}
-
-	err = profilepic.CheckType(upload.Filename)
+	ext, err := profilepic.Ext(upload.Filename)
 	if err != nil {
 		return models.Asset{}, fmt.Errorf("check profile pic: %w", err)
 	}
 
-	key := ProfilePicKey(user.UID + suffix)
-	info, err := profilepic.Put(c.Context(), store, key, upload)
+	asset, err := user.NewProfilePicAsset(ext)
+	if err != nil {
+		return models.Asset{}, fmt.Errorf("new profile pic asset: %w", err)
+	}
+
+	info, err := profilepic.Put(c.Context(), store, asset.Key, upload)
 	if err != nil {
 		return models.Asset{}, fmt.Errorf("save profile pic: %w", err)
 	}
 
-	return models.Asset{
-		Key:         key,
-		URLPath:     urlPath,
-		ContentType: info.ContentType,
-		Size:        info.Size,
-		Width:       info.Width,
-		Height:      info.Height,
-		OwnerType:   models.AssetOwnerUser,
-		OwnerID:     user.ID,
-	}, nil
+	asset.ContentType = info.ContentType
+	asset.Size = info.Size
+	asset.Width = info.Width
+	asset.Height = info.Height
+
+	return asset, nil
+}
+
+// PutProfilePicPreview stores the uploaded profilePic in store as the user's
+// avatar preview and returns the path that serves it.
+func PutProfilePicPreview(c fiber.Ctx, store objstore.Store, user models.User) (string, error) {
+	upload, err := c.FormFile("profilePic")
+	if err != nil {
+		return "", profilepic.FormFileError(err)
+	}
+
+	if user.UID == "" {
+		return "", errors.New("save profile pic preview without user.UID")
+	}
+
+	err = profilepic.CheckType(upload.Filename)
+	if err != nil {
+		return "", fmt.Errorf("check profile pic: %w", err)
+	}
+
+	_, err = profilepic.Put(c.Context(), store, previewKey(user.UID), upload)
+	if err != nil {
+		return "", fmt.Errorf("save profile pic preview: %w", err)
+	}
+
+	return "/profile/avatar/preview", nil
+}
+
+// previewKey returns the object key of the user's avatar preview.
+func previewKey(userUID string) string {
+	return usersKeyPrefix + userUID + "_preview"
+}
+
+// deleteProfilePicPreview deletes the user's avatar preview.
+func (s service) deleteProfilePicPreview(ctx context.Context, userUID string) {
+	err := s.ObjectStore.Delete(ctx, previewKey(userUID))
+	if err != nil {
+		log.Errorf("remove user profile pic preview: %v", err)
+	}
 }

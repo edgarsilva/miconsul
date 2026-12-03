@@ -12,7 +12,6 @@ import (
 	"strings"
 	"testing"
 
-	"miconsul/internal/lib/objstore"
 	"miconsul/internal/lib/objstore/objstoretest"
 	"miconsul/internal/models"
 
@@ -324,7 +323,7 @@ func TestAttachClinicPicRecordsAFailedDBUpdate(t *testing.T) {
 	}
 }
 
-func TestAttachClinicPicDeletesTheReplacedFile(t *testing.T) {
+func TestAttachClinicPicKeepsThePreviousAsset(t *testing.T) {
 	svc, user := newClinicServiceForTests(t)
 	assetsDir := t.TempDir()
 	useDiskStore(t, svc, assetsDir)
@@ -334,15 +333,18 @@ func TestAttachClinicPicDeletesTheReplacedFile(t *testing.T) {
 		t.Fatalf("seed clinic: %v", err)
 	}
 
-	oldName := clinic.UID + "_ppic_old.png"
-	if err := svc.ObjectStore.Put(t.Context(), ProfilePicKey(oldName), strings.NewReader("old"), 3, "image/png"); err != nil {
-		t.Fatalf("write old picture: %v", err)
+	previous, err := clinic.NewProfilePicAsset(".png")
+	if err != nil {
+		t.Fatalf("new asset: %v", err)
 	}
-	clinic.ProfilePic = "/clinics/" + clinic.UID + "/profilepic/" + oldName
-	oldAsset := models.Asset{Key: ProfilePicKey(oldName), URLPath: clinic.ProfilePic, ContentType: "image/png", OwnerType: models.AssetOwnerClinic, OwnerID: clinic.ID}
-	if err := gorm.G[models.Asset](svc.DB.GormDB(), oldAsset.UpsertOnKey()).Create(t.Context(), &oldAsset); err != nil {
-		t.Fatalf("seed old asset: %v", err)
+	if err := svc.ObjectStore.Put(t.Context(), previous.Key, strings.NewReader("old"), 3, "image/png"); err != nil {
+		t.Fatalf("write previous picture: %v", err)
 	}
+	previous.ContentType = "image/png"
+	if err := gorm.G[models.Asset](svc.DB.GormDB()).Create(t.Context(), &previous); err != nil {
+		t.Fatalf("seed previous asset: %v", err)
+	}
+	clinic.ProfilePic = previous.URL()
 
 	var got string
 	app := fiber.New()
@@ -369,23 +371,25 @@ func TestAttachClinicPicDeletesTheReplacedFile(t *testing.T) {
 		t.Fatalf("attach picture: %v", err)
 	}
 
-	if got == "" || got == clinic.ProfilePic {
-		t.Fatalf("picture = %q, want the new one", got)
+	if got == "" || got == clinic.ProfilePic || !strings.HasPrefix(got, "/assets/clinics/") {
+		t.Fatalf("picture = %q, want a new /assets/clinics/ path", got)
 	}
-	if _, err := svc.ObjectStore.Get(t.Context(), ProfilePicKey(oldName)); !errors.Is(err, objstore.ErrNotFound) {
-		t.Errorf("old picture still exists: %v", err)
-	}
-	dir := filepath.Join(assetsDir, "clinics")
-	entries, err := os.ReadDir(dir)
-	if err != nil || len(entries) != 1 {
-		t.Errorf("want only the new picture in %s, got %d entries err=%v", dir, len(entries), err)
+	saved, err := svc.TakeClinicByID(t.Context(), user.ID, clinic.UID)
+	if err != nil || saved.ProfilePic != got {
+		t.Fatalf("saved ProfilePic = %q err=%v, want %q", saved.ProfilePic, err, got)
 	}
 
-	assets, err := gorm.G[models.Asset](svc.DB.GormDB()).Find(t.Context())
+	obj, err := svc.ObjectStore.Get(t.Context(), previous.Key)
+	if err != nil {
+		t.Fatalf("previous picture was removed: %v", err)
+	}
+	_ = obj.Body.Close()
+
+	assets, err := gorm.G[models.Asset](svc.DB.GormDB()).Order("id").Find(t.Context())
 	if err != nil {
 		t.Fatalf("find assets: %v", err)
 	}
-	if len(assets) != 1 || assets[0].URLPath != got || assets[0].Width != 4 || assets[0].Height != 4 || assets[0].OwnerID != clinic.ID {
-		t.Errorf("want one asset row for the new picture %q, got %+v", got, assets)
+	if len(assets) != 2 || assets[1].URL() != got || assets[1].Width != 4 || assets[1].OwnerID != clinic.ID {
+		t.Fatalf("want the previous and the new asset, got %+v", assets)
 	}
 }

@@ -47,25 +47,23 @@ func TestSaveProfilePic(t *testing.T) {
 		})
 	})
 
-	t.Run("stores the upload under a random name", func(t *testing.T) {
+	t.Run("stores the upload under a key built from the asset uid", func(t *testing.T) {
 		dir := t.TempDir()
 		runClinicCtx(t, "Logo.PNG", testPNG(t, 6, 3), func(c fiber.Ctx) {
 			asset, err := PutProfilePic(c, newTestStore(t, dir), models.Clinic{ID: 7, UID: "cln_1"})
 			if err != nil {
 				t.Fatalf("save: %v", err)
 			}
-			got := asset.URLPath
-			filename := strings.TrimPrefix(got, "/clinics/cln_1/profilepic/")
-			if filename == got || !IsSafeProfilePicFilenameForClinic("cln_1", filename) || !strings.HasSuffix(filename, ".png") {
-				t.Fatalf("unexpected url path %q", got)
+			if !strings.HasPrefix(asset.Key, "clinics/"+asset.UID) || !strings.HasSuffix(asset.Key, ".png") || asset.URL() != "/assets/"+asset.Key {
+				t.Fatalf("unexpected key %q for uid %q", asset.Key, asset.UID)
 			}
-			if asset.Key != ProfilePicKey(filename) || asset.ContentType != "image/png" || asset.Width != 6 || asset.Height != 3 {
+			if asset.ContentType != "image/png" || asset.Width != 6 || asset.Height != 3 {
 				t.Fatalf("unexpected asset %+v", asset)
 			}
 			if asset.OwnerType != models.AssetOwnerClinic || asset.OwnerID != 7 {
 				t.Fatalf("unexpected owner %q %d", asset.OwnerType, asset.OwnerID)
 			}
-			if _, err := os.Stat(filepath.Join(dir, "clinics", filename)); err != nil {
+			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(asset.Key))); err != nil {
 				t.Fatalf("expected file on disk: %v", err)
 			}
 		})
