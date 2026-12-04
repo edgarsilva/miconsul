@@ -121,12 +121,7 @@ func (s *service) HandleUpdateProfile(c fiber.Ctx) error {
 	}
 
 	if input.ProfilePic != nil {
-		avatar, err := s.putProfilePicFile(c.Context(), cu, input.ProfilePic)
-		if err != nil {
-			return s.RedirectWithToast(c, "/profile", "Failed to upload profile picture", view.LevelError)
-		}
-
-		err = gorm.G[models.Asset](s.DB.GormDB()).Create(c.Context(), &avatar)
+		avatar, err := s.uploadProfilePic(c.Context(), cu, input.ProfilePic)
 		if err != nil {
 			return s.RedirectWithToast(c, "/profile", "Failed to upload profile picture", view.LevelError)
 		}

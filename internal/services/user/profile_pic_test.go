@@ -46,6 +46,29 @@ func TestPutProfilePicFileStoresTheObjectWithoutARow(t *testing.T) {
 	}
 }
 
+func TestUploadProfilePicRejectsANilUpload(t *testing.T) {
+	svc, user := newUserServiceForTests(t)
+
+	_, err := svc.uploadProfilePic(t.Context(), user, nil)
+	if !errors.Is(err, errNoUpload) {
+		t.Fatalf("err = %v, want errNoUpload", err)
+	}
+}
+
+func TestUploadProfilePicStoresTheObjectAndRecordsTheAsset(t *testing.T) {
+	svc, user := newUserServiceForTests(t)
+
+	asset, err := svc.uploadProfilePic(t.Context(), user, pictureUpload(t, "me.png", testPNG(t, 5, 5)))
+	if err != nil {
+		t.Fatalf("uploadProfilePic: %v", err)
+	}
+
+	rows, err := gorm.G[models.Asset](svc.DB.GormDB()).Find(t.Context())
+	if err != nil || len(rows) != 1 || rows[0].Key != asset.Key {
+		t.Fatalf("assets = %+v, %v, want one row for %s", rows, err, asset.Key)
+	}
+}
+
 func TestPutProfilePicFileRecordsAFailedPut(t *testing.T) {
 	svc, user := newUserServiceForTests(t)
 	svc.ObjectStore = objstoretest.Failing{Err: errors.New("store down")}

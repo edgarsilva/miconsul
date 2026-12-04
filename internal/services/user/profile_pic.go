@@ -14,11 +14,34 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
+	"gorm.io/gorm"
 )
+
+var errNoUpload = errors.New("no uploaded picture")
 
 const usersKeyPrefix = "users/"
 
 const unsupportedPicMessage = "Unsupported picture type, use JPG or PNG"
+
+// uploadProfilePic stores upload as the user's new avatar and records the asset
+// that describes it. It returns errNoUpload when upload is nil.
+func (s service) uploadProfilePic(ctx context.Context, user models.User, upload *multipart.FileHeader) (models.Asset, error) {
+	if upload == nil {
+		return models.Asset{}, errNoUpload
+	}
+
+	avatar, err := s.putProfilePicFile(ctx, user, upload)
+	if err != nil {
+		return models.Asset{}, fmt.Errorf("put profile pic file: %w", err)
+	}
+
+	err = gorm.G[models.Asset](s.DB.GormDB()).Create(ctx, &avatar)
+	if err != nil {
+		return models.Asset{}, fmt.Errorf("create asset: %w", err)
+	}
+
+	return avatar, nil
+}
 
 // putProfilePicFile stores upload as a new avatar file of the user and returns
 // the asset that describes it. The asset is not saved: the caller records it. A
