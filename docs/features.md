@@ -50,7 +50,7 @@ Seed data from `scripts/stack.sh up`: the admin `admin@seed.local` / `Admin123!`
 | Feature | How the user reaches it | Proof |
 |---|---|---|
 | Revenue | "Revenue" in the navbar; a month row in "Last 12 months" selects that month | "Revenue", "Done appointments" and "Monthly average" for the month, plus "By patient", "By clinic" and the "Last 12 months" chart. Tests: `TestRevenueHandlers`, `TestReport` |
-| Profile | The avatar in the navbar opens "My profile": name, phone, "Language", picture, "Save" | The change persists after a reload and the navbar reflects it. Tests: `TestUserHandlers`, `TestProfileUpdateRefreshesSignedInUser` |
+| Profile | The avatar in the navbar opens "My profile": name, phone, "Language", picture, "Save" | The change persists after a reload and the navbar reflects it. If the picture upload fails, the other fields still save, the current picture stays and a warning toast says so. Tests: `TestUserHandlers`, `TestProfileUpdateRefreshesSignedInUser`, `TestHandleUpdateProfileSavesTheRestWhenTheUploadFails` |
 | Pictures | Pick a JPG or PNG in the picture box of a clinic, patient or profile form, then "Save" | The new picture shows and loads from `/assets/<key>`; the previous one stays stored. Tests: `TestHandleShow`, `TestAttachClinicPicKeepsThePreviousAsset`, `TestAttachPatientPicKeepsThePreviousAsset` |
 | Theme | The sun and moon icon in the navbar | The page theme switches and the choice is remembered. Tests: `TestThemeHandlers`, `TestHandleToggle` |
 

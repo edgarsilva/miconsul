@@ -21,6 +21,8 @@ var errNoUpload = errors.New("no uploaded picture")
 
 const usersKeyPrefix = "users/"
 
+const uploadFailedMessage = "Profile saved, but the picture could not be uploaded, please try again"
+
 const unsupportedPicMessage = "Unsupported picture type, use JPG or PNG"
 
 // putProfilePic stores upload as the user's new avatar and records the asset

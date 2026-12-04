@@ -13,6 +13,7 @@ import (
 	"testing"
 
 	"miconsul/internal/lib/objstore"
+	"miconsul/internal/lib/objstore/objstoretest"
 	"miconsul/internal/models"
 	"miconsul/internal/server/servertest"
 
@@ -473,6 +474,60 @@ func TestHandleUpdateProfileBlankNameKeepsTheAvatar(t *testing.T) {
 	}
 	if string(got) != "old-avatar" {
 		t.Errorf("avatar = %q, want it untouched after a rejected update", got)
+	}
+}
+
+func TestHandleUpdateProfileSavesTheRestWhenTheUploadFails(t *testing.T) {
+	svc, user := newUserServiceForTests(t)
+	user.ProfilePic = "/assets/users/current.png"
+	if err := svc.DB.GormDB().Model(&user).Update("profile_pic", user.ProfilePic).Error; err != nil {
+		t.Fatalf("seed avatar: %v", err)
+	}
+	svc.ObjectStore = objstoretest.Failing{Err: errors.New("store down")}
+
+	app := fiber.New()
+	app.Post("/profile", func(c fiber.Ctx) error {
+		c.Locals("current_user", user)
+		return svc.HandleUpdateProfile(c)
+	})
+
+	body := &bytes.Buffer{}
+	writer := multipart.NewWriter(body)
+	if err := writer.WriteField("name", "Renamed User"); err != nil {
+		t.Fatalf("write name field: %v", err)
+	}
+	part, err := writer.CreateFormFile("profilePic", "new.png")
+	if err != nil {
+		t.Fatalf("create multipart file: %v", err)
+	}
+	if _, err := part.Write(testPNG(t, 4, 4)); err != nil {
+		t.Fatalf("write multipart file: %v", err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("close multipart writer: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPost, "/profile", body)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	req.Header.Set("HX-Request", "true")
+	resp, err := app.Test(req)
+	if err != nil || resp.StatusCode != fiber.StatusOK {
+		t.Fatalf("expected 200, got status=%v err=%v", resp, err)
+	}
+	page, _ := io.ReadAll(resp.Body)
+	if !strings.Contains(string(page), "could not be uploaded") {
+		t.Errorf("body has no upload warning: %s", page)
+	}
+
+	saved, err := svc.TakeUserByUID(t.Context(), user.UID)
+	if err != nil {
+		t.Fatalf("take user: %v", err)
+	}
+	if saved.Name != "Renamed User" {
+		t.Errorf("name = %q, want it saved although the upload failed", saved.Name)
+	}
+	if saved.ProfilePic != user.ProfilePic {
+		t.Errorf("profile pic = %q, want %q unchanged", saved.ProfilePic, user.ProfilePic)
 	}
 }
 

@@ -120,13 +120,15 @@ func (s *service) HandleUpdateProfile(c fiber.Ctx) error {
 		return s.respondWithUserToast(c, userWithUpdates(cu, userUpds), unsupportedPicMessage, view.LevelWarning)
 	}
 
+	picFailed := false
 	if input.ProfilePic != nil {
 		avatar, err := s.putProfilePic(c.Context(), cu, input.ProfilePic)
 		if err != nil {
-			return s.RedirectWithToast(c, "/profile", "Failed to upload profile picture", view.LevelError)
+			log.Errorf("upload profile pic: %v", err)
+			picFailed = true
+		} else {
+			userUpds.ProfilePic = avatar.URL()
 		}
-
-		userUpds.ProfilePic = avatar.URL()
 	}
 
 	updatedUser, err := s.UpdateUserProfileByUID(c.Context(), cu.UID, userUpds)
@@ -146,11 +148,13 @@ func (s *service) HandleUpdateProfile(c fiber.Ctx) error {
 		c.Set("HX-Refresh", "true")
 	}
 
+	toast := view.CmpToastPartial("Profile updated", "", view.LevelSuccess)
+	if picFailed {
+		toast = view.CmpToastPartial(uploadFailedMessage, "", view.LevelWarning)
+	}
+
 	vc := view.NewCtx(c)
-	return view.Render(c, templ.Join(
-		view.UserProfileSection(vc, updatedUser),
-		view.CmpToastPartial("Profile updated", "", view.LevelSuccess),
-	))
+	return view.Render(c, templ.Join(view.UserProfileSection(vc, updatedUser), toast))
 }
 
 // HandleProfilePicPreview stores and renders a temporary profile picture preview.
