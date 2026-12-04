@@ -121,7 +121,7 @@ func (s *service) HandleUpdateProfile(c fiber.Ctx) error {
 	}
 
 	if input.ProfilePic != nil {
-		avatar, err := s.uploadProfilePic(c.Context(), cu, input.ProfilePic)
+		avatar, err := s.putProfilePic(c.Context(), cu, input.ProfilePic)
 		if err != nil {
 			return s.RedirectWithToast(c, "/profile", "Failed to upload profile picture", view.LevelError)
 		}
