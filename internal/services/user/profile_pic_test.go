@@ -18,13 +18,13 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestCreateProfilePicAssetStoresTheObjectAndTheRow(t *testing.T) {
+func TestPutProfilePicFileStoresTheObjectWithoutARow(t *testing.T) {
 	svc, user := newUserServiceForTests(t)
 	upload := pictureUpload(t, "Me.PNG", testPNG(t, 6, 3))
 
-	asset, err := svc.createProfilePicAsset(t.Context(), user, upload)
+	asset, err := svc.putProfilePicFile(t.Context(), user, upload)
 	if err != nil {
-		t.Fatalf("createProfilePicAsset: %v", err)
+		t.Fatalf("putProfilePicFile: %v", err)
 	}
 
 	if !strings.HasPrefix(asset.Key, "users/") || asset.OwnerType != models.AssetOwnerUser || asset.OwnerID != user.ID {
@@ -41,25 +41,25 @@ func TestCreateProfilePicAssetStoresTheObjectAndTheRow(t *testing.T) {
 	_ = obj.Body.Close()
 
 	rows, err := gorm.G[models.Asset](svc.DB.GormDB()).Find(t.Context())
-	if err != nil || len(rows) != 1 || rows[0].Key != asset.Key {
-		t.Fatalf("assets = %+v, %v, want the one new row", rows, err)
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("assets = %d, %v, want none: the caller records the asset", len(rows), err)
 	}
 }
 
-func TestCreateProfilePicAssetRecordsAFailedPut(t *testing.T) {
+func TestPutProfilePicFileRecordsAFailedPut(t *testing.T) {
 	svc, user := newUserServiceForTests(t)
 	svc.ObjectStore = objstoretest.Failing{Err: errors.New("store down")}
 	recorder := tracetest.NewSpanRecorder()
 	svc.Tracer = sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)).Tracer("test")
 
-	_, err := svc.createProfilePicAsset(t.Context(), user, pictureUpload(t, "me.png", testPNG(t, 4, 4)))
+	_, err := svc.putProfilePicFile(t.Context(), user, pictureUpload(t, "me.png", testPNG(t, 4, 4)))
 	if err == nil {
 		t.Fatalf("expected the store failure")
 	}
 
 	spans := recorder.Ended()
-	if len(spans) != 1 || spans[0].Name() != "user/attachPic" || spans[0].Status().Code != codes.Error {
-		t.Fatalf("spans = %d, want one user/attachPic span with an error status", len(spans))
+	if len(spans) != 1 || spans[0].Name() != "user/putProfilePicFile" || spans[0].Status().Code != codes.Error {
+		t.Fatalf("spans = %d, want one user/putProfilePicFile span with an error status", len(spans))
 	}
 
 	rows, err := gorm.G[models.Asset](svc.DB.GormDB()).Find(t.Context())
