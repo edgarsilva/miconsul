@@ -30,11 +30,20 @@ func TestPutProfilePicRejectsANilUpload(t *testing.T) {
 func TestPutProfilePicStoresTheObjectAndRecordsTheAsset(t *testing.T) {
 	svc, user := newUserServiceForTests(t)
 
-	asset, err := svc.putProfilePic(t.Context(), user, pictureUpload(t, "me.png", testPNG(t, 5, 5)))
+	url, err := svc.putProfilePic(t.Context(), user, pictureUpload(t, "me.png", testPNG(t, 5, 5)))
 	if err != nil {
 		t.Fatalf("putProfilePic: %v", err)
 	}
 
+	rows, err := gorm.G[models.Asset](svc.DB.GormDB()).Find(t.Context())
+	if err != nil || len(rows) != 1 {
+		t.Fatalf("assets = %d, %v, want one row", len(rows), err)
+	}
+	asset := rows[0]
+
+	if url != asset.URL() {
+		t.Fatalf("url = %q, want %q", url, asset.URL())
+	}
 	if !strings.HasPrefix(asset.Key, "users/") || asset.OwnerType != models.AssetOwnerUser || asset.OwnerID != user.ID {
 		t.Fatalf("unexpected asset %+v", asset)
 	}
@@ -47,11 +56,6 @@ func TestPutProfilePicStoresTheObjectAndRecordsTheAsset(t *testing.T) {
 		t.Fatalf("object not stored: %v", err)
 	}
 	_ = obj.Body.Close()
-
-	rows, err := gorm.G[models.Asset](svc.DB.GormDB()).Find(t.Context())
-	if err != nil || len(rows) != 1 || rows[0].Key != asset.Key {
-		t.Fatalf("assets = %+v, %v, want one row for %s", rows, err, asset.Key)
-	}
 }
 
 func TestPutProfilePicRecordsAFailedPut(t *testing.T) {

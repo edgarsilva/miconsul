@@ -25,38 +25,38 @@ const uploadFailedMessage = "Profile saved, but the picture could not be uploade
 
 const unsupportedPicMessage = "Unsupported picture type, use JPG or PNG"
 
-// putProfilePic stores upload as the user's new avatar and records the asset
-// that describes it. It returns errNoUpload when upload is nil. A failure is
-// recorded on the span.
-func (s service) putProfilePic(ctx context.Context, user models.User, upload *multipart.FileHeader) (models.Asset, error) {
+// putProfilePic stores upload as the user's new avatar, records the asset that
+// describes it and returns the path that serves it. It returns errNoUpload when
+// upload is nil. A failure is recorded on the span.
+func (s service) putProfilePic(ctx context.Context, user models.User, upload *multipart.FileHeader) (string, error) {
 	ctx, span := s.Trace(ctx, "user/putProfilePic")
 	defer span.End()
 
 	span.SetAttributes(attribute.String("user.uid", user.UID))
 
 	if upload == nil {
-		return models.Asset{}, errNoUpload
+		return "", errNoUpload
 	}
 
 	file, err := upload.Open()
 	if err != nil {
-		return models.Asset{}, failSpan(span, fmt.Errorf("open uploaded picture: %w", err))
+		return "", failSpan(span, fmt.Errorf("open uploaded picture: %w", err))
 	}
 	defer func() { _ = file.Close() }()
 
 	pic, err := picture.Inspect(file, upload.Filename, upload.Size)
 	if err != nil {
-		return models.Asset{}, failSpan(span, fmt.Errorf("check profile pic: %w", err))
+		return "", failSpan(span, fmt.Errorf("check profile pic: %w", err))
 	}
 
 	asset, err := user.NewProfilePicAsset(pic.Ext)
 	if err != nil {
-		return models.Asset{}, failSpan(span, fmt.Errorf("new profile pic asset: %w", err))
+		return "", failSpan(span, fmt.Errorf("new profile pic asset: %w", err))
 	}
 
 	err = s.ObjectStore.Put(ctx, asset.Key, file, pic.Size, pic.ContentType)
 	if err != nil {
-		return models.Asset{}, failSpan(span, fmt.Errorf("put profile pic: %w", err))
+		return "", failSpan(span, fmt.Errorf("put profile pic: %w", err))
 	}
 
 	asset.ContentType = pic.ContentType
@@ -66,10 +66,10 @@ func (s service) putProfilePic(ctx context.Context, user models.User, upload *mu
 
 	err = gorm.G[models.Asset](s.DB.GormDB()).Create(ctx, &asset)
 	if err != nil {
-		return models.Asset{}, failSpan(span, fmt.Errorf("create asset: %w", err))
+		return "", failSpan(span, fmt.Errorf("create asset: %w", err))
 	}
 
-	return asset, nil
+	return asset.URL(), nil
 }
 
 // putProfilePicPreview stores upload in store as the user's avatar preview and
