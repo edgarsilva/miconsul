@@ -18,6 +18,7 @@ import (
 	"miconsul/internal/jobs"
 	"miconsul/internal/lib/appenv"
 	"miconsul/internal/lib/localize"
+	"miconsul/internal/lib/objstore"
 	"miconsul/internal/lib/preferences"
 	"miconsul/internal/lib/workpool"
 	"miconsul/internal/observability/logging"
@@ -168,7 +169,7 @@ func bootstrapServer(ctx context.Context) (bootstrapResult, error) {
 		server.WithDatabase(db),
 		server.WithWorkPool(wp.AntsPool()),
 		server.WithJobs(jobsRuntime),
-		server.WithObjectStore(objectStore),
+		server.WithObjectStore(objstore.Traced(objectStore, telemetry.tracerProvider.Tracer("miconsul.objstore"))),
 		server.WithTracerProvider(telemetry.tracerProvider),
 		server.WithMeterProvider(telemetry.meterProvider),
 		server.WithLoggerProvider(telemetry.loggerProvider),
