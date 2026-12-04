@@ -11,11 +11,37 @@ import (
 	"miconsul/internal/models"
 
 	"github.com/gofiber/fiber/v3/log"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+	"gorm.io/gorm"
 )
 
 const usersKeyPrefix = "users/"
 
 const unsupportedPicMessage = "Unsupported picture type, use JPG or PNG"
+
+// createProfilePicAsset stores upload as a new avatar of the user and records
+// it in the assets table. It returns the asset. A failure is recorded on the
+// span and logged.
+func (s service) createProfilePicAsset(ctx context.Context, user models.User, upload *multipart.FileHeader) (models.Asset, error) {
+	ctx, span := s.Trace(ctx, "user/attachPic")
+	defer span.End()
+
+	span.SetAttributes(attribute.String("user.uid", user.UID))
+
+	asset, err := putProfilePic(ctx, s.ObjectStore, user, upload)
+	if err != nil {
+		return models.Asset{}, recordAttachError(span, err)
+	}
+
+	err = gorm.G[models.Asset](s.DB.GormDB()).Create(ctx, &asset)
+	if err != nil {
+		return models.Asset{}, recordAttachError(span, fmt.Errorf("save asset: %w", err))
+	}
+
+	return asset, nil
+}
 
 // putProfilePic stores upload in store as a new avatar of the user and returns
 // the asset that describes it.
@@ -73,6 +99,15 @@ func putProfilePicPreview(ctx context.Context, store objstore.Store, user models
 	}
 
 	return "/profile/avatar/preview", nil
+}
+
+// recordAttachError records err on span, logs it and returns it.
+func recordAttachError(span trace.Span, err error) error {
+	span.RecordError(err)
+	span.SetStatus(codes.Error, "attach profile pic failed")
+	log.Errorf("attach user profile pic: %v", err)
+
+	return err
 }
 
 // previewKey returns the object key of the user's avatar preview.
