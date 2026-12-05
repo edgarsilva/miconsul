@@ -128,10 +128,12 @@ func (s *service) HandleUpdateProfile(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/profile", "Failed to update profile", view.LevelError)
 	}
 
+	toast := view.CmpToastPartial("Profile updated", "", view.LevelSuccess)
+
 	updatedUser.ProfilePic, err = s.attachProfilePic(c.Context(), updatedUser, input.ProfilePic)
-	picFailed := err != nil
-	if picFailed {
+	if err != nil {
 		s.LogError(c.Context(), "attach_user_profile_pic", err)
+		toast = view.CmpToastPartial(uploadFailedMessage, "", view.LevelWarning)
 	}
 
 	if err := auth.RefreshSessionUser(c, s, updatedUser); err != nil {
@@ -141,11 +143,6 @@ func (s *service) HandleUpdateProfile(c fiber.Ctx) error {
 	if locale := userUpds.Locale; locale != "" && locale != s.CurrentLocale(c) {
 		c.Cookie(s.NewCookie("locale", locale, localeCookieTTL))
 		c.Set("HX-Refresh", "true")
-	}
-
-	toast := view.CmpToastPartial("Profile updated", "", view.LevelSuccess)
-	if picFailed {
-		toast = view.CmpToastPartial(uploadFailedMessage, "", view.LevelWarning)
 	}
 
 	vc := view.NewCtx(c)
