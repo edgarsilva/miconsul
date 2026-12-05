@@ -120,23 +120,18 @@ func (s *service) HandleUpdateProfile(c fiber.Ctx) error {
 		return s.respondWithUserToast(c, userWithUpdates(cu, userUpds), unsupportedPicMessage, view.LevelWarning)
 	}
 
-	picFailed := false
-	if input.ProfilePic != nil {
-		url, err := s.attachProfilePic(c.Context(), cu, input.ProfilePic)
-		if err != nil {
-			s.LogError(c.Context(), "attach_profile_pic", err)
-			picFailed = true
-		} else {
-			userUpds.ProfilePic = url
-		}
-	}
-
 	updatedUser, err := s.UpdateUserProfileByUID(c.Context(), cu.UID, userUpds)
 	if errors.Is(err, ErrIDRequired) || errors.Is(err, gorm.ErrRecordNotFound) {
 		return s.RedirectWithToast(c, "/profile", "User does not exist", view.LevelWarning)
 	}
 	if err != nil {
 		return s.RedirectWithToast(c, "/profile", "Failed to update profile", view.LevelError)
+	}
+
+	updatedUser.ProfilePic, err = s.attachProfilePic(c.Context(), updatedUser, input.ProfilePic)
+	picFailed := err != nil
+	if picFailed {
+		s.LogError(c.Context(), "attach_user_profile_pic", err)
 	}
 
 	if err := auth.RefreshSessionUser(c, s, updatedUser); err != nil {

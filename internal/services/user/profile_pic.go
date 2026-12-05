@@ -17,17 +17,17 @@ import (
 	"gorm.io/gorm"
 )
 
-var errNoUpload = errors.New("no uploaded picture")
-
 const usersKeyPrefix = "users/"
 
 const uploadFailedMessage = "Profile saved, but the picture could not be uploaded, please try again"
 
 const unsupportedPicMessage = "Unsupported picture type, use JPG or PNG"
 
-// attachProfilePic stores upload as the user's new avatar, records the asset that
-// describes it and returns the path that serves it. It returns errNoUpload when
-// upload is nil. A failure is recorded on the span.
+// attachProfilePic stores upload as the user's new avatar, records the asset
+// that describes it and stores its path on the user, the asset and the path
+// together in one transaction. It returns the user's picture path: the new
+// one, or the current one when upload is nil or attaching it failed. A failure
+// is recorded on the span and returned.
 func (s service) attachProfilePic(ctx context.Context, user models.User, upload *multipart.FileHeader) (string, error) {
 	ctx, span := s.Trace(ctx, "user/attachProfilePic")
 	defer span.End()
@@ -35,28 +35,28 @@ func (s service) attachProfilePic(ctx context.Context, user models.User, upload 
 	span.SetAttributes(attribute.String("user.uid", user.UID))
 
 	if upload == nil {
-		return "", errNoUpload
+		return user.ProfilePic, nil
 	}
 
 	file, err := upload.Open()
 	if err != nil {
-		return "", failSpan(span, fmt.Errorf("open uploaded picture: %w", err))
+		return user.ProfilePic, failSpan(span, fmt.Errorf("open uploaded picture: %w", err))
 	}
 	defer func() { _ = file.Close() }()
 
 	pic, err := picture.Inspect(file, upload.Filename, upload.Size)
 	if err != nil {
-		return "", failSpan(span, fmt.Errorf("check profile pic: %w", err))
+		return user.ProfilePic, failSpan(span, fmt.Errorf("check profile pic: %w", err))
 	}
 
 	asset, err := user.NewProfilePicAsset(pic.Ext)
 	if err != nil {
-		return "", failSpan(span, fmt.Errorf("new profile pic asset: %w", err))
+		return user.ProfilePic, failSpan(span, fmt.Errorf("new profile pic asset: %w", err))
 	}
 
 	err = s.ObjectStore.Put(ctx, asset.Key, file, pic.Size, pic.ContentType)
 	if err != nil {
-		return "", failSpan(span, fmt.Errorf("put profile pic: %w", err))
+		return user.ProfilePic, failSpan(span, fmt.Errorf("put profile pic: %w", err))
 	}
 
 	asset.ContentType = pic.ContentType
@@ -64,9 +64,16 @@ func (s service) attachProfilePic(ctx context.Context, user models.User, upload 
 	asset.Width = pic.Width
 	asset.Height = pic.Height
 
-	err = gorm.G[models.Asset](s.DB.GormDB()).Create(ctx, &asset)
+	err = s.DB.GormDB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		err := gorm.G[models.Asset](tx).Create(ctx, &asset)
+		if err != nil {
+			return fmt.Errorf("create asset: %w", err)
+		}
+
+		return s.updateUserProfilePic(ctx, tx, user.UID, asset.URL())
+	})
 	if err != nil {
-		return "", failSpan(span, fmt.Errorf("create asset: %w", err))
+		return user.ProfilePic, failSpan(span, fmt.Errorf("record profile pic: %w", err))
 	}
 
 	return asset.URL(), nil

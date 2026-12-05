@@ -18,17 +18,36 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestAttachProfilePicRejectsANilUpload(t *testing.T) {
-	svc, user := newUserServiceForTests(t)
+func seedAvatar(t *testing.T, svc service, user models.User, path string) models.User {
+	t.Helper()
 
-	_, err := svc.attachProfilePic(t.Context(), user, nil)
-	if !errors.Is(err, errNoUpload) {
-		t.Fatalf("err = %v, want errNoUpload", err)
+	err := svc.DB.GormDB().Model(&user).Update("profile_pic", path).Error
+	if err != nil {
+		t.Fatalf("seed avatar: %v", err)
+	}
+	user.ProfilePic = path
+
+	return user
+}
+
+func TestAttachProfilePicWithoutUploadKeepsTheCurrentPicture(t *testing.T) {
+	svc, user := newUserServiceForTests(t)
+	user = seedAvatar(t, svc, user, "/assets/users/current.png")
+
+	got, err := svc.attachProfilePic(t.Context(), user, nil)
+	if err != nil || got != "/assets/users/current.png" {
+		t.Fatalf("path = %q, %v, want the current path and no error", got, err)
+	}
+
+	rows, err := gorm.G[models.Asset](svc.DB.GormDB()).Find(t.Context())
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("assets = %d, %v, want none", len(rows), err)
 	}
 }
 
-func TestAttachProfilePicStoresTheObjectAndRecordsTheAsset(t *testing.T) {
+func TestAttachProfilePicStoresTheObjectAndRecordsTheAssetAndThePath(t *testing.T) {
 	svc, user := newUserServiceForTests(t)
+	user = seedAvatar(t, svc, user, "/assets/users/current.png")
 
 	url, err := svc.attachProfilePic(t.Context(), user, pictureUpload(t, "me.png", testPNG(t, 5, 5)))
 	if err != nil {
@@ -56,17 +75,26 @@ func TestAttachProfilePicStoresTheObjectAndRecordsTheAsset(t *testing.T) {
 		t.Fatalf("object not stored: %v", err)
 	}
 	_ = obj.Body.Close()
+
+	saved, err := svc.TakeUserByUID(t.Context(), user.UID)
+	if err != nil || saved.ProfilePic != url {
+		t.Fatalf("saved path = %q, %v, want %q", saved.ProfilePic, err, url)
+	}
 }
 
 func TestAttachProfilePicRecordsAFailedPut(t *testing.T) {
 	svc, user := newUserServiceForTests(t)
+	user = seedAvatar(t, svc, user, "/assets/users/current.png")
 	svc.ObjectStore = objstoretest.Failing{Err: errors.New("store down")}
 	recorder := tracetest.NewSpanRecorder()
 	svc.Tracer = sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)).Tracer("test")
 
-	_, err := svc.attachProfilePic(t.Context(), user, pictureUpload(t, "me.png", testPNG(t, 4, 4)))
+	got, err := svc.attachProfilePic(t.Context(), user, pictureUpload(t, "me.png", testPNG(t, 4, 4)))
 	if err == nil {
 		t.Fatalf("expected the store failure")
+	}
+	if got != "/assets/users/current.png" {
+		t.Fatalf("path = %q, want the current path kept", got)
 	}
 
 	spans := recorder.Ended()
