@@ -105,6 +105,20 @@ func (s service) UpdateUserProfileByUID(ctx context.Context, userUID string, upd
 	return user, nil
 }
 
+func (s service) updateUserProfilePicByID(ctx context.Context, db *gorm.DB, userID uint, path string) error {
+	rowsAffected, err := gorm.G[models.User](db).
+		Where("id = ?", userID).
+		Update(ctx, "profile_pic", path)
+	if err != nil {
+		return fmt.Errorf("update user profile pic: %w", err)
+	}
+	if rowsAffected != 1 {
+		return gorm.ErrRecordNotFound
+	}
+
+	return nil
+}
+
 // RemoveProfilePicByUID clears the user's profile picture and returns the
 // updated user.
 func (s service) RemoveProfilePicByUID(ctx context.Context, userUID string) (models.User, error) {

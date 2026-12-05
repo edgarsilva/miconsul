@@ -46,7 +46,7 @@ func TestLogErrorEmitsAnErrorRecord(t *testing.T) {
 	}
 	setupLogger(s)
 
-	s.LogError(t.Context(), "put_profile_pic", errors.New("store down"))
+	s.LogError(t.Context(), "attach_profile_pic", errors.New("store down"))
 	s.LogError(t.Context(), "ignored", nil)
 
 	exporter.mu.Lock()
@@ -55,8 +55,8 @@ func TestLogErrorEmitsAnErrorRecord(t *testing.T) {
 		t.Fatalf("records = %d, want one: a nil error emits nothing", len(exporter.records))
 	}
 	rec := exporter.records[0]
-	if rec.EventName() != "put_profile_pic" || rec.Severity() != otellog.SeverityError {
-		t.Fatalf("record = %q severity %v, want put_profile_pic at error", rec.EventName(), rec.Severity())
+	if rec.EventName() != "attach_profile_pic" || rec.Severity() != otellog.SeverityError {
+		t.Fatalf("record = %q severity %v, want attach_profile_pic at error", rec.EventName(), rec.Severity())
 	}
 }
 

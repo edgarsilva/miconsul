@@ -5,39 +5,55 @@ import (
 	"fmt"
 	"mime/multipart"
 
-	"miconsul/internal/lib/objstore"
 	"miconsul/internal/lib/picture"
 	"miconsul/internal/models"
 
-	"github.com/gofiber/fiber/v3/log"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
 	"gorm.io/gorm"
 )
 
+const createUploadFailedMessage = "Patient created, but the picture could not be uploaded, please try again"
+
+const updateUploadFailedMessage = "Patient saved, but the picture could not be uploaded, please try again"
+
 const unsupportedPicMessage = "Unsupported picture type, use JPG or PNG"
 
-// putProfilePic stores upload in store and returns the asset that describes it.
-func putProfilePic(ctx context.Context, store objstore.Store, patient models.Patient, upload *multipart.FileHeader) (models.Asset, error) {
+// attachProfilePic stores upload as the patient's new profile picture, records the
+// asset that describes it and stores its path on the patient, the asset and the
+// path together in one transaction. It returns the patient's picture path: the
+// new one, or the current one when upload is nil or putting it failed. A
+// failure is recorded on the span and returned.
+func (s service) attachProfilePic(ctx context.Context, userID uint, patient models.Patient, upload *multipart.FileHeader) (string, error) {
+	ctx, span := s.Trace(ctx, "patient/attachProfilePic")
+	defer span.End()
+
+	span.SetAttributes(attribute.String("patient.uid", patient.UID))
+
+	if upload == nil {
+		return patient.ProfilePic, nil
+	}
+
 	file, err := upload.Open()
 	if err != nil {
-		return models.Asset{}, fmt.Errorf("open uploaded picture: %w", err)
+		return patient.ProfilePic, failSpan(span, fmt.Errorf("open uploaded picture: %w", err))
 	}
 	defer func() { _ = file.Close() }()
 
 	pic, err := picture.Inspect(file, upload.Filename, upload.Size)
 	if err != nil {
-		return models.Asset{}, fmt.Errorf("check profile pic: %w", err)
+		return patient.ProfilePic, failSpan(span, fmt.Errorf("check profile pic: %w", err))
 	}
 
 	asset, err := patient.NewProfilePicAsset(pic.Ext)
 	if err != nil {
-		return models.Asset{}, fmt.Errorf("new profile pic asset: %w", err)
+		return patient.ProfilePic, failSpan(span, fmt.Errorf("new profile pic asset: %w", err))
 	}
 
-	err = store.Put(ctx, asset.Key, file, pic.Size, pic.ContentType)
+	err = s.ObjectStore.Put(ctx, asset.Key, file, pic.Size, pic.ContentType)
 	if err != nil {
-		return models.Asset{}, fmt.Errorf("save profile pic: %w", err)
+		return patient.ProfilePic, failSpan(span, fmt.Errorf("put profile pic: %w", err))
 	}
 
 	asset.ContentType = pic.ContentType
@@ -45,45 +61,25 @@ func putProfilePic(ctx context.Context, store objstore.Store, patient models.Pat
 	asset.Width = pic.Width
 	asset.Height = pic.Height
 
-	return asset, nil
-}
-
-// attachProfilePic saves upload as the patient's profile picture and stores its
-// path on the patient. It returns the patient's picture path: the new one, or the
-// current one when upload is nil or saving failed, which is recorded on the
-// span and logged.
-func (s service) attachProfilePic(ctx context.Context, userID uint, patient models.Patient, upload *multipart.FileHeader) string {
-	ctx, span := s.Trace(ctx, "patient/attachPic")
-	defer span.End()
-
-	span.SetAttributes(attribute.String("patient.uid", patient.UID))
-
-	if upload == nil {
-		return patient.ProfilePic
-	}
-
-	asset, err := putProfilePic(ctx, s.ObjectStore, patient, upload)
-	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, "save profile pic failed")
-		log.Errorf("save patient profile pic: %v", err)
-		return patient.ProfilePic
-	}
-
 	err = s.DB.GormDB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		err := gorm.G[models.Asset](tx).Create(ctx, &asset)
 		if err != nil {
-			return fmt.Errorf("save asset: %w", err)
+			return fmt.Errorf("create asset: %w", err)
 		}
 
-		return s.updatePatientProfilePic(ctx, tx, userID, patient.UID, asset.URL())
+		return s.updatePatientProfilePicByID(ctx, tx, userID, patient.UID, asset.URL())
 	})
 	if err != nil {
-		span.RecordError(err)
-		span.SetStatus(codes.Error, "attach profile pic failed")
-		log.Errorf("attach patient profile pic: %v", err)
-		return patient.ProfilePic
+		return patient.ProfilePic, failSpan(span, fmt.Errorf("record profile pic: %w", err))
 	}
 
-	return asset.URL()
+	return asset.URL(), nil
+}
+
+// failSpan records err on span, marks the span failed and returns err.
+func failSpan(span trace.Span, err error) error {
+	span.RecordError(err)
+	span.SetStatus(codes.Error, err.Error())
+
+	return err
 }

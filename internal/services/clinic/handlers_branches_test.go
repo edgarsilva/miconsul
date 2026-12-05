@@ -225,7 +225,7 @@ func TestHandleUpdateClinicProfilePic(t *testing.T) {
 	}
 }
 
-func TestAttachClinicPicRecordsAFailedSave(t *testing.T) {
+func TestAttachClinicProfilePicRecordsAFailedSave(t *testing.T) {
 	t.Chdir(t.TempDir())
 
 	svc, user := newClinicServiceForTests(t)
@@ -239,10 +239,11 @@ func TestAttachClinicPicRecordsAFailedSave(t *testing.T) {
 	}
 
 	var got string
+	var putErr error
 	app := fiber.New()
 	app.Post("/pic", func(c fiber.Ctx) error {
 		upload, _ := c.FormFile("profilePic")
-		got = svc.attachProfilePic(c.Context(), user.ID, clinic, upload)
+		got, putErr = svc.attachProfilePic(c.Context(), user.ID, clinic, upload)
 		return c.SendStatus(fiber.StatusNoContent)
 	})
 
@@ -263,20 +264,23 @@ func TestAttachClinicPicRecordsAFailedSave(t *testing.T) {
 	if _, err := app.Test(req); err != nil {
 		t.Fatalf("attach picture: %v", err)
 	}
+	if putErr == nil {
+		t.Error("expected the failure to be returned")
+	}
 
 	if got != "old.png" {
 		t.Errorf("picture = %q, want the current one kept after a failed save", got)
 	}
 	spans := recorder.Ended()
-	if len(spans) != 1 || spans[0].Name() != "clinic/attachPic" {
-		t.Fatalf("spans = %d, want one clinic/attachPic span", len(spans))
+	if len(spans) != 1 || spans[0].Name() != "clinic/attachProfilePic" {
+		t.Fatalf("spans = %d, want one clinic/attachProfilePic span", len(spans))
 	}
 	if spans[0].Status().Code != codes.Error || len(spans[0].Events()) == 0 {
 		t.Errorf("span status = %v with %d events, want an error with the exception recorded", spans[0].Status().Code, len(spans[0].Events()))
 	}
 }
 
-func TestAttachClinicPicRecordsAFailedDBUpdate(t *testing.T) {
+func TestAttachClinicProfilePicRecordsAFailedDBUpdate(t *testing.T) {
 	svc, user := newClinicServiceForTests(t)
 	useDiskStore(t, svc, t.TempDir())
 	recorder := tracetest.NewSpanRecorder()
@@ -288,10 +292,11 @@ func TestAttachClinicPicRecordsAFailedDBUpdate(t *testing.T) {
 	}
 
 	var got string
+	var putErr error
 	app := fiber.New()
 	app.Post("/pic", func(c fiber.Ctx) error {
 		upload, _ := c.FormFile("profilePic")
-		got = svc.attachProfilePic(c.Context(), user.ID+1, clinic, upload)
+		got, putErr = svc.attachProfilePic(c.Context(), user.ID+1, clinic, upload)
 		return c.SendStatus(fiber.StatusNoContent)
 	})
 
@@ -312,20 +317,23 @@ func TestAttachClinicPicRecordsAFailedDBUpdate(t *testing.T) {
 	if _, err := app.Test(req); err != nil {
 		t.Fatalf("attach picture: %v", err)
 	}
+	if putErr == nil {
+		t.Error("expected the failure to be returned")
+	}
 
 	if got != "old.png" {
 		t.Errorf("picture = %q, want the current one kept after a failed update", got)
 	}
 	spans := recorder.Ended()
 	if len(spans) != 1 {
-		t.Fatalf("spans = %d, want one clinic/attachPic span", len(spans))
+		t.Fatalf("spans = %d, want one clinic/attachProfilePic span", len(spans))
 	}
-	if status := spans[0].Status(); status.Code != codes.Error || status.Description != "attach profile pic failed" {
+	if status := spans[0].Status(); status.Code != codes.Error || !strings.Contains(status.Description, "record profile pic") {
 		t.Errorf("span status = %v %q, want the attach failure", status.Code, status.Description)
 	}
 }
 
-func TestAttachClinicPicKeepsThePreviousAsset(t *testing.T) {
+func TestAttachClinicProfilePicKeepsThePreviousAsset(t *testing.T) {
 	svc, user := newClinicServiceForTests(t)
 	assetsDir := t.TempDir()
 	useDiskStore(t, svc, assetsDir)
@@ -349,10 +357,11 @@ func TestAttachClinicPicKeepsThePreviousAsset(t *testing.T) {
 	clinic.ProfilePic = previous.URL()
 
 	var got string
+	var putErr error
 	app := fiber.New()
 	app.Post("/pic", func(c fiber.Ctx) error {
 		upload, _ := c.FormFile("profilePic")
-		got = svc.attachProfilePic(c.Context(), user.ID, clinic, upload)
+		got, putErr = svc.attachProfilePic(c.Context(), user.ID, clinic, upload)
 		return c.SendStatus(fiber.StatusNoContent)
 	})
 
@@ -372,6 +381,9 @@ func TestAttachClinicPicKeepsThePreviousAsset(t *testing.T) {
 	req.Header.Set("Content-Type", writer.FormDataContentType())
 	if _, err := app.Test(req); err != nil {
 		t.Fatalf("attach picture: %v", err)
+	}
+	if putErr != nil {
+		t.Fatalf("attachProfilePic: %v", putErr)
 	}
 
 	if got == "" || got == clinic.ProfilePic || !strings.HasPrefix(got, "/assets/clinics/") {
@@ -394,5 +406,59 @@ func TestAttachClinicPicKeepsThePreviousAsset(t *testing.T) {
 	}
 	if len(assets) != 2 || assets[1].URL() != got || assets[1].Width != 4 || assets[1].OwnerID != clinic.ID {
 		t.Fatalf("want the previous and the new asset, got %+v", assets)
+	}
+}
+
+func TestHandleUpdateSavesTheRestWhenThePictureUploadFails(t *testing.T) {
+	svc, user := newClinicServiceForTests(t)
+	svc.ObjectStore = objstoretest.Failing{Err: errors.New("store down")}
+
+	seed := models.Clinic{UserID: user.ID, Name: "Seed", ProfilePic: "old.png"}
+	if err := svc.CreateClinic(t.Context(), &seed); err != nil {
+		t.Fatalf("seed clinic: %v", err)
+	}
+
+	app := fiber.New()
+	app.Patch("/clinics/:id", func(c fiber.Ctx) error {
+		c.Locals("current_user", user)
+		return svc.HandleUpdate(c)
+	})
+
+	body := &bytes.Buffer{}
+	writer := multipart.NewWriter(body)
+	_ = writer.WriteField("name", "Renamed")
+	_ = writer.WriteField("price", "0")
+	part, err := writer.CreateFormFile("profilePic", "logo.png")
+	if err != nil {
+		t.Fatalf("create multipart file: %v", err)
+	}
+	if _, err := part.Write(testPNG(t, 4, 4)); err != nil {
+		t.Fatalf("write multipart file: %v", err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("close multipart writer: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPatch, "/clinics/"+seed.UID, body)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	req.Header.Set("HX-Request", "true")
+	resp, err := app.Test(req)
+	if err != nil || resp.StatusCode != fiber.StatusOK {
+		t.Fatalf("expected 200, got status=%v err=%v", resp, err)
+	}
+	page, _ := io.ReadAll(resp.Body)
+	if !strings.Contains(string(page), "could not be uploaded") {
+		t.Errorf("body has no upload warning: %s", page)
+	}
+	if got := resp.Header.Get("HX-Push-Url"); got != "/clinics/"+seed.UID {
+		t.Errorf("HX-Push-Url = %q, want the clinic page", got)
+	}
+
+	saved, err := svc.TakeClinicByID(t.Context(), user.ID, seed.UID)
+	if err != nil {
+		t.Fatalf("reload clinic: %v", err)
+	}
+	if saved.Name != "Renamed" || saved.ProfilePic != "old.png" {
+		t.Errorf("saved = %q with picture %q, want Renamed with old.png kept", saved.Name, saved.ProfilePic)
 	}
 }

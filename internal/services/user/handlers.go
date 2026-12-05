@@ -120,23 +120,20 @@ func (s *service) HandleUpdateProfile(c fiber.Ctx) error {
 		return s.respondWithUserToast(c, userWithUpdates(cu, userUpds), unsupportedPicMessage, view.LevelWarning)
 	}
 
-	picFailed := false
-	if input.ProfilePic != nil {
-		url, err := s.putProfilePic(c.Context(), cu, input.ProfilePic)
-		if err != nil {
-			s.LogError(c.Context(), "put_profile_pic", err)
-			picFailed = true
-		} else {
-			userUpds.ProfilePic = url
-		}
-	}
-
 	updatedUser, err := s.UpdateUserProfileByUID(c.Context(), cu.UID, userUpds)
 	if errors.Is(err, ErrIDRequired) || errors.Is(err, gorm.ErrRecordNotFound) {
 		return s.RedirectWithToast(c, "/profile", "User does not exist", view.LevelWarning)
 	}
 	if err != nil {
 		return s.RedirectWithToast(c, "/profile", "Failed to update profile", view.LevelError)
+	}
+
+	toast := view.CmpToastPartial("Profile updated", "", view.LevelSuccess)
+
+	updatedUser.ProfilePic, err = s.attachProfilePic(c.Context(), updatedUser, input.ProfilePic)
+	if err != nil {
+		s.LogError(c.Context(), "attach_user_profile_pic", err)
+		toast = view.CmpToastPartial(uploadFailedMessage, "", view.LevelWarning)
 	}
 
 	if err := auth.RefreshSessionUser(c, s, updatedUser); err != nil {
@@ -146,11 +143,6 @@ func (s *service) HandleUpdateProfile(c fiber.Ctx) error {
 	if locale := userUpds.Locale; locale != "" && locale != s.CurrentLocale(c) {
 		c.Cookie(s.NewCookie("locale", locale, localeCookieTTL))
 		c.Set("HX-Refresh", "true")
-	}
-
-	toast := view.CmpToastPartial("Profile updated", "", view.LevelSuccess)
-	if picFailed {
-		toast = view.CmpToastPartial(uploadFailedMessage, "", view.LevelWarning)
 	}
 
 	vc := view.NewCtx(c)

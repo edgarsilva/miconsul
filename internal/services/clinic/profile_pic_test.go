@@ -8,8 +8,6 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -20,11 +18,13 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestPutProfilePic(t *testing.T) {
+func TestAttachProfilePic(t *testing.T) {
 	t.Run("missing clinic id returns error", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		svc, user := newClinicServiceForTests(t)
 		runClinicCtx(t, "photo.png", testPNG(t, 2, 2), func(c fiber.Ctx) {
 			upload, _ := c.FormFile("profilePic")
-			_, err := putProfilePic(c.Context(), newTestStore(t, t.TempDir()), models.Clinic{}, upload)
+			_, err := svc.attachProfilePic(c.Context(), user.ID, models.Clinic{}, upload)
 			if err == nil || errors.Is(err, picture.ErrUnsupportedType) {
 				t.Fatalf("expected the missing clinic id to fail, got %v", err)
 			}
@@ -32,34 +32,59 @@ func TestPutProfilePic(t *testing.T) {
 	})
 
 	t.Run("rejects a non-image filename", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		svc, user := newClinicServiceForTests(t)
 		runClinicCtx(t, "..", []byte("img"), func(c fiber.Ctx) {
 			upload, _ := c.FormFile("profilePic")
-			_, err := putProfilePic(c.Context(), newTestStore(t, t.TempDir()), models.Clinic{UID: "cln_1"}, upload)
+			_, err := svc.attachProfilePic(c.Context(), user.ID, models.Clinic{UID: "cln_1"}, upload)
 			if !errors.Is(err, picture.ErrUnsupportedType) {
 				t.Fatalf("expected ErrUnsupportedType, got %v", err)
 			}
 		})
 	})
 
-	t.Run("stores the upload under a key built from the asset uid", func(t *testing.T) {
-		dir := t.TempDir()
+	t.Run("stores the upload and records the asset and the path", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		svc, user := newClinicServiceForTests(t)
+		clinic := models.Clinic{UserID: user.ID, Name: "Seed", ProfilePic: "old.png"}
+		if err := svc.CreateClinic(t.Context(), &clinic); err != nil {
+			t.Fatalf("seed clinic: %v", err)
+		}
+
 		runClinicCtx(t, "Logo.PNG", testPNG(t, 6, 3), func(c fiber.Ctx) {
 			upload, _ := c.FormFile("profilePic")
-			asset, err := putProfilePic(c.Context(), newTestStore(t, dir), models.Clinic{ID: 7, UID: "cln_1"}, upload)
+			path, err := svc.attachProfilePic(c.Context(), user.ID, clinic, upload)
 			if err != nil {
-				t.Fatalf("save: %v", err)
+				t.Fatalf("attachProfilePic: %v", err)
 			}
-			if !strings.HasPrefix(asset.Key, "clinics/"+asset.UID) || !strings.HasSuffix(asset.Key, ".png") || asset.URL() != "/assets/"+asset.Key {
+
+			assets, err := gorm.G[models.Asset](svc.DB.GormDB()).Find(c.Context())
+			if err != nil || len(assets) != 1 {
+				t.Fatalf("assets = %d, %v, want one row", len(assets), err)
+			}
+			asset := assets[0]
+			if path != asset.URL() || path == "old.png" {
+				t.Fatalf("path = %q, want the new asset path %q", path, asset.URL())
+			}
+			if !strings.HasPrefix(asset.Key, "clinics/"+asset.UID) || !strings.HasSuffix(asset.Key, ".png") {
 				t.Fatalf("unexpected key %q for uid %q", asset.Key, asset.UID)
 			}
 			if asset.ContentType != "image/png" || asset.Width != 6 || asset.Height != 3 {
 				t.Fatalf("unexpected asset %+v", asset)
 			}
-			if asset.OwnerType != models.AssetOwnerClinic || asset.OwnerID != 7 {
+			if asset.OwnerType != models.AssetOwnerClinic || asset.OwnerID != clinic.ID {
 				t.Fatalf("unexpected owner %q %d", asset.OwnerType, asset.OwnerID)
 			}
-			if _, err := os.Stat(filepath.Join(dir, filepath.FromSlash(asset.Key))); err != nil {
-				t.Fatalf("expected file on disk: %v", err)
+
+			obj, err := svc.ObjectStore.Get(c.Context(), asset.Key)
+			if err != nil {
+				t.Fatalf("object not stored: %v", err)
+			}
+			_ = obj.Body.Close()
+
+			saved, err := svc.TakeClinicByID(c.Context(), user.ID, clinic.UID)
+			if err != nil || saved.ProfilePic != path {
+				t.Fatalf("saved path = %q, %v, want %q", saved.ProfilePic, err, path)
 			}
 		})
 	})
@@ -119,9 +144,9 @@ func TestAttachProfilePicWithoutUploadKeepsTheCurrentPicture(t *testing.T) {
 		t.Fatalf("seed clinic: %v", err)
 	}
 
-	got := svc.attachProfilePic(t.Context(), user.ID, clinic, nil)
-	if got != "old.png" {
-		t.Fatalf("ProfilePic = %q, want old.png", got)
+	got, err := svc.attachProfilePic(t.Context(), user.ID, clinic, nil)
+	if err != nil || got != "old.png" {
+		t.Fatalf("ProfilePic = %q, %v, want old.png and no error", got, err)
 	}
 
 	assets, err := gorm.G[models.Asset](svc.DB.GormDB()).Find(t.Context())
