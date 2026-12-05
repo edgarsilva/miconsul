@@ -26,7 +26,7 @@ const unsupportedPicMessage = "Unsupported picture type, use JPG or PNG"
 // new one, or the current one when upload is nil or putting it failed. A
 // failure is recorded on the span and returned.
 func (s service) putProfilePic(ctx context.Context, userID uint, patient models.Patient, upload *multipart.FileHeader) (string, error) {
-	ctx, span := s.Trace(ctx, "patient/attachPic")
+	ctx, span := s.Trace(ctx, "patient/putProfilePic")
 	defer span.End()
 
 	span.SetAttributes(attribute.String("patient.uid", patient.UID))

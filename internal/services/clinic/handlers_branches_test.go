@@ -272,8 +272,8 @@ func TestPutClinicProfilePicRecordsAFailedSave(t *testing.T) {
 		t.Errorf("picture = %q, want the current one kept after a failed save", got)
 	}
 	spans := recorder.Ended()
-	if len(spans) != 1 || spans[0].Name() != "clinic/attachPic" {
-		t.Fatalf("spans = %d, want one clinic/attachPic span", len(spans))
+	if len(spans) != 1 || spans[0].Name() != "clinic/putProfilePic" {
+		t.Fatalf("spans = %d, want one clinic/putProfilePic span", len(spans))
 	}
 	if spans[0].Status().Code != codes.Error || len(spans[0].Events()) == 0 {
 		t.Errorf("span status = %v with %d events, want an error with the exception recorded", spans[0].Status().Code, len(spans[0].Events()))
@@ -326,7 +326,7 @@ func TestPutClinicProfilePicRecordsAFailedDBUpdate(t *testing.T) {
 	}
 	spans := recorder.Ended()
 	if len(spans) != 1 {
-		t.Fatalf("spans = %d, want one clinic/attachPic span", len(spans))
+		t.Fatalf("spans = %d, want one clinic/putProfilePic span", len(spans))
 	}
 	if status := spans[0].Status(); status.Code != codes.Error || !strings.Contains(status.Description, "record profile pic") {
 		t.Errorf("span status = %v %q, want the attach failure", status.Code, status.Description)
