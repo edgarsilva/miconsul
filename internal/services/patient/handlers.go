@@ -114,10 +114,10 @@ func (s *service) HandleCreate(c fiber.Ctx) error {
 		return s.respondWithPatientToast(c, patient, "Failed to create new patient", view.LevelError)
 	}
 
-	patient.ProfilePic, err = s.putProfilePic(c.Context(), cu.ID, patient, input.ProfilePic)
+	patient.ProfilePic, err = s.attachProfilePic(c.Context(), cu.ID, patient, input.ProfilePic)
 	toast := view.CmpToastPartial("New patient created", "", view.LevelSuccess)
 	if err != nil {
-		s.LogError(c.Context(), "put_patient_profile_pic", err)
+		s.LogError(c.Context(), "attach_patient_profile_pic", err)
 		toast = view.CmpToastPartial(createUploadFailedMessage, "", view.LevelWarning)
 	}
 
@@ -178,9 +178,9 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/patients", "Failed to update patient", view.LevelError)
 	}
 
-	_, err = s.putProfilePic(c.Context(), cu.ID, patient, input.ProfilePic)
+	_, err = s.attachProfilePic(c.Context(), cu.ID, patient, input.ProfilePic)
 	if err != nil {
-		s.LogError(c.Context(), "put_patient_profile_pic", err)
+		s.LogError(c.Context(), "attach_patient_profile_pic", err)
 		return s.RedirectWithToast(c, "/patients/"+patientID, updateUploadFailedMessage, view.LevelWarning)
 	}
 

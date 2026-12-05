@@ -25,11 +25,11 @@ const uploadFailedMessage = "Profile saved, but the picture could not be uploade
 
 const unsupportedPicMessage = "Unsupported picture type, use JPG or PNG"
 
-// putProfilePic stores upload as the user's new avatar, records the asset that
+// attachProfilePic stores upload as the user's new avatar, records the asset that
 // describes it and returns the path that serves it. It returns errNoUpload when
 // upload is nil. A failure is recorded on the span.
-func (s service) putProfilePic(ctx context.Context, user models.User, upload *multipart.FileHeader) (string, error) {
-	ctx, span := s.Trace(ctx, "user/putProfilePic")
+func (s service) attachProfilePic(ctx context.Context, user models.User, upload *multipart.FileHeader) (string, error) {
+	ctx, span := s.Trace(ctx, "user/attachProfilePic")
 	defer span.End()
 
 	span.SetAttributes(attribute.String("user.uid", user.UID))

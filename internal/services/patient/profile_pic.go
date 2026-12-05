@@ -20,13 +20,13 @@ const updateUploadFailedMessage = "Patient saved, but the picture could not be u
 
 const unsupportedPicMessage = "Unsupported picture type, use JPG or PNG"
 
-// putProfilePic stores upload as the patient's new profile picture, records the
+// attachProfilePic stores upload as the patient's new profile picture, records the
 // asset that describes it and stores its path on the patient, the asset and the
 // path together in one transaction. It returns the patient's picture path: the
 // new one, or the current one when upload is nil or putting it failed. A
 // failure is recorded on the span and returned.
-func (s service) putProfilePic(ctx context.Context, userID uint, patient models.Patient, upload *multipart.FileHeader) (string, error) {
-	ctx, span := s.Trace(ctx, "patient/putProfilePic")
+func (s service) attachProfilePic(ctx context.Context, userID uint, patient models.Patient, upload *multipart.FileHeader) (string, error) {
+	ctx, span := s.Trace(ctx, "patient/attachProfilePic")
 	defer span.End()
 
 	span.SetAttributes(attribute.String("patient.uid", patient.UID))

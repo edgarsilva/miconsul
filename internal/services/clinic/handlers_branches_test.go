@@ -225,7 +225,7 @@ func TestHandleUpdateClinicProfilePic(t *testing.T) {
 	}
 }
 
-func TestPutClinicProfilePicRecordsAFailedSave(t *testing.T) {
+func TestAttachClinicProfilePicRecordsAFailedSave(t *testing.T) {
 	t.Chdir(t.TempDir())
 
 	svc, user := newClinicServiceForTests(t)
@@ -243,7 +243,7 @@ func TestPutClinicProfilePicRecordsAFailedSave(t *testing.T) {
 	app := fiber.New()
 	app.Post("/pic", func(c fiber.Ctx) error {
 		upload, _ := c.FormFile("profilePic")
-		got, putErr = svc.putProfilePic(c.Context(), user.ID, clinic, upload)
+		got, putErr = svc.attachProfilePic(c.Context(), user.ID, clinic, upload)
 		return c.SendStatus(fiber.StatusNoContent)
 	})
 
@@ -272,15 +272,15 @@ func TestPutClinicProfilePicRecordsAFailedSave(t *testing.T) {
 		t.Errorf("picture = %q, want the current one kept after a failed save", got)
 	}
 	spans := recorder.Ended()
-	if len(spans) != 1 || spans[0].Name() != "clinic/putProfilePic" {
-		t.Fatalf("spans = %d, want one clinic/putProfilePic span", len(spans))
+	if len(spans) != 1 || spans[0].Name() != "clinic/attachProfilePic" {
+		t.Fatalf("spans = %d, want one clinic/attachProfilePic span", len(spans))
 	}
 	if spans[0].Status().Code != codes.Error || len(spans[0].Events()) == 0 {
 		t.Errorf("span status = %v with %d events, want an error with the exception recorded", spans[0].Status().Code, len(spans[0].Events()))
 	}
 }
 
-func TestPutClinicProfilePicRecordsAFailedDBUpdate(t *testing.T) {
+func TestAttachClinicProfilePicRecordsAFailedDBUpdate(t *testing.T) {
 	svc, user := newClinicServiceForTests(t)
 	useDiskStore(t, svc, t.TempDir())
 	recorder := tracetest.NewSpanRecorder()
@@ -296,7 +296,7 @@ func TestPutClinicProfilePicRecordsAFailedDBUpdate(t *testing.T) {
 	app := fiber.New()
 	app.Post("/pic", func(c fiber.Ctx) error {
 		upload, _ := c.FormFile("profilePic")
-		got, putErr = svc.putProfilePic(c.Context(), user.ID+1, clinic, upload)
+		got, putErr = svc.attachProfilePic(c.Context(), user.ID+1, clinic, upload)
 		return c.SendStatus(fiber.StatusNoContent)
 	})
 
@@ -326,14 +326,14 @@ func TestPutClinicProfilePicRecordsAFailedDBUpdate(t *testing.T) {
 	}
 	spans := recorder.Ended()
 	if len(spans) != 1 {
-		t.Fatalf("spans = %d, want one clinic/putProfilePic span", len(spans))
+		t.Fatalf("spans = %d, want one clinic/attachProfilePic span", len(spans))
 	}
 	if status := spans[0].Status(); status.Code != codes.Error || !strings.Contains(status.Description, "record profile pic") {
 		t.Errorf("span status = %v %q, want the attach failure", status.Code, status.Description)
 	}
 }
 
-func TestPutClinicProfilePicKeepsThePreviousAsset(t *testing.T) {
+func TestAttachClinicProfilePicKeepsThePreviousAsset(t *testing.T) {
 	svc, user := newClinicServiceForTests(t)
 	assetsDir := t.TempDir()
 	useDiskStore(t, svc, assetsDir)
@@ -361,7 +361,7 @@ func TestPutClinicProfilePicKeepsThePreviousAsset(t *testing.T) {
 	app := fiber.New()
 	app.Post("/pic", func(c fiber.Ctx) error {
 		upload, _ := c.FormFile("profilePic")
-		got, putErr = svc.putProfilePic(c.Context(), user.ID, clinic, upload)
+		got, putErr = svc.attachProfilePic(c.Context(), user.ID, clinic, upload)
 		return c.SendStatus(fiber.StatusNoContent)
 	})
 
@@ -383,7 +383,7 @@ func TestPutClinicProfilePicKeepsThePreviousAsset(t *testing.T) {
 		t.Fatalf("attach picture: %v", err)
 	}
 	if putErr != nil {
-		t.Fatalf("putProfilePic: %v", putErr)
+		t.Fatalf("attachProfilePic: %v", putErr)
 	}
 
 	if got == "" || got == clinic.ProfilePic || !strings.HasPrefix(got, "/assets/clinics/") {

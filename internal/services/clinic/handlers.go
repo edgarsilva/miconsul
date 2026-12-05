@@ -82,9 +82,9 @@ func (s *service) HandleCreate(c fiber.Ctx) error {
 		return s.respondWithClinicToast(c, clinic, "Failed to create clinic", view.LevelError)
 	}
 
-	clinic.ProfilePic, err = s.putProfilePic(c.Context(), cu.ID, clinic, input.ProfilePic)
+	clinic.ProfilePic, err = s.attachProfilePic(c.Context(), cu.ID, clinic, input.ProfilePic)
 	if err != nil {
-		s.LogError(c.Context(), "put_clinic_profile_pic", err)
+		s.LogError(c.Context(), "attach_clinic_profile_pic", err)
 		c.Set("HX-Push-Url", "/clinics/"+clinic.UID)
 		return s.respondWithClinicToast(c, clinic, uploadFailedMessage, view.LevelWarning)
 	}
@@ -137,9 +137,9 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/clinics", "Failed to update clinic", view.LevelError)
 	}
 
-	clinic.ProfilePic, err = s.putProfilePic(c.Context(), cu.ID, clinic, input.ProfilePic)
+	clinic.ProfilePic, err = s.attachProfilePic(c.Context(), cu.ID, clinic, input.ProfilePic)
 	if err != nil {
-		s.LogError(c.Context(), "put_clinic_profile_pic", err)
+		s.LogError(c.Context(), "attach_clinic_profile_pic", err)
 		c.Set("HX-Push-Url", "/clinics/"+clinic.UID)
 		return s.respondWithClinicToast(c, clinic, uploadFailedMessage, view.LevelWarning)
 	}

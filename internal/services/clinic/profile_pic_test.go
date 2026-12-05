@@ -18,13 +18,13 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestPutProfilePic(t *testing.T) {
+func TestAttachProfilePic(t *testing.T) {
 	t.Run("missing clinic id returns error", func(t *testing.T) {
 		t.Chdir(t.TempDir())
 		svc, user := newClinicServiceForTests(t)
 		runClinicCtx(t, "photo.png", testPNG(t, 2, 2), func(c fiber.Ctx) {
 			upload, _ := c.FormFile("profilePic")
-			_, err := svc.putProfilePic(c.Context(), user.ID, models.Clinic{}, upload)
+			_, err := svc.attachProfilePic(c.Context(), user.ID, models.Clinic{}, upload)
 			if err == nil || errors.Is(err, picture.ErrUnsupportedType) {
 				t.Fatalf("expected the missing clinic id to fail, got %v", err)
 			}
@@ -36,7 +36,7 @@ func TestPutProfilePic(t *testing.T) {
 		svc, user := newClinicServiceForTests(t)
 		runClinicCtx(t, "..", []byte("img"), func(c fiber.Ctx) {
 			upload, _ := c.FormFile("profilePic")
-			_, err := svc.putProfilePic(c.Context(), user.ID, models.Clinic{UID: "cln_1"}, upload)
+			_, err := svc.attachProfilePic(c.Context(), user.ID, models.Clinic{UID: "cln_1"}, upload)
 			if !errors.Is(err, picture.ErrUnsupportedType) {
 				t.Fatalf("expected ErrUnsupportedType, got %v", err)
 			}
@@ -53,9 +53,9 @@ func TestPutProfilePic(t *testing.T) {
 
 		runClinicCtx(t, "Logo.PNG", testPNG(t, 6, 3), func(c fiber.Ctx) {
 			upload, _ := c.FormFile("profilePic")
-			path, err := svc.putProfilePic(c.Context(), user.ID, clinic, upload)
+			path, err := svc.attachProfilePic(c.Context(), user.ID, clinic, upload)
 			if err != nil {
-				t.Fatalf("putProfilePic: %v", err)
+				t.Fatalf("attachProfilePic: %v", err)
 			}
 
 			assets, err := gorm.G[models.Asset](svc.DB.GormDB()).Find(c.Context())
@@ -136,7 +136,7 @@ func runClinicCtx(t *testing.T, filename string, content []byte, fn func(c fiber
 	}
 }
 
-func TestPutProfilePicWithoutUploadKeepsTheCurrentPicture(t *testing.T) {
+func TestAttachProfilePicWithoutUploadKeepsTheCurrentPicture(t *testing.T) {
 	svc, user := newClinicServiceForTests(t)
 
 	clinic := models.Clinic{UserID: user.ID, Name: "Seed", ProfilePic: "old.png"}
@@ -144,7 +144,7 @@ func TestPutProfilePicWithoutUploadKeepsTheCurrentPicture(t *testing.T) {
 		t.Fatalf("seed clinic: %v", err)
 	}
 
-	got, err := svc.putProfilePic(t.Context(), user.ID, clinic, nil)
+	got, err := svc.attachProfilePic(t.Context(), user.ID, clinic, nil)
 	if err != nil || got != "old.png" {
 		t.Fatalf("ProfilePic = %q, %v, want old.png and no error", got, err)
 	}
