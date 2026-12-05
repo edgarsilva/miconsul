@@ -70,7 +70,7 @@ func (s service) attachProfilePic(ctx context.Context, user models.User, upload 
 			return fmt.Errorf("create asset: %w", err)
 		}
 
-		return s.updateUserProfilePic(ctx, tx, user.UID, asset.URL())
+		return s.updateUserProfilePicByID(ctx, tx, user.ID, asset.URL())
 	})
 	if err != nil {
 		return user.ProfilePic, failSpan(span, fmt.Errorf("record profile pic: %w", err))

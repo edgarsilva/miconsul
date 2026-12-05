@@ -105,9 +105,9 @@ func (s service) UpdateUserProfileByUID(ctx context.Context, userUID string, upd
 	return user, nil
 }
 
-func (s service) updateUserProfilePic(ctx context.Context, db *gorm.DB, userUID string, path string) error {
+func (s service) updateUserProfilePicByID(ctx context.Context, db *gorm.DB, userID uint, path string) error {
 	rowsAffected, err := gorm.G[models.User](db).
-		Where("uid = ?", userUID).
+		Where("id = ?", userID).
 		Update(ctx, "profile_pic", path)
 	if err != nil {
 		return fmt.Errorf("update user profile pic: %w", err)
