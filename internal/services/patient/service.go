@@ -198,10 +198,10 @@ func (s service) UpdatePatientProfilePic(ctx context.Context, userID uint, patie
 		return ErrIDRequired
 	}
 
-	return s.updatePatientProfilePic(ctx, s.DB.GormDB(), userID, patientID, path)
+	return s.updatePatientProfilePicByID(ctx, s.DB.GormDB(), userID, patientID, path)
 }
 
-func (s service) updatePatientProfilePic(ctx context.Context, db *gorm.DB, userID uint, patientID string, path string) error {
+func (s service) updatePatientProfilePicByID(ctx context.Context, db *gorm.DB, userID uint, patientID string, path string) error {
 	rowsAffected, err := gorm.G[models.Patient](db).
 		Where("uid = ? AND user_id = ?", patientID, userID).
 		Update(ctx, "profile_pic", path)

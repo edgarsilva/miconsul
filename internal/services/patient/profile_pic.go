@@ -67,7 +67,7 @@ func (s service) attachProfilePic(ctx context.Context, userID uint, patient mode
 			return fmt.Errorf("create asset: %w", err)
 		}
 
-		return s.updatePatientProfilePic(ctx, tx, userID, patient.UID, asset.URL())
+		return s.updatePatientProfilePicByID(ctx, tx, userID, patient.UID, asset.URL())
 	})
 	if err != nil {
 		return patient.ProfilePic, failSpan(span, fmt.Errorf("record profile pic: %w", err))
