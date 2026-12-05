@@ -17,10 +17,13 @@ import (
 
 func TestPutProfilePic(t *testing.T) {
 	t.Run("fails when patient id is blank", func(t *testing.T) {
+		t.Chdir(t.TempDir())
+		svc, user := newPatientServiceForTests(t)
+
 		app := fiber.New()
 		app.Post("/", func(c fiber.Ctx) error {
 			upload, _ := c.FormFile("profilePic")
-			_, err := putProfilePic(c.Context(), newTestStore(t, t.TempDir()), models.Patient{}, upload)
+			_, err := svc.putProfilePic(c.Context(), user.ID, models.Patient{}, upload)
 			if err == nil || errors.Is(err, picture.ErrUnsupportedType) {
 				t.Fatalf("expected the missing patient id to fail, got %v", err)
 			}
@@ -48,7 +51,7 @@ func TestPutProfilePic(t *testing.T) {
 	})
 }
 
-func TestAttachProfilePicWithoutUploadKeepsTheCurrentPicture(t *testing.T) {
+func TestPutProfilePicWithoutUploadKeepsTheCurrentPicture(t *testing.T) {
 	svc, user := newPatientServiceForTests(t)
 
 	patient := models.Patient{UserID: user.ID, Name: "Alpha", Age: 30, Phone: "111", ProfilePic: "old.png"}
@@ -56,9 +59,9 @@ func TestAttachProfilePicWithoutUploadKeepsTheCurrentPicture(t *testing.T) {
 		t.Fatalf("seed patient: %v", err)
 	}
 
-	got := svc.attachProfilePic(t.Context(), user.ID, patient, nil)
-	if got != "old.png" {
-		t.Fatalf("ProfilePic = %q, want old.png", got)
+	got, err := svc.putProfilePic(t.Context(), user.ID, patient, nil)
+	if err != nil || got != "old.png" {
+		t.Fatalf("ProfilePic = %q, %v, want old.png and no error", got, err)
 	}
 
 	assets, err := gorm.G[models.Asset](svc.DB.GormDB()).Find(t.Context())
