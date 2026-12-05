@@ -408,3 +408,57 @@ func TestPutClinicProfilePicKeepsThePreviousAsset(t *testing.T) {
 		t.Fatalf("want the previous and the new asset, got %+v", assets)
 	}
 }
+
+func TestHandleUpdateSavesTheRestWhenThePictureUploadFails(t *testing.T) {
+	svc, user := newClinicServiceForTests(t)
+	svc.ObjectStore = objstoretest.Failing{Err: errors.New("store down")}
+
+	seed := models.Clinic{UserID: user.ID, Name: "Seed", ProfilePic: "old.png"}
+	if err := svc.CreateClinic(t.Context(), &seed); err != nil {
+		t.Fatalf("seed clinic: %v", err)
+	}
+
+	app := fiber.New()
+	app.Patch("/clinics/:id", func(c fiber.Ctx) error {
+		c.Locals("current_user", user)
+		return svc.HandleUpdate(c)
+	})
+
+	body := &bytes.Buffer{}
+	writer := multipart.NewWriter(body)
+	_ = writer.WriteField("name", "Renamed")
+	_ = writer.WriteField("price", "0")
+	part, err := writer.CreateFormFile("profilePic", "logo.png")
+	if err != nil {
+		t.Fatalf("create multipart file: %v", err)
+	}
+	if _, err := part.Write(testPNG(t, 4, 4)); err != nil {
+		t.Fatalf("write multipart file: %v", err)
+	}
+	if err := writer.Close(); err != nil {
+		t.Fatalf("close multipart writer: %v", err)
+	}
+
+	req := httptest.NewRequest(http.MethodPatch, "/clinics/"+seed.UID, body)
+	req.Header.Set("Content-Type", writer.FormDataContentType())
+	req.Header.Set("HX-Request", "true")
+	resp, err := app.Test(req)
+	if err != nil || resp.StatusCode != fiber.StatusOK {
+		t.Fatalf("expected 200, got status=%v err=%v", resp, err)
+	}
+	page, _ := io.ReadAll(resp.Body)
+	if !strings.Contains(string(page), "could not be uploaded") {
+		t.Errorf("body has no upload warning: %s", page)
+	}
+	if got := resp.Header.Get("HX-Push-Url"); got != "/clinics/"+seed.UID {
+		t.Errorf("HX-Push-Url = %q, want the clinic page", got)
+	}
+
+	saved, err := svc.TakeClinicByID(t.Context(), user.ID, seed.UID)
+	if err != nil {
+		t.Fatalf("reload clinic: %v", err)
+	}
+	if saved.Name != "Renamed" || saved.ProfilePic != "old.png" {
+		t.Errorf("saved = %q with picture %q, want Renamed with old.png kept", saved.Name, saved.ProfilePic)
+	}
+}

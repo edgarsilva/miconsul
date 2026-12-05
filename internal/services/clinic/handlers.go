@@ -85,6 +85,8 @@ func (s *service) HandleCreate(c fiber.Ctx) error {
 	clinic.ProfilePic, err = s.putProfilePic(c.Context(), cu.ID, clinic, input.ProfilePic)
 	if err != nil {
 		s.LogError(c.Context(), "put_clinic_profile_pic", err)
+		c.Set("HX-Push-Url", "/clinics/"+clinic.UID)
+		return s.respondWithClinicToast(c, clinic, uploadFailedMessage, view.LevelWarning)
 	}
 
 	return s.respondWithClinicPage(c, clinic)
@@ -138,6 +140,8 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 	clinic.ProfilePic, err = s.putProfilePic(c.Context(), cu.ID, clinic, input.ProfilePic)
 	if err != nil {
 		s.LogError(c.Context(), "put_clinic_profile_pic", err)
+		c.Set("HX-Push-Url", "/clinics/"+clinic.UID)
+		return s.respondWithClinicToast(c, clinic, uploadFailedMessage, view.LevelWarning)
 	}
 
 	return s.respondWithClinicPage(c, clinic)

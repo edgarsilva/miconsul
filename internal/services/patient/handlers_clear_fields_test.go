@@ -2,6 +2,7 @@ package patient
 
 import (
 	"bytes"
+	"encoding/hex"
 	"errors"
 	"html"
 	"io"
@@ -484,5 +485,88 @@ func TestHandleUpdateRejectsAnUnsupportedPicture(t *testing.T) {
 	}
 	if saved.Name != "Seed" {
 		t.Errorf("Name = %q, want the patient unchanged after a rejected upload", saved.Name)
+	}
+}
+
+func TestHandlePatientPictureUploadFailureStillSaves(t *testing.T) {
+	tests := []struct {
+		name    string
+		method  string
+		path    func(models.Patient) string
+		wantMsg string
+		wantTo  string
+		wantPic string
+		status  int
+	}{
+		{"create", http.MethodPost, func(models.Patient) string { return "/patients" }, "Patient created, but the picture could not be uploaded", "", "", fiber.StatusOK},
+		{"update", http.MethodPatch, func(p models.Patient) string { return "/patients/" + p.UID }, "", "/patients/", "old.png", fiber.StatusNoContent},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, user := newPatientServiceForTests(t)
+			svc.ObjectStore = objstoretest.Failing{Err: errors.New("store down")}
+
+			seed := models.Patient{UserID: user.ID, Name: "Seed", Age: 30, Phone: "111", ProfilePic: "old.png"}
+			if err := svc.CreatePatient(t.Context(), &seed); err != nil {
+				t.Fatalf("seed patient: %v", err)
+			}
+
+			app := fiber.New()
+			app.Post("/patients", func(c fiber.Ctx) error {
+				c.Locals("current_user", user)
+				return svc.HandleCreate(c)
+			})
+			app.Patch("/patients/:id", func(c fiber.Ctx) error {
+				c.Locals("current_user", user)
+				return svc.HandleUpdate(c)
+			})
+
+			body := &bytes.Buffer{}
+			writer := multipart.NewWriter(body)
+			_ = writer.WriteField("name", "Renamed")
+			_ = writer.WriteField("phone", "999")
+			_ = writer.WriteField("age", "31")
+			part, err := writer.CreateFormFile("profilePic", "me.png")
+			if err != nil {
+				t.Fatalf("create multipart file: %v", err)
+			}
+			if _, err := part.Write(testPNG(t, 4, 4)); err != nil {
+				t.Fatalf("write multipart file: %v", err)
+			}
+			if err := writer.Close(); err != nil {
+				t.Fatalf("close multipart writer: %v", err)
+			}
+
+			req := httptest.NewRequest(tt.method, tt.path(seed), body)
+			req.Header.Set("Content-Type", writer.FormDataContentType())
+			req.Header.Set("HX-Request", "true")
+			resp, err := app.Test(req)
+			if err != nil || resp.StatusCode != tt.status {
+				t.Fatalf("expected %d, got status=%v err=%v", tt.status, resp, err)
+			}
+
+			if tt.wantMsg != "" {
+				page, _ := io.ReadAll(resp.Body)
+				if !strings.Contains(string(page), tt.wantMsg) {
+					t.Errorf("body has no upload warning: %s", page)
+				}
+			}
+			if tt.wantTo != "" && !strings.HasPrefix(resp.Header.Get("HX-Redirect"), tt.wantTo+seed.UID) {
+				t.Errorf("HX-Redirect = %q, want the patient page", resp.Header.Get("HX-Redirect"))
+			}
+
+			if tt.wantTo != "" && !strings.Contains(strings.Join(resp.Header.Values("Set-Cookie"), ";"), hex.EncodeToString([]byte("warning"))) {
+				t.Errorf("flash has no warning level")
+			}
+
+			saved, err := gorm.G[models.Patient](svc.DB.GormDB()).Where("name = ?", "Renamed").Take(t.Context())
+			if err != nil {
+				t.Fatalf("patient was not saved: %v", err)
+			}
+			if saved.ProfilePic != tt.wantPic {
+				t.Errorf("ProfilePic = %q, want %q", saved.ProfilePic, tt.wantPic)
+			}
+		})
 	}
 }

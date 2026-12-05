@@ -14,6 +14,10 @@ import (
 	"gorm.io/gorm"
 )
 
+const createUploadFailedMessage = "Patient created, but the picture could not be uploaded, please try again"
+
+const updateUploadFailedMessage = "Patient saved, but the picture could not be uploaded, please try again"
+
 const unsupportedPicMessage = "Unsupported picture type, use JPG or PNG"
 
 // putProfilePic stores upload as the patient's new profile picture, records the

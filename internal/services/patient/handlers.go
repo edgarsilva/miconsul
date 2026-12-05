@@ -115,16 +115,15 @@ func (s *service) HandleCreate(c fiber.Ctx) error {
 	}
 
 	patient.ProfilePic, err = s.putProfilePic(c.Context(), cu.ID, patient, input.ProfilePic)
+	toast := view.CmpToastPartial("New patient created", "", view.LevelSuccess)
 	if err != nil {
 		s.LogError(c.Context(), "put_patient_profile_pic", err)
+		toast = view.CmpToastPartial(createUploadFailedMessage, "", view.LevelWarning)
 	}
 
 	c.Set("HX-Push-Url", "/patients/"+patient.UID)
 	vc := view.NewCtx(c)
-	return view.Render(c, templ.Join(
-		view.PatientProfileSection(vc, patient),
-		view.CmpToastPartial("New patient created", "", view.LevelSuccess),
-	))
+	return view.Render(c, templ.Join(view.PatientProfileSection(vc, patient), toast))
 }
 
 // HandleUpdate updates a patient record for the CurrentUser
@@ -182,6 +181,7 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 	_, err = s.putProfilePic(c.Context(), cu.ID, patient, input.ProfilePic)
 	if err != nil {
 		s.LogError(c.Context(), "put_patient_profile_pic", err)
+		return s.RedirectWithToast(c, "/patients/"+patientID, updateUploadFailedMessage, view.LevelWarning)
 	}
 
 	return s.RedirectWithToast(c, "/patients/"+patientID, "Patient changes saved", view.LevelSuccess)
