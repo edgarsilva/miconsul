@@ -2,12 +2,14 @@ package server
 
 import (
 	"context"
+	"errors"
 	"sync"
 	"testing"
 	"time"
 
 	"miconsul/internal/lib/appenv"
 
+	otellog "go.opentelemetry.io/otel/log"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	"go.opentelemetry.io/otel/trace/noop"
 )
@@ -33,6 +35,28 @@ func TestSetupTracerAndLoggerUseInjectedProviders(t *testing.T) {
 	scopes := exporter.scopes()
 	if len(scopes) != 1 || scopes[0] != "miconsul.server" {
 		t.Fatalf("expected one record from scope miconsul.server, got %v", scopes)
+	}
+}
+
+func TestLogErrorEmitsAnErrorRecord(t *testing.T) {
+	exporter := &recordingLogExporter{}
+	s := &Server{
+		Env:            &appenv.Env{AppName: "miconsul", OTelTracerServer: "miconsul.server"},
+		LoggerProvider: sdklog.NewLoggerProvider(sdklog.WithProcessor(sdklog.NewSimpleProcessor(exporter))),
+	}
+	setupLogger(s)
+
+	s.LogError(t.Context(), "put_profile_pic", errors.New("store down"))
+	s.LogError(t.Context(), "ignored", nil)
+
+	exporter.mu.Lock()
+	defer exporter.mu.Unlock()
+	if len(exporter.records) != 1 {
+		t.Fatalf("records = %d, want one: a nil error emits nothing", len(exporter.records))
+	}
+	rec := exporter.records[0]
+	if rec.EventName() != "put_profile_pic" || rec.Severity() != otellog.SeverityError {
+		t.Fatalf("record = %q severity %v, want put_profile_pic at error", rec.EventName(), rec.Severity())
 	}
 }
 

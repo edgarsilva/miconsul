@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/log"
 	"go.opentelemetry.io/otel/attribute"
 	otellog "go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/trace"
@@ -58,6 +59,35 @@ func (s *Server) SendToWorker(ctx context.Context, fn func()) error {
 // LoggerEnabled reports whether the server logger is set and emits for ctx.
 func (s *Server) LoggerEnabled(ctx context.Context) bool {
 	return s.Logger != nil && s.Logger.Enabled(ctx, otellog.EnabledParameters{})
+}
+
+// LogError writes err to stdout and emits it as an error log record named event
+// on the server logger, so it reaches the log backend with the trace of ctx.
+func (s *Server) LogError(ctx context.Context, event string, err error) {
+	if err == nil {
+		return
+	}
+
+	log.Errorf("%s: %v", event, err)
+
+	if !s.LoggerEnabled(ctx) {
+		return
+	}
+
+	rec := otellog.Record{}
+	rec.SetTimestamp(time.Now())
+	rec.SetObservedTimestamp(time.Now())
+	rec.SetEventName(event)
+	rec.SetBody(attribute.StringValue(event))
+	rec.SetSeverity(otellog.SeverityError)
+	rec.SetSeverityText("ERROR")
+	rec.SetErr(err)
+	rec.AddAttributes(
+		attribute.String("event", event),
+		attribute.String("error", err.Error()),
+	)
+
+	s.Logger.Emit(ctx, rec)
 }
 
 func (s *Server) emitWorkerError(ctx context.Context, err error) {

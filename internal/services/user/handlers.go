@@ -124,7 +124,7 @@ func (s *service) HandleUpdateProfile(c fiber.Ctx) error {
 	if input.ProfilePic != nil {
 		url, err := s.putProfilePic(c.Context(), cu, input.ProfilePic)
 		if err != nil {
-			log.Errorf("upload profile pic: %v", err)
+			s.LogError(c.Context(), "put_profile_pic", err)
 			picFailed = true
 		} else {
 			userUpds.ProfilePic = url
