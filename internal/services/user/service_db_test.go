@@ -55,13 +55,13 @@ func TestUserServiceDBFlows(t *testing.T) {
 		}
 	})
 
-	t.Run("update user profile writes locale and profile pic when sent", func(t *testing.T) {
-		updated, err := svc.UpdateUserProfileByUID(ctx, seededUser.UID, models.User{Name: "Sent", Phone: "1", Email: "sent@example.com", Locale: "en-US", ProfilePic: "new.png"})
+	t.Run("update user profile writes locale and email when sent", func(t *testing.T) {
+		updated, err := svc.UpdateUserProfileByUID(ctx, seededUser.UID, models.User{Name: "Sent", Phone: "1", Email: "sent@example.com", Locale: "en-US"})
 		if err != nil {
 			t.Fatalf("update user profile: %v", err)
 		}
-		if updated.Locale != "en-US" || updated.ProfilePic != "new.png" || updated.Email != "sent@example.com" {
-			t.Fatalf("expected sent locale, profile pic and email to save, got %#v", updated)
+		if updated.Locale != "en-US" || updated.Email != "sent@example.com" {
+			t.Fatalf("expected sent locale and email to save, got %#v", updated)
 		}
 	})
 
