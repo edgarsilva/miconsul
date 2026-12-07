@@ -3,6 +3,7 @@ package clinic
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"image"
 	"image/png"
 	"mime/multipart"
@@ -152,5 +153,15 @@ func TestAttachProfilePicWithoutUploadKeepsTheCurrentPicture(t *testing.T) {
 	assets, err := gorm.G[models.Asset](svc.DB.GormDB()).Find(t.Context())
 	if err != nil || len(assets) != 0 {
 		t.Fatalf("assets = %d, %v, want none", len(assets), err)
+	}
+}
+
+func TestUploadFailureMessage(t *testing.T) {
+	unsupported := fmt.Errorf("check profile pic: %w", picture.ErrUnsupportedType)
+	if got := uploadFailureMessage(unsupported, "fallback"); got != unsupportedPicMessage {
+		t.Fatalf("unsupported message = %q, want %q", got, unsupportedPicMessage)
+	}
+	if got := uploadFailureMessage(errors.New("store down"), "fallback"); got != "fallback" {
+		t.Fatalf("other message = %q, want fallback", got)
 	}
 }

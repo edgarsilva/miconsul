@@ -2,6 +2,7 @@ package patient
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"mime/multipart"
 
@@ -82,4 +83,15 @@ func failSpan(span trace.Span, err error) error {
 	span.SetStatus(codes.Error, err.Error())
 
 	return err
+}
+
+// uploadFailureMessage returns the message for a picture that failed to attach:
+// the unsupported type message when the file is not a JPEG or PNG image, and
+// fallback otherwise.
+func uploadFailureMessage(err error, fallback string) string {
+	if errors.Is(err, picture.ErrUnsupportedType) {
+		return unsupportedPicMessage
+	}
+
+	return fallback
 }

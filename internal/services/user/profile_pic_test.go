@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"miconsul/internal/lib/objstore/objstoretest"
+	"miconsul/internal/lib/picture"
 	"miconsul/internal/models"
 
 	"go.opentelemetry.io/otel/codes"
@@ -135,4 +136,22 @@ func pictureUpload(t *testing.T, filename string, content []byte) *multipart.Fil
 	}
 
 	return req.MultipartForm.File["profilePic"][0]
+}
+
+func TestAttachProfilePicRejectsAFakePictureAsUnsupported(t *testing.T) {
+	svc, user := newUserServiceForTests(t)
+
+	_, err := svc.attachProfilePic(t.Context(), user, pictureUpload(t, "me.png", []byte("not an image")))
+	if !errors.Is(err, picture.ErrUnsupportedType) {
+		t.Fatalf("err = %v, want ErrUnsupportedType", err)
+	}
+	if got := uploadFailureMessage(err, uploadFailedMessage); got != unsupportedPicMessage {
+		t.Fatalf("message = %q, want %q", got, unsupportedPicMessage)
+	}
+}
+
+func TestUploadFailureMessageKeepsTheFallbackForOtherFailures(t *testing.T) {
+	if got := uploadFailureMessage(errors.New("store down"), uploadFailedMessage); got != uploadFailedMessage {
+		t.Fatalf("message = %q, want %q", got, uploadFailedMessage)
+	}
 }

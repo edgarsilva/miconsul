@@ -133,7 +133,7 @@ func (s *service) HandleUpdateProfile(c fiber.Ctx) error {
 	updatedUser.ProfilePic, err = s.attachProfilePic(c.Context(), updatedUser, input.ProfilePic)
 	if err != nil {
 		s.LogError(c.Context(), "attach_user_profile_pic", err)
-		toast = view.CmpToastPartial(uploadFailedMessage, "", view.LevelWarning)
+		toast = view.CmpToastPartial(uploadFailureMessage(err, uploadFailedMessage), "", view.LevelWarning)
 	}
 
 	if err := auth.RefreshSessionUser(c, s, updatedUser); err != nil {

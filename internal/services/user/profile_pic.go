@@ -125,3 +125,14 @@ func (s service) deleteProfilePicPreview(ctx context.Context, userUID string) {
 		log.Errorf("remove user profile pic preview: %v", err)
 	}
 }
+
+// uploadFailureMessage returns the message for a picture that failed to attach:
+// the unsupported type message when the file is not a JPEG or PNG image, and
+// fallback otherwise.
+func uploadFailureMessage(err error, fallback string) string {
+	if errors.Is(err, picture.ErrUnsupportedType) {
+		return unsupportedPicMessage
+	}
+
+	return fallback
+}
