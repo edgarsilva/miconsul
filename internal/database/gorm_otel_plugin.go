@@ -25,8 +25,9 @@ const (
 )
 
 type gormTracePlugin struct {
-	tracer trace.Tracer
-	attrs  []attribute.KeyValue
+	tracer     trace.Tracer
+	attrs      []attribute.KeyValue
+	maskValues bool
 }
 
 type gormSpanParentKey struct{}
@@ -38,11 +39,11 @@ type gormCallbackRegistrar interface {
 // newGormTracePlugin returns a GORM plugin that records one client span per
 // statement named "db.<Operation>", tagged with the orm.name attribute, and
 // reports the connection pool statistics as metrics. attrs are added to every
-// span.
-func newGormTracePlugin(provider trace.TracerProvider, attrs ...attribute.KeyValue) gorm.Plugin {
+// span. With maskValues the query text shows "?" in place of every value.
+func newGormTracePlugin(provider trace.TracerProvider, maskValues bool, attrs ...attribute.KeyValue) gorm.Plugin {
 	spanAttrs := append([]attribute.KeyValue{attrORMName.String(gormORMName)}, attrs...)
 
-	return &gormTracePlugin{tracer: provider.Tracer(gormTracerName), attrs: spanAttrs}
+	return &gormTracePlugin{tracer: provider.Tracer(gormTracerName), attrs: spanAttrs, maskValues: maskValues}
 }
 
 func (p *gormTracePlugin) Name() string {
@@ -110,7 +111,14 @@ func (p *gormTracePlugin) after(tx *gorm.DB) {
 	if tx.Dialector.Name() == "sqlite" {
 		attrs = append(attrs, semconv.DBSystemNameSQLite)
 	}
-	attrs = append(attrs, semconv.DBQueryTextKey.String(tx.Dialector.Explain(tx.Statement.SQL.String(), tx.Statement.Vars...)))
+	vars := tx.Statement.Vars
+	if p.maskValues {
+		vars = make([]any, len(tx.Statement.Vars))
+		for i := range vars {
+			vars[i] = "?"
+		}
+	}
+	attrs = append(attrs, semconv.DBQueryTextKey.String(tx.Dialector.Explain(tx.Statement.SQL.String(), vars...)))
 	if tx.Statement.Table != "" {
 		attrs = append(attrs, semconv.DBCollectionNameKey.String(tx.Statement.Table))
 	}

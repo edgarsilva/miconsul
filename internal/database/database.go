@@ -70,7 +70,7 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 		spanAttrs = append(spanAttrs, semconv.DBNamespaceKey.String(dbName))
 	}
 
-	if err := db.Use(newGormTracePlugin(tracerProvider, spanAttrs...)); err != nil {
+	if err := db.Use(newGormTracePlugin(tracerProvider, !env.IsDevelopment(), spanAttrs...)); err != nil {
 		return nil, fmt.Errorf("database: register trace plugin: %w", err)
 	}
 

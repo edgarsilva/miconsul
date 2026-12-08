@@ -363,3 +363,40 @@ func TestSQLiteDSNTransactionsTakeTheWriteLockOnBegin(t *testing.T) {
 		t.Fatal("expected the second BEGIN to wait for the write lock and time out")
 	}
 }
+
+func TestNewMasksQueryValuesOutsideDevelopment(t *testing.T) {
+	run := func(t *testing.T, env *appenv.Env) string {
+		t.Helper()
+
+		recorder := tracetest.NewSpanRecorder()
+		tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+		env.DBPath = filepath.Join(t.TempDir(), "mask.sqlite")
+
+		db, err := New(env, lognoop.NewLoggerProvider(), tp, nil)
+		if err != nil {
+			t.Fatalf("new database: %v", err)
+		}
+		defer func() { _ = db.Close() }()
+
+		if err := db.Exec("SELECT ?", "patient-secret").Error; err != nil {
+			t.Fatalf("exec query: %v", err)
+		}
+
+		for _, span := range recorder.Ended() {
+			for _, attr := range span.Attributes() {
+				if string(attr.Key) == "db.query.text" {
+					return attr.Value.AsString()
+				}
+			}
+		}
+		t.Fatal("no query text recorded")
+		return ""
+	}
+
+	if got := run(t, &appenv.Env{}); strings.Contains(got, "patient-secret") {
+		t.Fatalf("query text leaks a value: %q", got)
+	}
+	if got := run(t, &appenv.Env{Environment: appenv.EnvironmentDevelopment}); !strings.Contains(got, "patient-secret") {
+		t.Fatalf("development query text should show values: %q", got)
+	}
+}
