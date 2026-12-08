@@ -24,10 +24,10 @@ func TestSQLiteDSNAddsDefaultsForFilePath(t *testing.T) {
 		t.Fatalf("expected base path database/app.sqlite, got %q", base)
 	}
 
-	assertDefaultSQLiteParams(t, params)
+	assertDefaultPragmas(t, params)
 }
 
-func TestSQLiteDSNPreservesExistingMode(t *testing.T) {
+func TestSQLiteDSNKeepsFileURIOptions(t *testing.T) {
 	dsn := sqliteDSN("file:miconsul_test", SQLiteOptions{"mode": "memory", "cache": "shared"})
 
 	base, params := splitDSN(t, dsn)
@@ -42,7 +42,7 @@ func TestSQLiteDSNPreservesExistingMode(t *testing.T) {
 		t.Fatalf("expected cache=shared, got %q", got)
 	}
 
-	assertDefaultSQLiteParamsExceptMode(t, params)
+	assertDefaultPragmas(t, params)
 }
 
 func TestSQLiteDSNMergesExistingQueryWithoutDuplicates(t *testing.T) {
@@ -58,8 +58,8 @@ func TestSQLiteDSNMergesExistingQueryWithoutDuplicates(t *testing.T) {
 	if got := len(params["_busy_timeout"]); got != 1 {
 		t.Fatalf("expected no duplicate _busy_timeout key, got %d entries", got)
 	}
-	if got := len(params["mode"]); got != 1 {
-		t.Fatalf("expected no duplicate mode key, got %d entries", got)
+	if got := len(params["_journal_mode"]); got != 1 {
+		t.Fatalf("expected no duplicate _journal_mode key, got %d entries", got)
 	}
 }
 
@@ -81,7 +81,7 @@ func TestSQLiteDSNUsesDefaultPathWhenBlank(t *testing.T) {
 	if base != "database/app.sqlite" {
 		t.Fatalf("expected default base path, got %q", base)
 	}
-	assertDefaultSQLiteParams(t, params)
+	assertDefaultPragmas(t, params)
 }
 
 func TestSQLiteDSNIgnoresBlankOptionKeysAndValues(t *testing.T) {
@@ -95,8 +95,7 @@ func TestSQLiteDSNIgnoresBlankOptionKeysAndValues(t *testing.T) {
 	}
 }
 
-var wantSQLiteParams = map[string]string{
-	"mode":                "rwc",
+var wantPragmas = map[string]string{
 	"_journal_mode":       "WAL",
 	"_synchronous":        "NORMAL",
 	"_busy_timeout":       "10000",
@@ -123,23 +122,10 @@ func splitDSN(t *testing.T, dsn string) (string, url.Values) {
 	return base, params
 }
 
-func assertDefaultSQLiteParams(t *testing.T, params url.Values) {
+func assertDefaultPragmas(t *testing.T, params url.Values) {
 	t.Helper()
 
-	for key, value := range wantSQLiteParams {
-		if got := params.Get(key); got != value {
-			t.Fatalf("expected %s=%s, got %q", key, value, got)
-		}
-	}
-}
-
-func assertDefaultSQLiteParamsExceptMode(t *testing.T, params url.Values) {
-	t.Helper()
-
-	for key, value := range wantSQLiteParams {
-		if key == "mode" {
-			continue
-		}
+	for key, value := range wantPragmas {
 		if got := params.Get(key); got != value {
 			t.Fatalf("expected %s=%s, got %q", key, value, got)
 		}

@@ -99,8 +99,8 @@ func configurePool(db *gorm.DB, env *appenv.Env) error {
 	return nil
 }
 
-// sqliteDSN returns the SQLite connection string for dbPath. Defaults fill any
-// parameter the path's query string leaves unset, and non-empty overrides win
+// sqliteDSN returns the SQLite connection string for dbPath. Default pragmas
+// fill any the path's query string leaves unset, and non-empty overrides win
 // over both.
 func sqliteDSN(dbPath string, overrides SQLiteOptions) string {
 	dsn := strings.TrimSpace(dbPath)
@@ -114,8 +114,7 @@ func sqliteDSN(dbPath string, overrides SQLiteOptions) string {
 		params = url.Values{}
 	}
 
-	defaults := SQLiteOptions{
-		"mode":                "rwc",
+	pragmas := SQLiteOptions{
 		"_journal_mode":       "WAL",
 		"_synchronous":        "NORMAL",
 		"_busy_timeout":       "10000",
@@ -125,7 +124,7 @@ func sqliteDSN(dbPath string, overrides SQLiteOptions) string {
 		"_journal_size_limit": "67108864",
 		"_mmap_size":          "268435456",
 	}
-	for key, value := range defaults {
+	for key, value := range pragmas {
 		if strings.TrimSpace(params.Get(key)) == "" {
 			params.Set(key, value)
 		}
