@@ -153,6 +153,48 @@ func TestNewTracesQueriesWithInjectedProvider(t *testing.T) {
 	}
 }
 
+func TestNewNamesQuerySpansForTheDatabaseNotTheORM(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+
+	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "names.sqlite")}, lognoop.NewLoggerProvider(), tp, nil)
+	if err != nil {
+		t.Fatalf("new database: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+
+	if err := db.Exec("CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '')").Error; err != nil {
+		t.Fatalf("create table: %v", err)
+	}
+	if err := db.Exec("INSERT INTO things (name) VALUES ('a')").Error; err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+	var count int64
+	if err := db.Table("things").Count(&count).Error; err != nil {
+		t.Fatalf("count: %v", err)
+	}
+
+	names := map[string]bool{}
+	for _, span := range recorder.Ended() {
+		names[span.Name()] = true
+		if strings.Contains(strings.ToLower(span.Name()), "gorm") {
+			t.Fatalf("span %q names the ORM", span.Name())
+		}
+		orm := ""
+		for _, attr := range span.Attributes() {
+			if string(attr.Key) == "orm.name" {
+				orm = attr.Value.AsString()
+			}
+		}
+		if orm != "gorm" {
+			t.Fatalf("span %q orm.name = %q, want gorm", span.Name(), orm)
+		}
+	}
+	if !names["db.Raw"] || !names["db.Query"] {
+		t.Fatalf("expected db.Raw and db.Query spans, got %v", names)
+	}
+}
+
 func TestNewAppliesPoolLimits(t *testing.T) {
 	env := &appenv.Env{
 		DBPath:         filepath.Join(t.TempDir(), "pool.sqlite"),

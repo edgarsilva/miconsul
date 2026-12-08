@@ -87,6 +87,7 @@ func (l GormOtelLogger) Trace(ctx context.Context, begin time.Time, fc func() (s
 
 	attrs := []attribute.KeyValue{
 		attribute.String("event", "db_query"),
+		attrORMName.String(gormORMName),
 		attribute.String("db_operation", dbOperation),
 		attribute.String("sql", cleanSQL),
 		attribute.Int64("rows", rows),
