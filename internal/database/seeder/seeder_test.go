@@ -234,3 +234,22 @@ func TestCreateBulkPastAppointments(t *testing.T) {
 		t.Errorf("done = %d of 200, want most of them done", done)
 	}
 }
+
+func TestRunWithBulkAboveTheSQLiteVariableLimit(t *testing.T) {
+	db := newSeederDB(t)
+
+	result, err := Run(t.Context(), db, Options{
+		Baseline:         false,
+		RandomizedBulk:   true,
+		BulkUsers:        10,
+		BulkClinics:      10,
+		BulkPatients:     3000,
+		BulkAppointments: 3000,
+	})
+	if err != nil {
+		t.Fatalf("bulk run above the variable limit failed: %v", err)
+	}
+	if result.PatientsCreated != 3000 || result.AppointmentsCreated != 3000 {
+		t.Fatalf("unexpected bulk result: %#v", result)
+	}
+}
