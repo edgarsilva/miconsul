@@ -84,6 +84,7 @@ func (in appointmentCompleteInput) toAppointmentSessionUpdates() appointmentSess
 func (in appointmentCompleteInput) toAppointmentCompleteUpdates() appointmentCompleteUpdates {
 	return appointmentCompleteUpdates{
 		Status:       models.AppointmentDone,
+		DoneAt:       time.Now().UTC(),
 		Observations: in.Observations,
 		Conclusions:  in.Conclusions,
 		Summary:      in.Summary,
