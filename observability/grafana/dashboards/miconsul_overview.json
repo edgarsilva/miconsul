@@ -846,7 +846,7 @@
     {
       "id": 15,
       "type": "row",
-      "title": "Database (GORM spans and connection pool)",
+      "title": "Database (query spans and connection pool)",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -878,7 +878,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (span_name) (rate(traces_spanmetrics_calls_total{service=\"miconsul\", span_name=~\"gorm\\\\..*\"}[$window]))",
+          "expr": "sum by (span_name) (rate(traces_spanmetrics_calls_total{service=\"miconsul\", span_name=~\"db\\\\..*\"}[$window]))",
           "legendFormat": "{{span_name}}"
         }
       ],
@@ -936,7 +936,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, span_name) (rate(traces_spanmetrics_latency_bucket{service=\"miconsul\", span_name=~\"gorm\\\\..*\"}[$window])))",
+          "expr": "histogram_quantile(0.95, sum by (le, span_name) (rate(traces_spanmetrics_latency_bucket{service=\"miconsul\", span_name=~\"db\\\\..*\"}[$window])))",
           "legendFormat": "{{span_name}}"
         }
       ],
@@ -1162,7 +1162,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (span_name) (rate(traces_spanmetrics_calls_total{service=\"miconsul\", span_kind=\"SPAN_KIND_INTERNAL\", span_name!~\"gorm\\\\..*\"}[$window]))",
+          "expr": "sum by (span_name) (rate(traces_spanmetrics_calls_total{service=\"miconsul\", span_kind=\"SPAN_KIND_INTERNAL\", span_name!~\"db\\\\..*\"}[$window]))",
           "legendFormat": "{{span_name}}"
         }
       ],
@@ -1220,7 +1220,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, span_name) (rate(traces_spanmetrics_latency_bucket{service=\"miconsul\", span_kind=\"SPAN_KIND_INTERNAL\", span_name!~\"gorm\\\\..*\"}[$window])))",
+          "expr": "histogram_quantile(0.95, sum by (le, span_name) (rate(traces_spanmetrics_latency_bucket{service=\"miconsul\", span_kind=\"SPAN_KIND_INTERNAL\", span_name!~\"db\\\\..*\"}[$window])))",
           "legendFormat": "{{span_name}}"
         }
       ],

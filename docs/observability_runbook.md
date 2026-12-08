@@ -17,7 +17,7 @@ definition lives in `observability/grafana/dashboards/miconsul_overview.json`
 and is mounted read-only, so edit the JSON and recreate the `lgtm` service
 (`docker compose up -d lgtm`) to apply a change.
 
-Sections: overview stats, HTTP RED by route and status, GORM span rates and
+Sections: overview stats, HTTP RED by route and status, query span rates and
 the connection pool, internal spans, logs (errors, panics, slow queries),
 slow and failing traces, and the OpenTelemetry Collector pipeline.
 
@@ -155,7 +155,7 @@ OTel logs export errors to stderr.
   `http_server_request_duration_seconds_*`. There is no `/metrics` scrape
   endpoint.
 - HTTP logs (`event=http_request`): emitted by request logging middleware.
-- DB logs (`event=db_query`): emitted by GORM logger wrapper.
+- DB logs (`event=db_query`): emitted by the database logger wrapper.
 - Traces: emitted by Fiber OTEL middleware and service spans.
 
 Useful log fields for correlation:
