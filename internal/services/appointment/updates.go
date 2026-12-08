@@ -27,6 +27,7 @@ type appointmentUpdates struct {
 
 type appointmentCompleteUpdates struct {
 	Status       models.AppointmentStatus
+	DoneAt       time.Time
 	Observations string
 	Conclusions  string
 	Summary      string
@@ -67,7 +68,7 @@ func (u appointmentUpdates) columns() []string {
 }
 
 func (u appointmentCompleteUpdates) columns() []string {
-	return []string{"Status", "Observations", "Conclusions", "Summary", "Notes"}
+	return []string{"Status", "DoneAt", "Observations", "Conclusions", "Summary", "Notes"}
 }
 
 func (u appointmentSessionUpdates) columns() []string {

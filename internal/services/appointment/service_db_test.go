@@ -158,6 +158,36 @@ func TestAppointmentServiceDBFlows(t *testing.T) {
 		}
 	})
 
+	t.Run("complete stamps done at with the done status", func(t *testing.T) {
+		apnt := models.Appointment{
+			UserID:    user.ID,
+			ClinicID:  clinic.ID,
+			PatientID: patient.ID,
+			BookedAt:  time.Now().Add(2 * time.Hour),
+			Token:     "tok_complete",
+			Status:    models.AppointmentInProgress,
+		}
+		if err := svc.CreateAppointment(ctx, &apnt); err != nil {
+			t.Fatalf("create appointment to complete: %v", err)
+		}
+
+		input := appointmentCompleteInput{Summary: "done"}
+		if err := svc.CompleteAppointmentByID(ctx, user.ID, apnt.UID, input.toAppointmentCompleteUpdates()); err != nil {
+			t.Fatalf("complete appointment: %v", err)
+		}
+
+		got, err := svc.TakeAppointmentByUID(ctx, user.ID, apnt.UID)
+		if err != nil {
+			t.Fatalf("take completed appointment: %v", err)
+		}
+		if got.Status != models.AppointmentDone {
+			t.Fatalf("status = %q, want done", got.Status)
+		}
+		if got.DoneAt.IsZero() {
+			t.Fatal("done_at was not stamped on complete")
+		}
+	})
+
 	t.Run("update and delete by id branches", func(t *testing.T) {
 		apnt := models.Appointment{
 			UserID:    user.ID,
