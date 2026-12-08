@@ -104,8 +104,8 @@ func configurePool(db *gorm.DB, env *appenv.Env) error {
 }
 
 // sqliteDSN returns the SQLite connection string for dbPath. Default pragmas
-// fill any the path's query string leaves unset, and non-empty overrides win
-// over both.
+// and the immediate transaction lock fill any the path's query string leaves
+// unset, and non-empty overrides win over both.
 func sqliteDSN(dbPath string, overrides SQLiteOptions) string {
 	dsn := strings.TrimSpace(dbPath)
 	if dsn == "" {
@@ -127,6 +127,7 @@ func sqliteDSN(dbPath string, overrides SQLiteOptions) string {
 		"_wal_autocheckpoint": "1000",
 		"_journal_size_limit": "67108864",
 		"_mmap_size":          "268435456",
+		"_txlock":             "immediate",
 	}
 	for key, value := range defaults {
 		if strings.TrimSpace(params.Get(key)) == "" {

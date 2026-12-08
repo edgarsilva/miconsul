@@ -24,6 +24,8 @@ const (
 	seedOwnerPassword = "SeedOwner123!"
 
 	baselineClinicExtID = "seed-baseline-clinic-main"
+
+	seedBatchSize = 200
 )
 
 var baselinePatientExtIDs = []string{
@@ -489,7 +491,7 @@ func createBulkUsers(ctx context.Context, db *gorm.DB, rng *rand.Rand, runID int
 		})
 	}
 
-	if err := db.WithContext(ctx).Create(&users).Error; err != nil {
+	if err := db.WithContext(ctx).CreateInBatches(&users, seedBatchSize).Error; err != nil {
 		return 0, fmt.Errorf("create bulk users: %w", err)
 	}
 
@@ -515,7 +517,7 @@ func createBulkClinics(ctx context.Context, db *gorm.DB, owner models.User, rng 
 		})
 	}
 
-	if err := db.WithContext(ctx).Create(&clinics).Error; err != nil {
+	if err := db.WithContext(ctx).CreateInBatches(&clinics, seedBatchSize).Error; err != nil {
 		return nil, 0, fmt.Errorf("create bulk clinics: %w", err)
 	}
 
@@ -540,7 +542,7 @@ func createBulkPatients(ctx context.Context, db *gorm.DB, owner models.User, rng
 		})
 	}
 
-	if err := db.WithContext(ctx).Create(&patients).Error; err != nil {
+	if err := db.WithContext(ctx).CreateInBatches(&patients, seedBatchSize).Error; err != nil {
 		return nil, 0, fmt.Errorf("create bulk patients: %w", err)
 	}
 
@@ -573,7 +575,7 @@ func createBulkAppointments(ctx context.Context, db *gorm.DB, owner models.User,
 		})
 	}
 
-	if err := db.WithContext(ctx).Create(&appointments).Error; err != nil {
+	if err := db.WithContext(ctx).CreateInBatches(&appointments, seedBatchSize).Error; err != nil {
 		return 0, fmt.Errorf("create bulk appointments: %w", err)
 	}
 

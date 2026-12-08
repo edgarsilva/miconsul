@@ -1,6 +1,7 @@
 package database
 
 import (
+	"database/sql"
 	"errors"
 	"net/url"
 	"path/filepath"
@@ -104,6 +105,7 @@ var wantPragmas = map[string]string{
 	"_wal_autocheckpoint": "1000",
 	"_journal_size_limit": "67108864",
 	"_mmap_size":          "268435456",
+	"_txlock":             "immediate",
 }
 
 func splitDSN(t *testing.T, dsn string) (string, url.Values) {
@@ -290,5 +292,32 @@ func TestDatabaseNilReceiverMethods(t *testing.T) {
 				t.Fatalf("expected Close to be a no-op, got %v", err)
 			}
 		})
+	}
+}
+
+func TestSQLiteDSNTransactionsTakeTheWriteLockOnBegin(t *testing.T) {
+	dsn := sqliteDSN(filepath.Join(t.TempDir(), "txlock.sqlite"), SQLiteOptions{"_busy_timeout": "100"})
+
+	first, err := sql.Open("sqlite3", dsn)
+	if err != nil {
+		t.Fatalf("open first pool: %v", err)
+	}
+	t.Cleanup(func() { _ = first.Close() })
+
+	second, err := sql.Open("sqlite3", dsn)
+	if err != nil {
+		t.Fatalf("open second pool: %v", err)
+	}
+	t.Cleanup(func() { _ = second.Close() })
+
+	tx, err := first.BeginTx(t.Context(), nil)
+	if err != nil {
+		t.Fatalf("begin first transaction: %v", err)
+	}
+	t.Cleanup(func() { _ = tx.Rollback() })
+
+	if blocked, err := second.BeginTx(t.Context(), nil); err == nil {
+		_ = blocked.Rollback()
+		t.Fatal("expected the second BEGIN to wait for the write lock and time out")
 	}
 }
