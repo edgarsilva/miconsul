@@ -10,8 +10,8 @@ CREATE TABLE assets (
   height INTEGER NOT NULL DEFAULT 0,
   owner_type TEXT NOT NULL,
   owner_id INTEGER NOT NULL,
-  created_at DATETIME,
-  updated_at DATETIME
+  created_at DATETIME NOT NULL DEFAULT '0001-01-01 00:00:00+00:00',
+  updated_at DATETIME NOT NULL DEFAULT '0001-01-01 00:00:00+00:00'
 );
 
 CREATE UNIQUE INDEX idx_assets_uid ON assets (uid);

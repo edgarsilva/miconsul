@@ -44,12 +44,12 @@ func (s AppointmentStatus) IsValid() bool {
 
 type Appointment struct {
 	BookedAt      time.Time `gorm:"index;default:null;not null" form:"-"`
-	ViewedAt      time.Time `gorm:"default:null"`
-	ConfirmedAt   time.Time `gorm:"default:null"`
-	DoneAt        time.Time `gorm:"default:null"`
-	CanceledAt    time.Time `gorm:"default:null"`
-	PendingAt     time.Time `gorm:"default:null"`
-	RescheduledAt time.Time `gorm:"default:null"`
+	ViewedAt      time.Time
+	ConfirmedAt   time.Time
+	DoneAt        time.Time
+	CanceledAt    time.Time
+	PendingAt     time.Time
+	RescheduledAt time.Time
 	DeletedAt     gorm.DeletedAt
 	ModelBase
 	ID            uint              `gorm:"primaryKey" form:"-"`

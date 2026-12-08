@@ -79,7 +79,7 @@ type FeedEvent struct {
 	Actor             string
 	ActorID           string
 	ActorURL          string
-	OcurredAt         time.Time `gorm:"index;default:null"`
+	OcurredAt         time.Time `gorm:"index"`
 	Extra1            string
 	Extra2            string
 	Extra3            string

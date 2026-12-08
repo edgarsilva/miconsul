@@ -78,9 +78,9 @@ func TestGlobalFTSKeepsPatientsAndClinicsApart(t *testing.T) {
 		}
 	})
 
-	t.Run("null email keeps phone searchable", func(t *testing.T) {
-		if err := db.Exec("UPDATE patients SET email = NULL WHERE id = ?", patient.ID).Error; err != nil {
-			t.Fatalf("null patient email: %v", err)
+	t.Run("empty email keeps phone searchable", func(t *testing.T) {
+		if err := db.Exec("UPDATE patients SET email = '' WHERE id = ?", patient.ID).Error; err != nil {
+			t.Fatalf("clear patient email: %v", err)
 		}
 		if got := searchPatientUIDs(t, db, patient.Phone); !slices.Equal(got, []string{patient.UID}) {
 			t.Fatalf("expected patient %q, got %v", patient.UID, got)

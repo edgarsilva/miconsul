@@ -1,8 +1,8 @@
 -- +goose Up
 -- +goose StatementBegin
-ALTER TABLE feed_events ADD COLUMN actor TEXT;
-ALTER TABLE feed_events ADD COLUMN actor_id TEXT;
-ALTER TABLE feed_events ADD COLUMN actor_url TEXT;
+ALTER TABLE feed_events ADD COLUMN actor TEXT NOT NULL DEFAULT '';
+ALTER TABLE feed_events ADD COLUMN actor_id TEXT NOT NULL DEFAULT '';
+ALTER TABLE feed_events ADD COLUMN actor_url TEXT NOT NULL DEFAULT '';
 -- +goose StatementEnd
 
 -- +goose Down
