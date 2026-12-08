@@ -142,8 +142,7 @@ func (s service) RemoveProfilePicByUID(ctx context.Context, userUID string) (mod
 
 // userUpdateColumns returns the columns UpdateUserProfileByUID writes. Name and
 // phone are always written, and phone can be cleared. Email is the login identity
-// and unique, so an empty one is left alone, as are an unsent locale or profile
-// picture.
+// and unique, so an empty one is left alone, as is an unsent locale.
 func userUpdateColumns(updates models.User) []string {
 	columns := []string{"Name", "Phone"}
 	if updates.Email != "" {
@@ -151,9 +150,6 @@ func userUpdateColumns(updates models.User) []string {
 	}
 	if updates.Locale != "" {
 		columns = append(columns, "Locale")
-	}
-	if updates.ProfilePic != "" {
-		columns = append(columns, "ProfilePic")
 	}
 
 	return columns

@@ -25,23 +25,15 @@ import (
 	gormlogger "gorm.io/gorm/logger"
 )
 
-var defaultSQLiteParams = map[string]string{
-	"mode":                "rwc",
-	"_journal_mode":       "WAL",
-	"_synchronous":        "NORMAL",
-	"_busy_timeout":       "10000",
-	"_cache_size":         "-16384",
-	"_temp_store":         "MEMORY",
-	"_wal_autocheckpoint": "1000",
-	"_journal_size_limit": "67108864",
-	"_mmap_size":          "268435456",
-}
-
 type Database struct {
 	*gorm.DB
 	otelLogger otellog.Logger
 }
 
+// SQLiteOptions maps connection string parameter names to values. A name is
+// either a pragma the driver runs on every new connection (_journal_mode,
+// _busy_timeout, _cache_size), a driver option (_txlock) or a SQLite URI
+// option for "file:" paths (mode, cache).
 type SQLiteOptions map[string]string
 
 func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider trace.TracerProvider, opts SQLiteOptions) (*Database, error) {
@@ -57,7 +49,7 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 
 	otelLogger := loggerProvider.Logger(env.AppName + ".db")
 	dbLogger := NewGormLogger(env, otelLogger)
-	dsn := buildSQLiteDSN(env.DBPath, opts)
+	dsn := sqliteDSN(env.DBPath, opts)
 	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
 		Logger:                 dbLogger,
 		PrepareStmt:            true,
@@ -111,37 +103,47 @@ func configurePool(db *gorm.DB, env *appenv.Env) error {
 	return nil
 }
 
-func buildSQLiteDSN(dbPath string, opts SQLiteOptions) string {
+// sqliteDSN returns the SQLite connection string for dbPath. Default pragmas
+// fill any the path's query string leaves unset, and non-empty overrides win
+// over both.
+func sqliteDSN(dbPath string, overrides SQLiteOptions) string {
 	dsn := strings.TrimSpace(dbPath)
 	if dsn == "" {
 		dsn = "database/app.sqlite"
 	}
 
 	base, rawQuery, _ := strings.Cut(dsn, "?")
-	queryParams, err := url.ParseQuery(rawQuery)
+	params, err := url.ParseQuery(rawQuery)
 	if err != nil {
-		queryParams = url.Values{}
+		params = url.Values{}
 	}
 
-	for key, value := range defaultSQLiteParams {
-		if strings.TrimSpace(queryParams.Get(key)) == "" {
-			queryParams.Set(key, value)
+	defaults := SQLiteOptions{
+		"_journal_mode":       "WAL",
+		"_synchronous":        "NORMAL",
+		"_busy_timeout":       "10000",
+		"_cache_size":         "-16384",
+		"_temp_store":         "MEMORY",
+		"_wal_autocheckpoint": "1000",
+		"_journal_size_limit": "67108864",
+		"_mmap_size":          "268435456",
+	}
+	for key, value := range defaults {
+		if strings.TrimSpace(params.Get(key)) == "" {
+			params.Set(key, value)
 		}
 	}
 
-	for key, value := range opts {
+	for key, value := range overrides {
 		key = strings.TrimSpace(key)
-		if key == "" {
-			continue
-		}
 		value = strings.TrimSpace(value)
-		if value == "" {
+		if key == "" || value == "" {
 			continue
 		}
-		queryParams.Set(key, value)
+		params.Set(key, value)
 	}
 
-	encoded := queryParams.Encode()
+	encoded := params.Encode()
 	if encoded == "" {
 		return base
 	}
