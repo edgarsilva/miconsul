@@ -16,7 +16,7 @@ import (
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
-func TestBuildSQLiteDSNAddsDefaultsForFilePath(t *testing.T) {
+func TestSQLiteDSNAddsDefaultsForFilePath(t *testing.T) {
 	dsn := sqliteDSN("database/app.sqlite", nil)
 
 	base, params := splitDSN(t, dsn)
@@ -27,7 +27,7 @@ func TestBuildSQLiteDSNAddsDefaultsForFilePath(t *testing.T) {
 	assertDefaultSQLiteParams(t, params)
 }
 
-func TestBuildSQLiteDSNPreservesExistingMode(t *testing.T) {
+func TestSQLiteDSNPreservesExistingMode(t *testing.T) {
 	dsn := sqliteDSN("file:miconsul_test", SQLiteOptions{"mode": "memory", "cache": "shared"})
 
 	base, params := splitDSN(t, dsn)
@@ -45,7 +45,7 @@ func TestBuildSQLiteDSNPreservesExistingMode(t *testing.T) {
 	assertDefaultSQLiteParamsExceptMode(t, params)
 }
 
-func TestBuildSQLiteDSNMergesExistingQueryWithoutDuplicates(t *testing.T) {
+func TestSQLiteDSNMergesExistingQueryWithoutDuplicates(t *testing.T) {
 	dsn := sqliteDSN("database/app.sqlite?cache=private&_busy_timeout=9000", nil)
 
 	_, params := splitDSN(t, dsn)
@@ -63,7 +63,7 @@ func TestBuildSQLiteDSNMergesExistingQueryWithoutDuplicates(t *testing.T) {
 	}
 }
 
-func TestBuildSQLiteDSNAppliesOptionOverrides(t *testing.T) {
+func TestSQLiteDSNAppliesOptionOverrides(t *testing.T) {
 	dsn := sqliteDSN("database/app.sqlite", SQLiteOptions{"_busy_timeout": "3000", "cache": "shared"})
 
 	_, params := splitDSN(t, dsn)
@@ -75,7 +75,7 @@ func TestBuildSQLiteDSNAppliesOptionOverrides(t *testing.T) {
 	}
 }
 
-func TestBuildSQLiteDSNUsesDefaultPathWhenBlank(t *testing.T) {
+func TestSQLiteDSNUsesDefaultPathWhenBlank(t *testing.T) {
 	dsn := sqliteDSN("   ", nil)
 	base, params := splitDSN(t, dsn)
 	if base != "database/app.sqlite" {
@@ -84,7 +84,7 @@ func TestBuildSQLiteDSNUsesDefaultPathWhenBlank(t *testing.T) {
 	assertDefaultSQLiteParams(t, params)
 }
 
-func TestBuildSQLiteDSNIgnoresBlankOptionKeysAndValues(t *testing.T) {
+func TestSQLiteDSNIgnoresBlankOptionKeysAndValues(t *testing.T) {
 	dsn := sqliteDSN("database/app.sqlite", SQLiteOptions{"": "x", "cache": "", "mode": "memory"})
 	_, params := splitDSN(t, dsn)
 	if got := params.Get("mode"); got != "memory" {
