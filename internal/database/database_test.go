@@ -17,7 +17,7 @@ import (
 )
 
 func TestBuildSQLiteDSNAddsDefaultsForFilePath(t *testing.T) {
-	dsn := buildSQLiteDSN("database/app.sqlite", nil)
+	dsn := sqliteDSN("database/app.sqlite", nil)
 
 	base, params := splitDSN(t, dsn)
 	if base != "database/app.sqlite" {
@@ -28,7 +28,7 @@ func TestBuildSQLiteDSNAddsDefaultsForFilePath(t *testing.T) {
 }
 
 func TestBuildSQLiteDSNPreservesExistingMode(t *testing.T) {
-	dsn := buildSQLiteDSN("file:miconsul_test", SQLiteOptions{"mode": "memory", "cache": "shared"})
+	dsn := sqliteDSN("file:miconsul_test", SQLiteOptions{"mode": "memory", "cache": "shared"})
 
 	base, params := splitDSN(t, dsn)
 	if base != "file:miconsul_test" {
@@ -46,7 +46,7 @@ func TestBuildSQLiteDSNPreservesExistingMode(t *testing.T) {
 }
 
 func TestBuildSQLiteDSNMergesExistingQueryWithoutDuplicates(t *testing.T) {
-	dsn := buildSQLiteDSN("database/app.sqlite?cache=private&_busy_timeout=9000", nil)
+	dsn := sqliteDSN("database/app.sqlite?cache=private&_busy_timeout=9000", nil)
 
 	_, params := splitDSN(t, dsn)
 	if got := params.Get("cache"); got != "private" {
@@ -64,7 +64,7 @@ func TestBuildSQLiteDSNMergesExistingQueryWithoutDuplicates(t *testing.T) {
 }
 
 func TestBuildSQLiteDSNAppliesOptionOverrides(t *testing.T) {
-	dsn := buildSQLiteDSN("database/app.sqlite", SQLiteOptions{"_busy_timeout": "3000", "cache": "shared"})
+	dsn := sqliteDSN("database/app.sqlite", SQLiteOptions{"_busy_timeout": "3000", "cache": "shared"})
 
 	_, params := splitDSN(t, dsn)
 	if got := params.Get("_busy_timeout"); got != "3000" {
@@ -76,7 +76,7 @@ func TestBuildSQLiteDSNAppliesOptionOverrides(t *testing.T) {
 }
 
 func TestBuildSQLiteDSNUsesDefaultPathWhenBlank(t *testing.T) {
-	dsn := buildSQLiteDSN("   ", nil)
+	dsn := sqliteDSN("   ", nil)
 	base, params := splitDSN(t, dsn)
 	if base != "database/app.sqlite" {
 		t.Fatalf("expected default base path, got %q", base)
@@ -85,7 +85,7 @@ func TestBuildSQLiteDSNUsesDefaultPathWhenBlank(t *testing.T) {
 }
 
 func TestBuildSQLiteDSNIgnoresBlankOptionKeysAndValues(t *testing.T) {
-	dsn := buildSQLiteDSN("database/app.sqlite", SQLiteOptions{"": "x", "cache": "", "mode": "memory"})
+	dsn := sqliteDSN("database/app.sqlite", SQLiteOptions{"": "x", "cache": "", "mode": "memory"})
 	_, params := splitDSN(t, dsn)
 	if got := params.Get("mode"); got != "memory" {
 		t.Fatalf("expected mode override to memory, got %q", got)
@@ -93,6 +93,18 @@ func TestBuildSQLiteDSNIgnoresBlankOptionKeysAndValues(t *testing.T) {
 	if got := params.Get("cache"); got != "" {
 		t.Fatalf("expected blank cache option to be ignored, got %q", got)
 	}
+}
+
+var wantSQLiteParams = map[string]string{
+	"mode":                "rwc",
+	"_journal_mode":       "WAL",
+	"_synchronous":        "NORMAL",
+	"_busy_timeout":       "10000",
+	"_cache_size":         "-16384",
+	"_temp_store":         "MEMORY",
+	"_wal_autocheckpoint": "1000",
+	"_journal_size_limit": "67108864",
+	"_mmap_size":          "268435456",
 }
 
 func splitDSN(t *testing.T, dsn string) (string, url.Values) {
@@ -114,7 +126,7 @@ func splitDSN(t *testing.T, dsn string) (string, url.Values) {
 func assertDefaultSQLiteParams(t *testing.T, params url.Values) {
 	t.Helper()
 
-	for key, value := range defaultSQLiteParams {
+	for key, value := range wantSQLiteParams {
 		if got := params.Get(key); got != value {
 			t.Fatalf("expected %s=%s, got %q", key, value, got)
 		}
@@ -124,7 +136,7 @@ func assertDefaultSQLiteParams(t *testing.T, params url.Values) {
 func assertDefaultSQLiteParamsExceptMode(t *testing.T, params url.Values) {
 	t.Helper()
 
-	for key, value := range defaultSQLiteParams {
+	for key, value := range wantSQLiteParams {
 		if key == "mode" {
 			continue
 		}
