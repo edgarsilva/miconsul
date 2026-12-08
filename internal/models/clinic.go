@@ -11,7 +11,7 @@ import (
 type Clinic struct {
 	ID         uint   `gorm:"primaryKey" form:"-"`
 	UID        string `gorm:"uniqueIndex;default:null;not null" form:"-"`
-	ExtID      string `gorm:"index;default:null;" form:"-"`
+	ExtID      string `gorm:"index" form:"-"`
 	UserID     uint   `gorm:"index;default:null;not null" form:"-"`
 	CoverPic   string
 	ProfilePic string         `form:"profilePic"`
