@@ -30,6 +30,10 @@ type Database struct {
 	otelLogger otellog.Logger
 }
 
+// SQLiteOptions maps connection string parameter names to values. A name is
+// either a pragma the driver runs on every new connection (_journal_mode,
+// _busy_timeout, _cache_size), a driver option (_txlock) or a SQLite URI
+// option for "file:" paths (mode, cache).
 type SQLiteOptions map[string]string
 
 func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider trace.TracerProvider, opts SQLiteOptions) (*Database, error) {
