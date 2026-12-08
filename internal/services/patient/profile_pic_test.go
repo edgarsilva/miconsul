@@ -73,10 +73,10 @@ func TestAttachProfilePicWithoutUploadKeepsTheCurrentPicture(t *testing.T) {
 
 func TestUploadFailureMessage(t *testing.T) {
 	unsupported := fmt.Errorf("check profile pic: %w", picture.ErrUnsupportedType)
-	if got := uploadFailureMessage(unsupported, "fallback"); got != unsupportedPicMessage {
-		t.Fatalf("unsupported message = %q, want %q", got, unsupportedPicMessage)
+	if got := uploadFailureMessage(unsupported, "unsupported", "fallback"); got != "unsupported" {
+		t.Fatalf("unsupported message = %q, want unsupported", got)
 	}
-	if got := uploadFailureMessage(errors.New("store down"), "fallback"); got != "fallback" {
+	if got := uploadFailureMessage(errors.New("store down"), "unsupported", "fallback"); got != "fallback" {
 		t.Fatalf("other message = %q, want fallback", got)
 	}
 }

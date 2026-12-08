@@ -17,6 +17,8 @@ import (
 
 const createUploadFailedMessage = "Patient created, but the picture could not be uploaded, please try again"
 
+const createUnsupportedPicMessage = "Patient created, but we couldn't save the profile picture, use JPG or PNG"
+
 const updateUploadFailedMessage = "Patient saved, but the picture could not be uploaded, please try again"
 
 const unsupportedPicMessage = "Unsupported picture type, use JPG or PNG"
@@ -86,11 +88,10 @@ func failSpan(span trace.Span, err error) error {
 }
 
 // uploadFailureMessage returns the message for a picture that failed to attach:
-// the unsupported type message when the file is not a JPEG or PNG image, and
-// fallback otherwise.
-func uploadFailureMessage(err error, fallback string) string {
+// unsupported when the file is not a JPEG or PNG image, and fallback otherwise.
+func uploadFailureMessage(err error, unsupported, fallback string) string {
 	if errors.Is(err, picture.ErrUnsupportedType) {
-		return unsupportedPicMessage
+		return unsupported
 	}
 
 	return fallback
