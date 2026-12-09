@@ -66,14 +66,14 @@ type FeedEvent struct {
 	ID                uint   `gorm:"primaryKey"`
 	UID               string `gorm:"uniqueIndex;default:null;not null"`
 	ExtID             string `gorm:"index;default:'';not null"`
-	Name              string `gorm:"index;default:null;not null"`
+	Name              string `gorm:"index"`
 	Subject           string
-	SubjectID         string `gorm:"index:fe_subject_idx;default:null;not null"`
-	SubjectType       string `gorm:"index:fe_subject_idx;default:null;not null"`
+	SubjectID         string `gorm:"index:fe_subject_idx"`
+	SubjectType       string `gorm:"index:fe_subject_idx"`
 	SubjectURL        string
 	Action            string `gorm:"index"`
-	Target            string `gorm:"index:fe_target_idx;default:null;not null"`
-	TargetID          string `gorm:"index:fe_target_idx;default:null;not null"`
+	Target            string `gorm:"index:fe_target_idx"`
+	TargetID          string `gorm:"index:fe_target_idx"`
 	TargetType        string
 	TargetURL         string
 	Actor             string
