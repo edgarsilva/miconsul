@@ -92,8 +92,8 @@ func TestHandleToggleSavesSignedInUserTheme(t *testing.T) {
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	if err := db.AutoMigrate(&models.User{}); err != nil {
-		t.Fatalf("migrate user: %v", err)
+	if err := database.ApplyMigrationsSilent(&database.Database{DB: db}); err != nil {
+		t.Fatalf("apply migrations: %v", err)
 	}
 	user := models.User{UID: "usr_theme", Email: "theme@example.com", Role: models.UserRoleUser, Theme: "light"}
 	if err := db.Create(&user).Error; err != nil {

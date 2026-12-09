@@ -124,7 +124,7 @@ Name data-access methods `<GormVerb><Model>[By<Field>]`, verb first. Exported or
   - `make templ/build` (preferred; also rebuilds Tailwind)
   - or `templ generate` if using the CLI directly
 - Validate with:
-  - `make test` (or `go test -tags fts5 ./...`). Production builds with `fts5`; without the tag, FTS-dependent tests skip silently.
+  - `make test` (or `go test -tags fts5 ./...`). Production builds with `fts5`. Tests build their schema from the goose migrations, so without the tag they fail with `no such module: fts5`.
 
 ## Change Scope Discipline
 

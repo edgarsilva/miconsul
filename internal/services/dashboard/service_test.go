@@ -229,8 +229,8 @@ func newStatsServiceForTests(t *testing.T) (service, *inMemoryCache) {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	if err := gdb.AutoMigrate(&models.Patient{}, &models.Appointment{}, &models.FeedEvent{}); err != nil {
-		t.Fatalf("migrate: %v", err)
+	if err := database.ApplyMigrationsSilent(&database.Database{DB: gdb}); err != nil {
+		t.Fatalf("apply migrations: %v", err)
 	}
 
 	cache := &inMemoryCache{}

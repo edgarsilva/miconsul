@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"miconsul/internal/database"
 	"miconsul/internal/models"
 
 	"gorm.io/driver/sqlite"
@@ -143,8 +144,8 @@ func newSeederDB(t *testing.T) *gorm.DB {
 		t.Fatalf("open sqlite db: %v", err)
 	}
 
-	if err := db.AutoMigrate(&models.User{}, &models.Clinic{}, &models.Patient{}, &models.Appointment{}, &models.FeedEvent{}); err != nil {
-		t.Fatalf("automigrate seeder models: %v", err)
+	if err := database.ApplyMigrationsSilent(&database.Database{DB: db}); err != nil {
+		t.Fatalf("apply migrations: %v", err)
 	}
 
 	return db

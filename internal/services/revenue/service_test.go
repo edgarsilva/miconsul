@@ -233,8 +233,8 @@ func newRevenueServiceForTests(t *testing.T) *service {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	if err := gdb.AutoMigrate(&models.Clinic{}, &models.Patient{}, &models.Appointment{}); err != nil {
-		t.Fatalf("migrate: %v", err)
+	if err := database.ApplyMigrationsSilent(&database.Database{DB: gdb}); err != nil {
+		t.Fatalf("apply migrations: %v", err)
 	}
 
 	svc, err := NewService(&server.Server{

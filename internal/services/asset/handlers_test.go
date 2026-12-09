@@ -126,8 +126,8 @@ func newAssetServiceForTests(t *testing.T) service {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	if err := gdb.AutoMigrate(&models.Asset{}, &models.User{}, &models.Clinic{}, &models.Patient{}); err != nil {
-		t.Fatalf("automigrate: %v", err)
+	if err := database.ApplyMigrationsSilent(&database.Database{DB: gdb}); err != nil {
+		t.Fatalf("apply migrations: %v", err)
 	}
 
 	store, err := objstore.NewDisk(t.TempDir())
