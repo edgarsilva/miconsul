@@ -1,4 +1,5 @@
-package database
+// Package telemetry records database statements as OTel spans and log records.
+package telemetry
 
 import (
 	"context"
@@ -36,11 +37,11 @@ type gormCallbackRegistrar interface {
 	Register(name string, fn func(*gorm.DB)) error
 }
 
-// newGormTracePlugin returns a GORM plugin that records one client span per
+// NewGormTracePlugin returns a GORM plugin that records one client span per
 // statement named "db.<Operation>", tagged with the orm.name attribute, and
 // reports the connection pool statistics as metrics. attrs are added to every
 // span. With maskValues the query text shows "?" in place of every value.
-func newGormTracePlugin(provider trace.TracerProvider, maskValues bool, attrs ...attribute.KeyValue) gorm.Plugin {
+func NewGormTracePlugin(provider trace.TracerProvider, maskValues bool, attrs ...attribute.KeyValue) gorm.Plugin {
 	spanAttrs := append([]attribute.KeyValue{attrORMName.String(gormORMName)}, attrs...)
 
 	return &gormTracePlugin{tracer: provider.Tracer(gormTracerName), attrs: spanAttrs, maskValues: maskValues}

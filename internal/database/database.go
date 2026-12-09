@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"miconsul/goose/migrations"
+	"miconsul/internal/database/telemetry"
 	"miconsul/internal/lib/appenv"
 
 	"github.com/pressly/goose/v3"
@@ -70,7 +71,7 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 		spanAttrs = append(spanAttrs, semconv.DBNamespaceKey.String(dbName))
 	}
 
-	if err := db.Use(newGormTracePlugin(tracerProvider, !env.IsDevelopment(), spanAttrs...)); err != nil {
+	if err := db.Use(telemetry.NewGormTracePlugin(tracerProvider, !env.IsDevelopment(), spanAttrs...)); err != nil {
 		return nil, fmt.Errorf("database: register trace plugin: %w", err)
 	}
 
@@ -259,7 +260,7 @@ func NewGormLogger(env *appenv.Env, otelLogger otellog.Logger) gormlogger.Interf
 		},
 	)
 
-	return NewGormOtelLogger(baseLogger, otelLogger).LogMode(loglevel)
+	return telemetry.NewGormOtelLogger(baseLogger, otelLogger).LogMode(loglevel)
 }
 
 // nowUTC is GORM's clock for CreatedAt, UpdatedAt and DeletedAt.
