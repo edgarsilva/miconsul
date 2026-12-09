@@ -27,6 +27,8 @@ var (
 	// ErrAppointmentChanged means the appointment's status changed after it
 	// was loaded, so the action was not applied.
 	ErrAppointmentChanged = errors.New("appointment changed since it was loaded")
+
+	errFeedEventNoPatient = errors.New("appointment has no patient")
 )
 
 const (
@@ -354,6 +356,11 @@ func (s *service) recordFeedEvent(ctx context.Context, userID uint, appointmentU
 		actorName = "Miconsul"
 	}
 
+	if appointment.Patient.ID == 0 {
+		log.Warnf("record %s feed event for appointment %s: %v", action, appointmentUID, errFeedEventNoPatient)
+		return
+	}
+
 	event := models.NewFeedEvent(action, actorName, actorID, "/users/"+actorID, appointment)
 	if err := s.DB.WithContext(ctx).Create(&event).Error; err != nil {
 		log.Warnf("record %s feed event for appointment %s: %v", action, appointmentUID, err)
@@ -560,6 +567,10 @@ func (s *service) recordPatientFeedEvent(ctx context.Context, appointment models
 	if actorName == "" {
 		actorName = "Miconsul"
 	}
+	if appointment.Patient.ID == 0 {
+		return fmt.Errorf("record feed event: %w", errFeedEventNoPatient)
+	}
+
 	event := models.NewFeedEvent(action, actorName, appointment.Patient.UID, "/patients/"+appointment.Patient.UID, appointment)
 	if err := s.DB.WithContext(ctx).Create(&event).Error; err != nil {
 		return fmt.Errorf("record feed event: %w", err)

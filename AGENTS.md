@@ -98,6 +98,11 @@ Name data-access methods `<GormVerb><Model>[By<Field>]`, verb first. Exported or
 - Normalizers are `normalize<Model>` (`normalizeClinic`).
 - Object store calls (`objstore.Store`) use the S3 verbs `Put`, `Get` and `Delete`, and so do the helpers that make them (`PutProfilePic`, `deleteReplacedPic`). Never `Save`, `Open`, `Remove` or `Fetch` for them. HTTP response helpers keep Fiber's verbs (`SendObject`).
 
+## Data Rules
+
+- Association ids (`user_id`, `clinic_id`, `patient_id`, `owner_id`) are `NOT NULL` with no default, so the database rejects a missing one. Other columns are `NOT NULL DEFAULT ''`/`0`.
+- Models hold plain values, never pointers; the service or model validates that every association id is non-zero before writing, whichever ORM writes.
+
 ## Code Rules
 
 - No comments. Allowed: doc comments in the language's standard format (GoDoc) and tool directives (`//go:generate`, `//lint:ignore <check> <reason>`). Doc comments state what the code does, never why it was written or how it got its form. A comment that explains a workaround means the fix is wrong: fix the cause or propose the correct fix.
