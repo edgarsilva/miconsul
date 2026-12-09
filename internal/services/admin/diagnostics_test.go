@@ -15,7 +15,6 @@ import (
 
 	"miconsul/internal/database"
 	"miconsul/internal/lib/appenv"
-	"miconsul/internal/models"
 	"miconsul/internal/server"
 
 	"github.com/gofiber/fiber/v3"
@@ -122,8 +121,8 @@ func newDiagnosticsService(t *testing.T) (service, *server.Server) {
 	if err != nil {
 		t.Fatalf("open in-memory sqlite: %v", err)
 	}
-	if err := db.AutoMigrate(&models.User{}); err != nil {
-		t.Fatalf("migrate users: %v", err)
+	if err := database.ApplyMigrationsSilent(&database.Database{DB: db}); err != nil {
+		t.Fatalf("apply migrations: %v", err)
 	}
 	srv := &server.Server{
 		App:               fiber.New(),

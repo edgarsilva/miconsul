@@ -78,8 +78,8 @@ func newAdminTestDB(t *testing.T) *gorm.DB {
 	if err != nil {
 		t.Fatalf("open sqlite: %v", err)
 	}
-	if err := db.AutoMigrate(&models.User{}); err != nil {
-		t.Fatalf("automigrate user: %v", err)
+	if err := ApplyMigrationsSilent(&Database{DB: db}); err != nil {
+		t.Fatalf("apply migrations: %v", err)
 	}
 
 	return db

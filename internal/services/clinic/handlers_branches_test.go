@@ -113,6 +113,12 @@ func TestIndexSearchToasts(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			svc, user := newClinicServiceForTests(t)
 
+			if tt.wantStatus == fiber.StatusInternalServerError {
+				if err := svc.DB.Exec("DROP TABLE global_fts").Error; err != nil {
+					t.Fatalf("drop global_fts: %v", err)
+				}
+			}
+
 			app := fiber.New()
 			app.Get("/clinics/search", func(c fiber.Ctx) error {
 				c.Locals("current_user", user)

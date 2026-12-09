@@ -335,6 +335,10 @@ func TestAppointmentHandlerGuardBranches(t *testing.T) {
 		t.Fatalf("delete blank id flash toast = %q %q, want can't find that appointment error", msg, level)
 	}
 
+	if err := svc.DB.Exec("DROP TABLE global_fts").Error; err != nil {
+		t.Fatalf("drop global_fts: %v", err)
+	}
+
 	searchReq := httptest.NewRequest(http.MethodPost, "/appointments/search/clinics", strings.NewReader(url.Values{"searchTerm": {"alpha"}}.Encode()))
 	searchReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	resp6, err := app.Test(searchReq)
@@ -498,6 +502,9 @@ func TestHandleSearchPatientsKeepsSelection(t *testing.T) {
 
 func TestPickerSearchToasts(t *testing.T) {
 	svc, user, _, _ := newAppointmentServiceForTests(t)
+	if err := svc.DB.Exec("DROP TABLE global_fts").Error; err != nil {
+		t.Fatalf("drop global_fts: %v", err)
+	}
 
 	app := fiber.New()
 	app.Post("/appointments/search/clinics", func(c fiber.Ctx) error {
@@ -565,6 +572,12 @@ func TestIndexSearchToasts(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			svc, user, _, _ := newAppointmentServiceForTests(t)
+
+			if tt.wantStatus == fiber.StatusInternalServerError {
+				if err := svc.DB.Exec("DROP TABLE global_fts").Error; err != nil {
+					t.Fatalf("drop global_fts: %v", err)
+				}
+			}
 
 			app := fiber.New()
 			app.Get("/appointments/search", func(c fiber.Ctx) error {

@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"miconsul/internal/database"
 	"miconsul/internal/lib/appenv"
 	"miconsul/internal/models"
 	"miconsul/internal/services/auth"
@@ -276,8 +277,8 @@ func newMiddlewareAuthRuntime(t *testing.T) (testAuthRuntime, models.User, strin
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	if err := db.AutoMigrate(&models.User{}); err != nil {
-		t.Fatalf("migrate user: %v", err)
+	if err := database.ApplyMigrationsSilent(&database.Database{DB: db}); err != nil {
+		t.Fatalf("apply migrations: %v", err)
 	}
 
 	rt := testAuthRuntime{env: &appenv.Env{JWTSecret: "01234567890123456789012345678901"}, db: db}

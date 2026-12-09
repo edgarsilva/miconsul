@@ -97,16 +97,8 @@ func newTestHarness(t *testing.T, envOpts ...func(*appenv.Env)) *testHarness {
 		}
 	}
 
-	if err := db.AutoMigrate(
-		&models.Asset{},
-		&models.User{},
-		&models.Clinic{},
-		&models.Patient{},
-		&models.Appointment{},
-		&models.Notification{},
-		&models.FeedEvent{},
-	); err != nil {
-		t.Fatalf("auto migrate test schema: %v", err)
+	if err := database.ApplyMigrationsSilent(db); err != nil {
+		t.Fatalf("apply migrations: %v", err)
 	}
 
 	createdPublicDir := false

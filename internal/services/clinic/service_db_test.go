@@ -42,10 +42,6 @@ func TestClinicServiceDBFlows(t *testing.T) {
 			t.Fatalf("expected clinics from empty search fallback")
 		}
 
-		_, err = svc.FindClinicsBySearchTerm(ctx, user, "alpha")
-		if err == nil {
-			t.Fatalf("expected FTS-backed search error without global_fts table")
-		}
 	})
 
 	t.Run("update clinic and existence branches", func(t *testing.T) {
@@ -111,6 +107,15 @@ func TestClinicServiceDBFlows(t *testing.T) {
 			t.Fatalf("expected not found on repeated delete, got %v", err)
 		}
 	})
+	t.Run("search fails without the global_fts table", func(t *testing.T) {
+		if err := svc.DB.Exec("DROP TABLE global_fts").Error; err != nil {
+			t.Fatalf("drop global_fts: %v", err)
+		}
+
+		if _, err := svc.FindClinicsBySearchTerm(ctx, user, "alpha"); err == nil {
+			t.Fatalf("expected FTS-backed search error without global_fts table")
+		}
+	})
 }
 
 func newClinicServiceForTests(t *testing.T) (service, models.User) {
@@ -122,8 +127,8 @@ func newClinicServiceForTests(t *testing.T) (service, models.User) {
 		t.Fatalf("open sqlite: %v", err)
 	}
 
-	if err := gdb.AutoMigrate(&models.Asset{}, &models.User{}, &models.Clinic{}); err != nil {
-		t.Fatalf("automigrate user/clinic: %v", err)
+	if err := database.ApplyMigrationsSilent(&database.Database{DB: gdb}); err != nil {
+		t.Fatalf("apply migrations: %v", err)
 	}
 
 	srv := &server.Server{

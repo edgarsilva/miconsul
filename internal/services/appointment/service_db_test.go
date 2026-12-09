@@ -147,15 +147,6 @@ func TestAppointmentServiceDBFlows(t *testing.T) {
 			t.Fatalf("expected clinics from empty search fallback")
 		}
 
-		_, err = svc.FindAppointmentsBy(ctx, user.ID, appointmentFilter{Timeframe: libtime.TimeframeWeek, SearchTerm: "patient"})
-		if err == nil {
-			t.Fatalf("expected FTS-backed appointment search error without global_fts table")
-		}
-
-		_, err = svc.FindClinicsBySearchTerm(ctx, user.ID, "clinic")
-		if err == nil {
-			t.Fatalf("expected FTS-backed clinic search error without global_fts table")
-		}
 	})
 
 	t.Run("complete stamps done at with the done status", func(t *testing.T) {
@@ -228,6 +219,19 @@ func TestAppointmentServiceDBFlows(t *testing.T) {
 			t.Fatalf("expected record not found for repeated delete, got %v", err)
 		}
 	})
+	t.Run("search fails without the global_fts table", func(t *testing.T) {
+		if err := svc.DB.Exec("DROP TABLE global_fts").Error; err != nil {
+			t.Fatalf("drop global_fts: %v", err)
+		}
+
+		if _, err := svc.FindAppointmentsBy(ctx, user.ID, appointmentFilter{Timeframe: libtime.TimeframeWeek, SearchTerm: "patient"}); err == nil {
+			t.Fatalf("expected FTS-backed appointment search error without global_fts table")
+		}
+		if _, err := svc.FindClinicsBySearchTerm(ctx, user.ID, "clinic"); err == nil {
+			t.Fatalf("expected FTS-backed clinic search error without global_fts table")
+		}
+	})
+
 }
 
 func newAppointmentServiceForTests(t *testing.T) (*service, models.User, models.Clinic, models.Patient) {
@@ -239,8 +243,8 @@ func newAppointmentServiceForTests(t *testing.T) (*service, models.User, models.
 		t.Fatalf("open sqlite: %v", err)
 	}
 
-	if err := gdb.AutoMigrate(&models.User{}, &models.Clinic{}, &models.Patient{}, &models.Appointment{}, &models.Notification{}, &models.FeedEvent{}); err != nil {
-		t.Fatalf("automigrate models: %v", err)
+	if err := database.ApplyMigrationsSilent(&database.Database{DB: gdb}); err != nil {
+		t.Fatalf("apply migrations: %v", err)
 	}
 
 	srv := &server.Server{

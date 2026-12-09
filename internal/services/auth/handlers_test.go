@@ -1198,8 +1198,8 @@ func newAuthServiceForTests(t *testing.T) *service {
 		t.Fatalf("open sqlite: %v", err)
 	}
 
-	if err := gdb.AutoMigrate(&models.User{}); err != nil {
-		t.Fatalf("migrate user model: %v", err)
+	if err := database.ApplyMigrationsSilent(&database.Database{DB: gdb}); err != nil {
+		t.Fatalf("apply migrations: %v", err)
 	}
 
 	for _, stmt := range []string{
@@ -1238,8 +1238,8 @@ func newAuthServiceForTestsNoLegacyColumns(t *testing.T) *service {
 		t.Fatalf("open sqlite: %v", err)
 	}
 
-	if err := gdb.AutoMigrate(&models.User{}); err != nil {
-		t.Fatalf("migrate user model: %v", err)
+	if err := database.ApplyMigrationsSilent(&database.Database{DB: gdb}); err != nil {
+		t.Fatalf("apply migrations: %v", err)
 	}
 
 	srv := &server.Server{
