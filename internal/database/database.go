@@ -17,8 +17,9 @@ import (
 	"miconsul/internal/lib/appenv"
 
 	"github.com/pressly/goose/v3"
-	"github.com/uptrace/opentelemetry-go-extra/otelgorm"
+	"go.opentelemetry.io/otel/attribute"
 	otellog "go.opentelemetry.io/otel/log"
+	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 	"go.opentelemetry.io/otel/trace"
 	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
@@ -63,14 +64,14 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 		return nil, err
 	}
 
-	pluginOpts := []otelgorm.Option{otelgorm.WithTracerProvider(tracerProvider)}
+	var spanAttrs []attribute.KeyValue
 	dbName := filepath.Base(env.DBPath)
 	if dbName != "" && dbName != "." {
-		pluginOpts = append(pluginOpts, otelgorm.WithDBName(dbName))
+		spanAttrs = append(spanAttrs, semconv.DBNamespaceKey.String(dbName))
 	}
 
-	if err := db.Use(otelgorm.NewPlugin(pluginOpts...)); err != nil {
-		return nil, fmt.Errorf("database: register otel gorm plugin: %w", err)
+	if err := db.Use(newGormTracePlugin(tracerProvider, !env.IsDevelopment(), spanAttrs...)); err != nil {
+		return nil, fmt.Errorf("database: register trace plugin: %w", err)
 	}
 
 	return &Database{
