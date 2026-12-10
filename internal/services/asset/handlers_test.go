@@ -1,10 +1,10 @@
 package asset
 
 import (
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -15,7 +15,8 @@ import (
 	"miconsul/internal/server"
 
 	"github.com/gofiber/fiber/v3"
-	"gorm.io/driver/sqlite"
+	lognoop "go.opentelemetry.io/otel/log/noop"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
 	"gorm.io/gorm"
 )
 
@@ -64,6 +65,23 @@ func TestHandleShow(t *testing.T) {
 	put(models.AssetOwnerPatient, patient.ID, "p1")
 	put(models.AssetOwnerUser, alice.ID, "a1")
 
+	goneClinic := models.Clinic{UserID: alice.ID, Name: "Gone"}
+	if err := gorm.G[models.Clinic](db).Create(ctx, &goneClinic); err != nil {
+		t.Fatalf("create clinic: %v", err)
+	}
+	gonePatient := models.Patient{UserID: alice.ID, Name: "Gone", Age: 30, Phone: "2"}
+	if err := gorm.G[models.Patient](db).Create(ctx, &gonePatient); err != nil {
+		t.Fatalf("create patient: %v", err)
+	}
+	put(models.AssetOwnerClinic, goneClinic.ID, "gonec")
+	put(models.AssetOwnerPatient, gonePatient.ID, "gonep")
+	if _, err := gorm.G[models.Clinic](db).Where("id = ?", goneClinic.ID).Delete(ctx); err != nil {
+		t.Fatalf("delete clinic: %v", err)
+	}
+	if _, err := gorm.G[models.Patient](db).Where("id = ?", gonePatient.ID).Delete(ctx); err != nil {
+		t.Fatalf("delete patient: %v", err)
+	}
+
 	noObject := models.Asset{UID: "c2", Key: "clinics/c2.png", ContentType: "image/png", OwnerType: models.AssetOwnerClinic, OwnerID: clinic.ID}
 	if err := gorm.G[models.Asset](db).Create(ctx, &noObject); err != nil {
 		t.Fatalf("create asset without object: %v", err)
@@ -90,6 +108,8 @@ func TestHandleShow(t *testing.T) {
 		{"an object without a row is not served", alice, "/assets/users/a1_preview", http.StatusNotFound},
 		{"a row without its object is not found", alice, "/assets/clinics/c2.png", http.StatusNotFound},
 		{"empty key is not found", alice, "/assets/", http.StatusNotFound},
+		{"the owner of a deleted clinic no longer sees its picture", alice, "/assets/clinics/gonec.png", http.StatusNotFound},
+		{"the owner of a deleted patient no longer sees its picture", alice, "/assets/patients/gonep.png", http.StatusNotFound},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -121,12 +141,11 @@ func TestHandleShow(t *testing.T) {
 func newAssetServiceForTests(t *testing.T) service {
 	t.Helper()
 
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	gdb, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
+	db, err := database.New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "asset.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
 	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
+		t.Fatalf("open database: %v", err)
 	}
-	if err := database.ApplyMigrationsSilent(&database.Database{DB: gdb}); err != nil {
+	if err := database.ApplyMigrationsSilent(db); err != nil {
 		t.Fatalf("apply migrations: %v", err)
 	}
 
@@ -138,7 +157,7 @@ func newAssetServiceForTests(t *testing.T) service {
 
 	srv := &server.Server{
 		Env:         &appenv.Env{AppName: "miconsul", JWTSecret: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"},
-		DB:          &database.Database{DB: gdb},
+		DB:          db,
 		ObjectStore: store,
 	}
 	svc, err := NewService(srv)
