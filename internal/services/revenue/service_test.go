@@ -2,16 +2,17 @@ package revenue
 
 import (
 	"fmt"
-	"strings"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"miconsul/internal/database"
+	"miconsul/internal/lib/appenv"
 	"miconsul/internal/models"
 	"miconsul/internal/server"
 
+	lognoop "go.opentelemetry.io/otel/log/noop"
 	"go.opentelemetry.io/otel/trace/noop"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -76,6 +77,22 @@ func TestReport(t *testing.T) {
 		if err := gorm.G[models.Appointment](svc.DB.GormDB()).Create(t.Context(), &apnt); err != nil {
 			t.Fatalf("create appointment %d (%s): %v", i, b.name, err)
 		}
+	}
+
+	removed := models.Appointment{
+		UserID:    1,
+		ClinicID:  north.ID,
+		PatientID: alma.ID,
+		BookedAt:  time.Date(2026, time.November, 1, 10, 0, 0, 0, mx),
+		Status:    models.AppointmentDone,
+		Price:     77700,
+		Token:     "tok_revenue_removed",
+	}
+	if err := gorm.G[models.Appointment](svc.DB.GormDB()).Create(t.Context(), &removed); err != nil {
+		t.Fatalf("create removed appointment: %v", err)
+	}
+	if _, err := gorm.G[models.Appointment](svc.DB.GormDB()).Where("id = ?", removed.ID).Delete(t.Context()); err != nil {
+		t.Fatalf("delete appointment: %v", err)
 	}
 
 	t.Run("months", func(t *testing.T) {
@@ -228,17 +245,16 @@ func TestParseMonth(t *testing.T) {
 func newRevenueServiceForTests(t *testing.T) *service {
 	t.Helper()
 
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", strings.ReplaceAll(t.Name(), "/", "_"))
-	gdb, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
+	db, err := database.New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "revenue.sqlite")}, lognoop.NewLoggerProvider(), noop.NewTracerProvider(), nil)
 	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
+		t.Fatalf("open database: %v", err)
 	}
-	if err := database.ApplyMigrationsSilent(&database.Database{DB: gdb}); err != nil {
+	if err := database.ApplyMigrationsSilent(db); err != nil {
 		t.Fatalf("apply migrations: %v", err)
 	}
 
 	svc, err := NewService(&server.Server{
-		DB:             &database.Database{DB: gdb},
+		DB:             db,
 		TracerProvider: noop.NewTracerProvider(),
 	})
 	if err != nil {

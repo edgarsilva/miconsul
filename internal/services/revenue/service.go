@@ -12,7 +12,7 @@ import (
 	"miconsul/internal/models"
 	"miconsul/internal/server"
 
-	"gorm.io/gorm"
+	"github.com/skudra-go/ant"
 )
 
 // reportMonths is how many months the revenue page covers, current included.
@@ -155,13 +155,23 @@ func ParseMonth(value string) (start time.Time, ok bool) {
 }
 
 // doneAppointments returns the price, patient, clinic and booking time of the
-// user's done appointments booked in [start, end).
-func (s *service) doneAppointments(ctx context.Context, userID uint, start, end time.Time) ([]models.Appointment, error) {
-	return gorm.G[models.Appointment](s.DB.GormDB()).
-		Select("booked_at", "price", "patient_id", "clinic_id").
-		Where("user_id = ? AND status = ?", userID, models.AppointmentDone).
-		Where("booked_at >= ? AND booked_at < ?", start.UTC(), end.UTC()).
-		Find(ctx)
+// user's done appointments booked in [start, end), deleted ones left out.
+func (s *service) doneAppointments(ctx context.Context, userID uint, start, end time.Time) ([]*models.Appointment, error) {
+	a := ant.Fields[models.Appointment]()
+
+	return s.DB.Ant.Appointments.
+		Where(
+			ant.Eq(&a.UserID, userID),
+			ant.Eq(&a.Status, models.AppointmentDone),
+			ant.Gte(&a.BookedAt, start.UTC()),
+			ant.Lt(&a.BookedAt, end.UTC()),
+			ant.IsNull(&a.DeletedAt),
+		).
+		Column(&a.BookedAt).
+		Column(&a.Price).
+		Column(&a.PatientID).
+		Column(&a.ClinicID).
+		All(ctx)
 }
 
 // namePatients fills in the uids and names of the user's patients, deleted
@@ -171,11 +181,14 @@ func (s *service) namePatients(ctx context.Context, userID uint, byPatient map[u
 		return nil
 	}
 
-	var patients []models.Patient
-	err := s.DB.WithContext(ctx).Unscoped().
-		Select("id", "uid", "name", "deleted_at").
-		Where("user_id = ? AND id IN ?", userID, ids).
-		Find(&patients).Error
+	p := ant.Fields[models.Patient]()
+	patients, err := s.DB.Ant.Patients.
+		Where(ant.Eq(&p.UserID, userID), ant.In(&p.ID, ids...)).
+		Column(&p.ID).
+		Column(&p.UID).
+		Column(&p.Name).
+		Column(&p.DeletedAt).
+		All(ctx)
 	if err != nil {
 		return err
 	}
@@ -200,11 +213,13 @@ func (s *service) nameClinics(ctx context.Context, userID uint, byClinic map[uin
 		return nil
 	}
 
-	var clinics []models.Clinic
-	err := s.DB.WithContext(ctx).Unscoped().
-		Select("id", "name", "deleted_at").
-		Where("user_id = ? AND id IN ?", userID, ids).
-		Find(&clinics).Error
+	c := ant.Fields[models.Clinic]()
+	clinics, err := s.DB.Ant.Clinics.
+		Where(ant.Eq(&c.UserID, userID), ant.In(&c.ID, ids...)).
+		Column(&c.ID).
+		Column(&c.Name).
+		Column(&c.DeletedAt).
+		All(ctx)
 	if err != nil {
 		return err
 	}
