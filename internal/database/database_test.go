@@ -1,9 +1,12 @@
 package database
 
 import (
+	"context"
 	"database/sql"
 	"errors"
+	"io"
 	"net/url"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,6 +14,7 @@ import (
 
 	"miconsul/internal/lib/appenv"
 
+	"github.com/skudra-go/ant"
 	lognoop "go.opentelemetry.io/otel/log/noop"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -399,4 +403,84 @@ func TestNewMasksQueryValuesOutsideDevelopment(t *testing.T) {
 	if got := run(t, &appenv.Env{Environment: appenv.EnvironmentDevelopment}); !strings.Contains(got, "patient-secret") {
 		t.Fatalf("development query text should show values: %q", got)
 	}
+}
+
+func TestNewTracesAntStatementsWithTheSameSpanNames(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+
+	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "ant.sqlite")}, lognoop.NewLoggerProvider(), tp, nil)
+	if err != nil {
+		t.Fatalf("new database: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+
+	if err := db.Exec("CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '')").Error; err != nil {
+		t.Fatalf("create table: %v", err)
+	}
+	if _, err := ant.Raw[struct{ N int }](db.Ant, "SELECT COUNT(*) AS n FROM things").All(context.Background()); err != nil {
+		t.Fatalf("ant select: %v", err)
+	}
+
+	found := false
+	for _, span := range recorder.Ended() {
+		for _, attr := range span.Attributes() {
+			if string(attr.Key) == "orm.name" && attr.Value.AsString() == "ant" {
+				found = span.Name() == "db.select"
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no db.select span tagged orm.name=ant")
+	}
+}
+
+func TestAntStdoutLoggerShowsValuesOnlyInDevelopment(t *testing.T) {
+	run := func(environment appenv.Environment) string {
+		out := captureStdout(t, func() {
+			db, err := New(&appenv.Env{Environment: environment, DBPath: filepath.Join(t.TempDir(), "log.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
+			if err != nil {
+				t.Fatalf("new database: %v", err)
+			}
+			defer func() { _ = db.Close() }()
+
+			if err := db.Exec("CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '')").Error; err != nil {
+				t.Fatalf("create table: %v", err)
+			}
+			if _, err := ant.Raw[struct{ N int }](db.Ant, "SELECT COUNT(*) AS n FROM things WHERE name = ?", "needle").All(context.Background()); err != nil {
+				t.Fatalf("ant select: %v", err)
+			}
+		})
+
+		return out
+	}
+
+	if out := run(appenv.EnvironmentDevelopment); !strings.Contains(out, "needle") {
+		t.Fatalf("development output has no values: %q", out)
+	}
+	if out := run(appenv.EnvironmentProduction); strings.Contains(out, "needle") || strings.Contains(out, "ant: statement") {
+		t.Fatalf("production logged a routine statement: %q", out)
+	}
+}
+
+func captureStdout(t *testing.T, fn func()) string {
+	t.Helper()
+
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	original := os.Stdout
+	os.Stdout = w
+	defer func() { os.Stdout = original }()
+
+	fn()
+
+	_ = w.Close()
+	data, err := io.ReadAll(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	return string(data)
 }

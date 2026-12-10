@@ -2,9 +2,8 @@
 package database
 
 import (
-	"errors"
-
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"net/url"
@@ -29,6 +28,7 @@ import (
 
 type Database struct {
 	*gorm.DB
+	Ant        *AppDB
 	otelLogger otellog.Logger
 }
 
@@ -75,8 +75,22 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 		return nil, fmt.Errorf("database: register trace plugin: %w", err)
 	}
 
+	pool, err := db.DB()
+	if err != nil {
+		return nil, fmt.Errorf("database: get sql db handle: %w", err)
+	}
+	appDB, err := newAppDB(pool,
+		withStdoutLogger(env),
+		withTracer(tracerProvider, env.IsDevelopment(), spanAttrs...),
+		withOtelLogger(otelLogger),
+	)
+	if err != nil {
+		return nil, err
+	}
+
 	return &Database{
 		DB:         db,
+		Ant:        appDB,
 		otelLogger: otelLogger,
 	}, nil
 }
