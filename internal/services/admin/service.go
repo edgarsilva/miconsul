@@ -4,10 +4,7 @@ import (
 	"context"
 	"errors"
 
-	"miconsul/internal/models"
 	"miconsul/internal/server"
-
-	"gorm.io/gorm"
 )
 
 type service struct {
@@ -24,5 +21,5 @@ func NewService(s *server.Server) (service, error) {
 
 // countUsers returns the number of users.
 func (s *service) countUsers(ctx context.Context) (int64, error) {
-	return gorm.G[models.User](s.DB.GormDB()).Count(ctx, "*")
+	return s.DB.Ant.Users.Where().Count(ctx)
 }

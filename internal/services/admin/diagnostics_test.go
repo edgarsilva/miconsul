@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -15,11 +16,12 @@ import (
 
 	"miconsul/internal/database"
 	"miconsul/internal/lib/appenv"
+	"miconsul/internal/models"
 	"miconsul/internal/server"
 
 	"github.com/gofiber/fiber/v3"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
+	lognoop "go.opentelemetry.io/otel/log/noop"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
 func TestHandleAPIRuntimeKeys(t *testing.T) {
@@ -117,16 +119,16 @@ func TestHandleAPIHealthDegradedWhenReadinessFails(t *testing.T) {
 func newDiagnosticsService(t *testing.T) (service, *server.Server) {
 	t.Helper()
 
-	db, err := gorm.Open(sqlite.Open("file:admin_diagnostics?mode=memory&cache=shared"), &gorm.Config{})
+	db, err := database.New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "admin.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
 	if err != nil {
-		t.Fatalf("open in-memory sqlite: %v", err)
+		t.Fatalf("open database: %v", err)
 	}
-	if err := database.ApplyMigrationsSilent(&database.Database{DB: db}); err != nil {
+	if err := database.ApplyMigrationsSilent(db); err != nil {
 		t.Fatalf("apply migrations: %v", err)
 	}
 	srv := &server.Server{
 		App:               fiber.New(),
-		DB:                &database.Database{DB: db},
+		DB:                db,
 		Env:               &appenv.Env{AppVersion: "1.2.3", Environment: appenv.EnvironmentProduction},
 		StartedAt:         time.Now().Add(-3 * time.Second),
 		ReadyAt:           time.Now().Add(-2 * time.Second),
@@ -309,5 +311,26 @@ func TestHandleRuntimeChartsFragmentAndPageEmbedding(t *testing.T) {
 	}
 	if !strings.Contains(page, `id="admin_runtime_charts"`) || !strings.Contains(page, "charts.js") || !strings.Contains(page, `id="chart-tooltip"`) {
 		t.Fatalf("expected the runtime page to embed the charts, the tooltip template and charts.js")
+	}
+}
+
+func TestCountUsers(t *testing.T) {
+	svc, srv := newDiagnosticsService(t)
+
+	got, err := svc.countUsers(t.Context())
+	if err != nil || got != 0 {
+		t.Fatalf("countUsers = %d, %v, want 0", got, err)
+	}
+
+	for _, email := range []string{"one@example.com", "two@example.com"} {
+		user := models.User{Email: email, Password: "hash", Role: models.UserRoleUser}
+		if err := srv.DB.GormDB().Create(&user).Error; err != nil {
+			t.Fatalf("create user: %v", err)
+		}
+	}
+
+	got, err = svc.countUsers(t.Context())
+	if err != nil || got != 2 {
+		t.Fatalf("countUsers = %d, %v, want 2", got, err)
 	}
 }
