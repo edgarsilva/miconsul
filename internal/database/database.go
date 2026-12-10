@@ -17,7 +17,6 @@ import (
 	"miconsul/internal/lib/appenv"
 
 	"github.com/pressly/goose/v3"
-	"github.com/skudra-go/ant"
 	"go.opentelemetry.io/otel/attribute"
 	otellog "go.opentelemetry.io/otel/log"
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
@@ -81,8 +80,9 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 		return nil, fmt.Errorf("database: get sql db handle: %w", err)
 	}
 	appDB, err := newAppDB(pool,
-		ant.WithInterceptor(telemetry.NewAntTracer(tracerProvider, env.IsDevelopment(), spanAttrs...)),
-		ant.WithInterceptor(telemetry.NewAntLogger(otelLogger)),
+		withStdoutLogger(env),
+		withTracer(tracerProvider, env.IsDevelopment(), spanAttrs...),
+		withOtelLogger(otelLogger),
 	)
 	if err != nil {
 		return nil, err
