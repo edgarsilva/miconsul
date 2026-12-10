@@ -3,17 +3,19 @@ package theme
 import (
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"miconsul/internal/database"
+	"miconsul/internal/lib/appenv"
 	"miconsul/internal/models"
 	"miconsul/internal/server"
 
 	"github.com/gofiber/fiber/v3"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
+	lognoop "go.opentelemetry.io/otel/log/noop"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
 func TestNewService(t *testing.T) {
@@ -88,19 +90,20 @@ func TestHandleToggle(t *testing.T) {
 }
 
 func TestHandleToggleSavesSignedInUserTheme(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file:theme_toggle_user?mode=memory&cache=shared"), &gorm.Config{})
+	appDB, err := database.New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "theme.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
 	if err != nil {
 		t.Fatalf("open db: %v", err)
 	}
-	if err := database.ApplyMigrationsSilent(&database.Database{DB: db}); err != nil {
+	if err := database.ApplyMigrationsSilent(appDB); err != nil {
 		t.Fatalf("apply migrations: %v", err)
 	}
+	db := appDB.GormDB()
 	user := models.User{UID: "usr_theme", Email: "theme@example.com", Role: models.UserRoleUser, Theme: "light"}
 	if err := db.Create(&user).Error; err != nil {
 		t.Fatalf("create user: %v", err)
 	}
 
-	svc := service{Server: &server.Server{DB: &database.Database{DB: db}}}
+	svc := service{Server: &server.Server{DB: appDB}}
 	app := fiber.New()
 	app.Post("/theme/toggle", func(c fiber.Ctx) error {
 		c.Locals("current_user", user)
@@ -120,6 +123,9 @@ func TestHandleToggleSavesSignedInUserTheme(t *testing.T) {
 	}
 	if saved.Theme != "dark" {
 		t.Fatalf("expected saved theme dark, got %q", saved.Theme)
+	}
+	if !saved.UpdatedAt.After(user.UpdatedAt) {
+		t.Fatalf("expected updated_at after %v, got %v", user.UpdatedAt, saved.UpdatedAt)
 	}
 
 	cookie := resp.Header.Get("Set-Cookie")
