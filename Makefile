@@ -52,7 +52,10 @@ gofix: ## Fail if go fix would rewrite code to newer Go syntax
 staticcheck: ## Report bugs, deprecated APIs and style issues (staticcheck)
 	$(GO_TOOL) staticcheck -tags fts5 ./...
 
-lint: vet gofix staticcheck nilaway ## Run vet, go fix check, staticcheck and nilaway
+antvet: ## Report mistakes in Ant queries (antvet)
+	go vet -tags fts5 -vettool=$$($(GO_TOOL) -n antvet) ./...
+
+lint: vet gofix staticcheck nilaway antvet ## Run vet, go fix check, staticcheck, nilaway and antvet
 
 ##@ Security
 sec/check: sec/vuln sec/gosec ## Run govulncheck and gosec
@@ -296,7 +299,7 @@ load/run: ## Run the k6 mix while sampling memory, then report heap and goroutin
 	exit $$status
 
 
-.PHONY: help install install/deps install/tools check/npm fmt vet gofix staticcheck nilaway lint \
+.PHONY: help install install/deps install/tools check/npm fmt vet gofix staticcheck nilaway antvet lint \
 	sec/check sec/vuln sec/gosec \
 	tailwind/build tailwind/watch templ/build templ/watch locales/build \
 	locales/normalize \
