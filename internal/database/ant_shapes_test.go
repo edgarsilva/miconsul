@@ -13,26 +13,14 @@ import (
 	"miconsul/internal/models"
 
 	"github.com/skudra-go/ant"
-	"github.com/skudra-go/ant/dialect/sqlite"
 	lognoop "go.opentelemetry.io/otel/log/noop"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 	"gorm.io/gorm"
 )
 
-type shapesDB struct {
-	ant.Context
-	Users         ant.Table[models.User]
-	Clinics       ant.Table[models.Clinic]
-	Patients      ant.Table[models.Patient]
-	Appointments  ant.Table[models.Appointment]
-	Notifications ant.Table[models.Notification]
-	FeedEvents    ant.Table[models.FeedEvent]
-	Assets        ant.Table[models.Asset]
-}
-
 type shapesFixture struct {
 	gorm   *gorm.DB
-	ant    *shapesDB
+	ant    *database.AppDB
 	user   models.User
 	clinic models.Clinic
 }
@@ -49,15 +37,6 @@ func newShapesFixture(t *testing.T) shapesFixture {
 		t.Fatalf("apply migrations: %v", err)
 	}
 
-	sqlDB, err := db.GormDB().DB()
-	if err != nil {
-		t.Fatalf("take the sql pool: %v", err)
-	}
-	a, err := ant.Wrap[shapesDB](sqlite.Dialect, sqlDB)
-	if err != nil {
-		t.Fatalf("wrap every model with ant: %v", err)
-	}
-
 	user := models.User{Email: "shapes@example.com", Password: "hash", Role: models.UserRoleUser}
 	if err := db.GormDB().Create(&user).Error; err != nil {
 		t.Fatalf("create user: %v", err)
@@ -67,7 +46,7 @@ func newShapesFixture(t *testing.T) shapesFixture {
 		t.Fatalf("create clinic: %v", err)
 	}
 
-	return shapesFixture{gorm: db.GormDB(), ant: a, user: user, clinic: clinic}
+	return shapesFixture{gorm: db.GormDB(), ant: db.Ant, user: user, clinic: clinic}
 }
 
 func TestAntReadsEveryModelTable(t *testing.T) {

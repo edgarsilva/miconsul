@@ -29,6 +29,7 @@ import (
 
 type Database struct {
 	*gorm.DB
+	Ant        *AppDB
 	otelLogger otellog.Logger
 }
 
@@ -65,6 +66,15 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 		return nil, err
 	}
 
+	pool, err := db.DB()
+	if err != nil {
+		return nil, fmt.Errorf("database: get sql db handle: %w", err)
+	}
+	appDB, err := newAppDB(pool)
+	if err != nil {
+		return nil, err
+	}
+
 	var spanAttrs []attribute.KeyValue
 	dbName := filepath.Base(env.DBPath)
 	if dbName != "" && dbName != "." {
@@ -77,6 +87,7 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 
 	return &Database{
 		DB:         db,
+		Ant:        appDB,
 		otelLogger: otelLogger,
 	}, nil
 }
