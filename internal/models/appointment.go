@@ -66,13 +66,13 @@ type Appointment struct {
 	ClinicID      uint              `gorm:"index;default:null;not null" form:"clinicId"`
 	PatientID     uint              `gorm:"index;default:null;not null" form:"patientId"`
 	Status        AppointmentStatus `gorm:"index;default:pending;not null;type:string" form:"status"`
-	FeedEvents    []FeedEvent       `gorm:"polymorphic:FeedEventable;"`
-	Notifications []Notification    `gorm:"polymorphic:Notifiable;"`
-	Clinic        Clinic
-	User          User
-	Patient       Patient
-	Duration      int `form:"duration"`
-	Price         int `form:"-"`
+	FeedEvents    []FeedEvent       `gorm:"polymorphic:FeedEventable;" ant:"-"`
+	Notifications []Notification    `gorm:"polymorphic:Notifiable;" ant:"-"`
+	Clinic        Clinic            `ant:"-"`
+	User          User              `ant:"-"`
+	Patient       Patient           `ant:"-"`
+	Duration      int               `form:"duration"`
+	Price         int               `form:"-"`
 	BookedYear    int
 	BookedMonth   int
 	BookedDay     int

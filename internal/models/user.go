@@ -36,9 +36,9 @@ type User struct {
 	Timezone              string
 	Role                  UserRole `gorm:"index;default:null;not null;type:string" form:"-"`
 	ModelBase
-	Clinics      []Clinic
-	Patients     []Patient
-	Appointments []Appointment
+	Clinics      []Clinic      `ant:"-"`
+	Patients     []Patient     `ant:"-"`
+	Appointments []Appointment `ant:"-"`
 }
 
 func (u *User) BeforeCreate(tx *gorm.DB) (err error) {

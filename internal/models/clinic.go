@@ -22,7 +22,7 @@ type Clinic struct {
 	Address
 	SocialMedia
 	ModelBase
-	User     User
+	User     User `ant:"-"`
 	Favorite bool `form:"favorite"`
 	Price    int  `form:"-"`
 }

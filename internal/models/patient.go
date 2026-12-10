@@ -25,9 +25,9 @@ type Patient struct {
 	MedicalBackground string         `form:"medicalBackground"`
 	Notes             string         `form:"notes"`
 	DeletedAt         gorm.DeletedAt `form:"-"`
-	User              User
-	Appointments      []Appointment
-	Age               int `form:"age"`
+	User              User           `ant:"-"`
+	Appointments      []Appointment  `ant:"-"`
+	Age               int            `form:"age"`
 	NotificationFlags
 }
 
