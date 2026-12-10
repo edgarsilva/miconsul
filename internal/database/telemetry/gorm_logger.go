@@ -66,43 +66,13 @@ func (l GormOtelLogger) Trace(ctx context.Context, begin time.Time, fc func() (s
 	}
 	l.gormLogger.Trace(ctx, begin, fcCached, err)
 
-	cleanSQL := sanitizeSQLForLog(sql)
-	dbOperation := extractDBOperation(sql)
-	traceID := traceIDFromContext(ctx)
-	durationMS := float64(time.Since(begin).Microseconds()) / 1000.0
-
-	rec := otellog.Record{}
-	rec.SetTimestamp(time.Now())
-	rec.SetObservedTimestamp(time.Now())
-	rec.SetEventName("db_query")
-	rec.SetBody(attribute.StringValue("db_query"))
-
-	if err != nil {
-		rec.SetSeverity(otellog.SeverityError)
-		rec.SetSeverityText("ERROR")
-	} else {
-		rec.SetSeverity(otellog.SeverityInfo)
-		rec.SetSeverityText("INFO")
-	}
-
-	attrs := []attribute.KeyValue{
-		attribute.String("event", "db_query"),
-		attrORMName.String(gormORMName),
-		attribute.String("db_operation", dbOperation),
-		attribute.String("sql", cleanSQL),
-		attribute.Int64("rows", rows),
-		attribute.Float64("duration_ms", durationMS),
-	}
-	if traceID != "" {
-		attrs = append(attrs, attribute.String("trace_id", traceID))
-	}
-	if err != nil {
-		rec.SetErr(err)
-		attrs = append(attrs, attribute.String("error", err.Error()))
-	}
-	rec.AddAttributes(attrs...)
-
-	l.otelLogger.Emit(ctx, rec)
+	RecordStatement(ctx, l.otelLogger, StatementRecord{
+		ORM:      gormORMName,
+		SQL:      sql,
+		Rows:     rows,
+		Duration: time.Since(begin),
+		Err:      err,
+	})
 }
 
 func (l GormOtelLogger) emitMessage(ctx context.Context, level gormlogger.LogLevel, severity otellog.Severity, severityText, msg string, data []any) {
@@ -177,4 +147,50 @@ func extractDBOperation(query string) string {
 	default:
 		return "OTHER"
 	}
+}
+
+// StatementRecord describes one executed statement for RecordStatement. Rows
+// is negative when the ORM does not report a row count.
+type StatementRecord struct {
+	ORM      string
+	SQL      string
+	Rows     int64
+	Duration time.Duration
+	Err      error
+}
+
+// RecordStatement emits the statement as a "db_query" OTel log record carrying
+// the current trace ID, with its literals scrubbed from the SQL.
+func RecordStatement(ctx context.Context, logger otellog.Logger, st StatementRecord) {
+	now := time.Now()
+	rec := otellog.Record{}
+	rec.SetTimestamp(now)
+	rec.SetObservedTimestamp(now)
+	rec.SetEventName("db_query")
+	rec.SetBody(attribute.StringValue("db_query"))
+	rec.SetSeverity(otellog.SeverityInfo)
+	rec.SetSeverityText("INFO")
+
+	attrs := []attribute.KeyValue{
+		attribute.String("event", "db_query"),
+		attrORMName.String(st.ORM),
+		attribute.String("db_operation", extractDBOperation(st.SQL)),
+		attribute.String("sql", sanitizeSQLForLog(st.SQL)),
+		attribute.Float64("duration_ms", float64(st.Duration.Microseconds())/1000.0),
+	}
+	if st.Rows >= 0 {
+		attrs = append(attrs, attribute.Int64("rows", st.Rows))
+	}
+	if traceID := traceIDFromContext(ctx); traceID != "" {
+		attrs = append(attrs, attribute.String("trace_id", traceID))
+	}
+	if st.Err != nil {
+		rec.SetSeverity(otellog.SeverityError)
+		rec.SetSeverityText("ERROR")
+		rec.SetErr(st.Err)
+		attrs = append(attrs, attribute.String("error", st.Err.Error()))
+	}
+	rec.AddAttributes(attrs...)
+
+	logger.Emit(ctx, rec)
 }

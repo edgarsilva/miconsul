@@ -1,6 +1,7 @@
 package database
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/url"
@@ -11,6 +12,7 @@ import (
 
 	"miconsul/internal/lib/appenv"
 
+	"github.com/skudra-go/ant"
 	lognoop "go.opentelemetry.io/otel/log/noop"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -398,5 +400,35 @@ func TestNewMasksQueryValuesOutsideDevelopment(t *testing.T) {
 	}
 	if got := run(t, &appenv.Env{Environment: appenv.EnvironmentDevelopment}); !strings.Contains(got, "patient-secret") {
 		t.Fatalf("development query text should show values: %q", got)
+	}
+}
+
+func TestNewTracesAntStatementsWithTheSameSpanNames(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+
+	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "ant.sqlite")}, lognoop.NewLoggerProvider(), tp, nil)
+	if err != nil {
+		t.Fatalf("new database: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+
+	if err := db.Exec("CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '')").Error; err != nil {
+		t.Fatalf("create table: %v", err)
+	}
+	if _, err := ant.Raw[struct{ N int }](db.Ant, "SELECT COUNT(*) AS n FROM things").All(context.Background()); err != nil {
+		t.Fatalf("ant select: %v", err)
+	}
+
+	found := false
+	for _, span := range recorder.Ended() {
+		for _, attr := range span.Attributes() {
+			if string(attr.Key) == "orm.name" && attr.Value.AsString() == "ant" {
+				found = span.Name() == "db.select"
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no db.select span tagged orm.name=ant")
 	}
 }

@@ -23,8 +23,8 @@ type AppDB struct {
 	Assets        ant.Table[models.Asset]
 }
 
-func newAppDB(pool *sql.DB) (*AppDB, error) {
-	appDB, err := ant.Wrap[AppDB](sqlite.Dialect, pool)
+func newAppDB(pool *sql.DB, options ...ant.Option) (*AppDB, error) {
+	appDB, err := ant.Wrap[AppDB](sqlite.Dialect, pool, options...)
 	if err != nil {
 		return nil, fmt.Errorf("database: wrap ant: %w", err)
 	}

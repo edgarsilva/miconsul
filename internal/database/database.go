@@ -2,9 +2,8 @@
 package database
 
 import (
-	"errors"
-
 	"database/sql"
+	"errors"
 	"fmt"
 	"log"
 	"net/url"
@@ -18,6 +17,7 @@ import (
 	"miconsul/internal/lib/appenv"
 
 	"github.com/pressly/goose/v3"
+	"github.com/skudra-go/ant"
 	"go.opentelemetry.io/otel/attribute"
 	otellog "go.opentelemetry.io/otel/log"
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
@@ -66,15 +66,6 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 		return nil, err
 	}
 
-	pool, err := db.DB()
-	if err != nil {
-		return nil, fmt.Errorf("database: get sql db handle: %w", err)
-	}
-	appDB, err := newAppDB(pool)
-	if err != nil {
-		return nil, err
-	}
-
 	var spanAttrs []attribute.KeyValue
 	dbName := filepath.Base(env.DBPath)
 	if dbName != "" && dbName != "." {
@@ -83,6 +74,18 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 
 	if err := db.Use(telemetry.NewGormTracePlugin(tracerProvider, !env.IsDevelopment(), spanAttrs...)); err != nil {
 		return nil, fmt.Errorf("database: register trace plugin: %w", err)
+	}
+
+	pool, err := db.DB()
+	if err != nil {
+		return nil, fmt.Errorf("database: get sql db handle: %w", err)
+	}
+	appDB, err := newAppDB(pool,
+		ant.WithInterceptor(telemetry.NewAntTracer(tracerProvider, env.IsDevelopment(), spanAttrs...)),
+		ant.WithInterceptor(telemetry.NewAntLogger(otelLogger)),
+	)
+	if err != nil {
+		return nil, err
 	}
 
 	return &Database{
