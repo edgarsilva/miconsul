@@ -444,3 +444,45 @@ func TestFindAppointmentsByStatus(t *testing.T) {
 		t.Fatalf("expected both appointments without a status filter, got %d", len(appointments))
 	}
 }
+
+func TestTakeAppointmentByUIDRefusesMissingPatient(t *testing.T) {
+	svc, user, clinic, _ := newAppointmentServiceForTests(t)
+	apnt := models.Appointment{
+		UserID:    user.ID,
+		ClinicID:  clinic.ID,
+		PatientID: 999999,
+		BookedAt:  time.Now().Add(time.Hour),
+	}
+	if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
+		t.Fatalf("create appointment: %v", err)
+	}
+
+	_, err := svc.TakeAppointmentByUID(t.Context(), user.ID, apnt.UID)
+	if !errors.Is(err, ErrAppointmentPatientMissing) {
+		t.Fatalf("TakeAppointmentByUID error = %v, want ErrAppointmentPatientMissing", err)
+	}
+}
+
+func TestTakeAppointmentByUIDLoadsSoftDeletedPatient(t *testing.T) {
+	svc, user, clinic, patient := newAppointmentServiceForTests(t)
+	apnt := models.Appointment{
+		UserID:    user.ID,
+		ClinicID:  clinic.ID,
+		PatientID: patient.ID,
+		BookedAt:  time.Now().Add(time.Hour),
+	}
+	if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
+		t.Fatalf("create appointment: %v", err)
+	}
+	if err := svc.DB.WithContext(t.Context()).Delete(&patient).Error; err != nil {
+		t.Fatalf("soft delete patient: %v", err)
+	}
+
+	got, err := svc.TakeAppointmentByUID(t.Context(), user.ID, apnt.UID)
+	if err != nil {
+		t.Fatalf("TakeAppointmentByUID with a soft-deleted patient: %v", err)
+	}
+	if got.Patient.ID != patient.ID || got.Patient.Name != patient.Name {
+		t.Fatalf("patient = %d %q, want %d %q", got.Patient.ID, got.Patient.Name, patient.ID, patient.Name)
+	}
+}

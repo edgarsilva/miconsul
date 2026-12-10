@@ -28,6 +28,10 @@ var (
 	// was loaded, so the action was not applied.
 	ErrAppointmentChanged = errors.New("appointment changed since it was loaded")
 
+	// ErrAppointmentPatientMissing means the appointment's patient row does
+	// not exist.
+	ErrAppointmentPatientMissing = errors.New("appointment patient not found")
+
 	errFeedEventNoPatient = errors.New("appointment has no patient")
 )
 
@@ -111,13 +115,17 @@ func (s *service) TakeAppointmentByUID(ctx context.Context, userID uint, appoint
 		return models.Appointment{}, ErrIDRequired
 	}
 
-	appointment, err := gorm.G[models.Appointment](s.DB.GormDB()).
-		Preload("Clinic", nil).
-		Preload("Patient", nil).
+	var appointment models.Appointment
+	err := s.DB.WithContext(ctx).
+		Preload("Clinic").
+		Preload("Patient", func(db *gorm.DB) *gorm.DB { return db.Unscoped() }).
 		Where("uid = ? AND user_id = ?", appointmentUID, userID).
-		Take(ctx)
+		Take(&appointment).Error
 	if err != nil {
 		return models.Appointment{}, err
+	}
+	if appointment.Patient.ID == 0 {
+		return models.Appointment{}, fmt.Errorf("load appointment %s: %w", appointmentUID, ErrAppointmentPatientMissing)
 	}
 
 	return appointment, nil
