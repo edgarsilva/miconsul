@@ -9,7 +9,7 @@ import (
 	"miconsul/internal/models"
 	"miconsul/internal/server"
 
-	"gorm.io/gorm"
+	"github.com/skudra-go/ant"
 )
 
 type service struct {
@@ -24,30 +24,35 @@ func NewService(s *server.Server) (service, error) {
 	return service{Server: s}, nil
 }
 
-// TakeAssetByKey returns the asset stored under key, or gorm.ErrRecordNotFound.
+// TakeAssetByKey returns the asset stored under key, or ant.ErrNotFound.
 func (s service) TakeAssetByKey(ctx context.Context, key string) (models.Asset, error) {
-	asset, err := gorm.G[models.Asset](s.DB.GormDB()).Where("key = ?", key).Take(ctx)
+	a := ant.Fields[models.Asset]()
+	asset, err := s.DB.Ant.Assets.Where(ant.Eq(&a.Key, key)).First(ctx)
 	if err != nil {
 		return models.Asset{}, fmt.Errorf("take asset: %w", err)
 	}
 
-	return asset, nil
+	return *asset, nil
 }
 
 // CanViewAsset reports whether user may see the asset: a clinic or patient
 // picture belongs to the signed-in owner of that record, and an avatar to its
 // user or to an admin.
 func (s service) CanViewAsset(ctx context.Context, user models.User, asset models.Asset) (bool, error) {
-	db := s.DB.GormDB()
-
 	var count int64
 	var err error
 
 	switch asset.OwnerType {
 	case models.AssetOwnerClinic:
-		count, err = gorm.G[models.Clinic](db).Where("id = ? AND user_id = ?", asset.OwnerID, user.ID).Count(ctx, "*")
+		c := ant.Fields[models.Clinic]()
+		count, err = s.DB.Ant.Clinics.
+			Where(ant.Eq(&c.ID, asset.OwnerID), ant.Eq(&c.UserID, user.ID), ant.IsNull(&c.DeletedAt)).
+			Count(ctx)
 	case models.AssetOwnerPatient:
-		count, err = gorm.G[models.Patient](db).Where("id = ? AND user_id = ?", asset.OwnerID, user.ID).Count(ctx, "*")
+		p := ant.Fields[models.Patient]()
+		count, err = s.DB.Ant.Patients.
+			Where(ant.Eq(&p.ID, asset.OwnerID), ant.Eq(&p.UserID, user.ID), ant.IsNull(&p.DeletedAt)).
+			Count(ctx)
 	case models.AssetOwnerUser:
 		if asset.OwnerID == user.ID || user.Role == models.UserRoleAdmin {
 			return true, nil

@@ -90,7 +90,7 @@ Handler names don't repeat their package's name (`clinic.HandleCreate`, not `Han
 
 Name data-access methods `<GormVerb><Model>[By<Field>]`, verb first. Exported or unexported by use.
 
-- `Take`: one row, `gorm.ErrRecordNotFound` if none, singular model (`TakeClinicByUID`, `takeUserByEmail`).
+- `Take`: one row, the ORM's not-found error if none (`gorm.ErrRecordNotFound`, `ant.ErrNotFound`), singular model (`TakeClinicByUID`, `takeUserByEmail`).
 - `Find`: many rows, plural model (`FindPatientsBySearchTerm`).
 - `Create` / `Update` / `Save` / `Delete` / `Count`: as GORM (`CreateClinic`, `createUser`); add `By<Field>` when the method filters on a field (`UpdateClinicByID`).
 - A domain action that is not plain CRUD keeps its domain verb (`ConfirmAppointment`, `clearUserConfirmToken`).

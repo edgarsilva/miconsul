@@ -8,7 +8,7 @@ import (
 	"miconsul/internal/models"
 	"miconsul/internal/server"
 
-	"gorm.io/gorm"
+	"github.com/skudra-go/ant"
 )
 
 type service struct {
@@ -27,7 +27,8 @@ func NewService(s *server.Server) (service, error) {
 
 // SaveUserTheme stores theme as the user's saved theme.
 func (s *service) SaveUserTheme(ctx context.Context, userID uint, theme string) error {
-	_, err := gorm.G[models.User](s.GormDB()).Where("id = ?", userID).Update(ctx, "theme", theme)
+	u := ant.Fields[models.User]()
+	_, err := s.DB.Ant.Users.Where(ant.Eq(&u.ID, userID)).Update(ctx, ant.Set(&u.Theme, theme))
 	if err != nil {
 		return fmt.Errorf("save user theme: %w", err)
 	}

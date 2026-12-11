@@ -6,7 +6,7 @@ import (
 	"miconsul/internal/lib/objstore"
 
 	"github.com/gofiber/fiber/v3"
-	"gorm.io/gorm"
+	"github.com/skudra-go/ant"
 )
 
 // HandleShow serves the file of the asset whose key is the rest of the path to
@@ -16,7 +16,7 @@ func (s *service) HandleShow(c fiber.Ctx) error {
 	key := c.Params("*", "")
 
 	asset, err := s.TakeAssetByKey(c.Context(), key)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return c.SendStatus(fiber.StatusNotFound)
 	}
 	if err != nil {
