@@ -56,9 +56,12 @@ func (s service) FavoriteClinic(c fiber.Ctx, userID uint) (models.Clinic, error)
 // in timeframe, filtered by statuses when there are any.
 func (s service) FindAppointmentsBy(ctx context.Context, userID uint, timeframe libtime.Timeframe, statuses []models.AppointmentStatus) ([]models.Appointment, error) {
 	a := ant.Fields[models.Appointment]()
+	bookedIn := models.AppointmentBookedIn(timeframe)
+	withStatus := models.AppointmentWithStatus(statuses...)
+
 	rows, err := s.DB.Ant.Appointments.
 		Where(ant.Eq(&a.UserID, userID), ant.IsNull(&a.DeletedAt)).
-		Scope(models.AppointmentBookedInQuery(timeframe), models.AppointmentWithStatusQuery(statuses...)).
+		Scope(bookedIn, withStatus).
 		Limit(10).
 		All(ctx)
 	if err != nil {

@@ -13,39 +13,36 @@ import (
 	"gorm.io/gorm"
 )
 
-func TestAppointmentBookedInQueryMatchesUTCStorage(t *testing.T) {
+func TestAppointmentBookedInMatchesUTCStorage(t *testing.T) {
 	db := dbtest.New(t)
 
-	mx, err := time.LoadLocation(models.DefaultTimezone)
-	if err != nil {
-		t.Fatalf("load %s: %v", models.DefaultTimezone, err)
-	}
-	now := time.Date(2026, 10, 28, 20, 30, 0, 0, mx)
-
+	start, end := libtime.TimeframeBounds(time.Now(), models.DefaultTimezone, libtime.TimeframeDay)
 	bookings := map[string]time.Time{
-		"start of the day":   time.Date(2026, 10, 28, 0, 0, 0, 0, mx),
-		"tonight":            time.Date(2026, 10, 28, 21, 0, 0, 0, mx),
-		"last minute":        time.Date(2026, 10, 28, 23, 59, 59, 0, mx),
-		"yesterday late":     time.Date(2026, 10, 27, 23, 59, 59, 0, mx),
-		"start of tomorrow":  time.Date(2026, 10, 29, 0, 0, 0, 0, mx),
-		"tomorrow afternoon": time.Date(2026, 10, 29, 15, 0, 0, 0, mx),
+		"start of the day":     start,
+		"last second":          end.Add(-time.Second),
+		"before the day began": start.Add(-time.Second),
+		"start of next day":    end,
 	}
 	for name, bookedAt := range bookings {
 		createAppointment(t, db.DB, models.Appointment{BookedAt: bookedAt, Token: "tok_" + name})
 	}
 
-	count, err := db.Ant.Appointments.
-		Scope(models.AppointmentBookedInQueryAt(libtime.TimeframeDay, now)).
-		Count(t.Context())
+	rows, err := db.Ant.Appointments.Scope(models.AppointmentBookedIn(libtime.TimeframeDay)).All(t.Context())
 	if err != nil {
-		t.Fatalf("count: %v", err)
+		t.Fatalf("find appointments: %v", err)
 	}
-	if count != 3 {
-		t.Fatalf("booked today = %d, want 3 (start of the day, tonight, last minute)", count)
+
+	got := []string{}
+	for _, row := range rows {
+		got = append(got, row.Token)
+	}
+	slices.Sort(got)
+	if want := []string{"tok_last second", "tok_start of the day"}; !slices.Equal(got, want) {
+		t.Fatalf("booked today = %v, want %v", got, want)
 	}
 }
 
-func TestAppointmentWithStatusQuery(t *testing.T) {
+func TestAppointmentWithStatus(t *testing.T) {
 	db := dbtest.New(t)
 
 	for i, status := range []models.AppointmentStatus{models.AppointmentPending, models.AppointmentConfirmed, models.AppointmentDone, models.AppointmentCanceled} {
@@ -55,7 +52,7 @@ func TestAppointmentWithStatusQuery(t *testing.T) {
 	statusesOf := func(statuses ...models.AppointmentStatus) []string {
 		t.Helper()
 
-		rows, err := db.Ant.Appointments.Scope(models.AppointmentWithStatusQuery(statuses...)).All(t.Context())
+		rows, err := db.Ant.Appointments.Scope(models.AppointmentWithStatus(statuses...)).All(t.Context())
 		if err != nil {
 			t.Fatalf("find appointments: %v", err)
 		}

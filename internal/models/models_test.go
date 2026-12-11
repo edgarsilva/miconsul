@@ -122,7 +122,7 @@ func TestScopesAndBaseHelpers(t *testing.T) {
 	}
 
 	bookedIn := func(timeframe libtime.Timeframe) *gorm.Statement {
-		return db.Model(&Appointment{}).Scopes(AppointmentBookedIn(timeframe)).Find(&[]Appointment{}).Statement
+		return db.Model(&Appointment{}).Scopes(AppointmentBookedInGorm(timeframe)).Find(&[]Appointment{}).Statement
 	}
 	day := bookedIn(libtime.TimeframeDay)
 	for _, timeframe := range []libtime.Timeframe{libtime.TimeframeDay, libtime.TimeframeWeek, libtime.TimeframeMonth} {
@@ -138,7 +138,7 @@ func TestScopesAndBaseHelpers(t *testing.T) {
 	}
 
 	withStatus := func(statuses ...AppointmentStatus) string {
-		return db.Model(&Appointment{}).Scopes(AppointmentWithStatus(statuses...)).Find(&[]Appointment{}).Statement.SQL.String()
+		return db.Model(&Appointment{}).Scopes(AppointmentWithStatusGorm(statuses...)).Find(&[]Appointment{}).Statement.SQL.String()
 	}
 	if sql := withStatus(); strings.Contains(sql, "status") {
 		t.Fatalf("expected no status condition without statuses, got %s", sql)
@@ -380,7 +380,7 @@ func TestAppointmentBookedInMatchesUTCStorage(t *testing.T) {
 	}
 
 	var count int64
-	if err := db.Table("appointments").Scopes(appointmentBookedInAt(libtime.TimeframeDay, now)).Count(&count).Error; err != nil {
+	if err := db.Table("appointments").Scopes(appointmentBookedInGormAt(libtime.TimeframeDay, now)).Count(&count).Error; err != nil {
 		t.Fatalf("count: %v", err)
 	}
 	if count != 3 {
