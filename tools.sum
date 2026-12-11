@@ -269,6 +269,8 @@ github.com/shopspring/decimal v1.5.0 h1:HxSWk31RmJv0EyY4oLiGQB9u7WPludUwPBdvQZnY
 github.com/shopspring/decimal v1.5.0/go.mod h1:gawqmDU56v4yIKSwfBSFip1HdCCXN8/+DMd9qYNcwME=
 github.com/skudra-go/ant/tools/antvet v0.0.0-20261128002109-de563a46e236 h1:Tc75mh9yPEsaXOvtvRMNIBlKJ0pIW+OdF0wKVcJ8QOs=
 github.com/skudra-go/ant/tools/antvet v0.0.0-20261128002109-de563a46e236/go.mod h1:KE4NIE8kxDL/Fg5cIGEI06z9HAOlHAq2QaS8+RIYrZg=
+github.com/skudra-go/ant/tools/antvet v0.0.0-20261210221800-02c4506519fd h1:rjZzijAn33YBIFK+9RZrlT6Jd9MFhrngsaPPWJpNfKU=
+github.com/skudra-go/ant/tools/antvet v0.0.0-20261210221800-02c4506519fd/go.mod h1:KE4NIE8kxDL/Fg5cIGEI06z9HAOlHAq2QaS8+RIYrZg=
 github.com/spf13/afero v1.15.0 h1:b/YBCLWAJdFWJTN9cLhiXXcD7mzKn9Dm86dNnfyQw1I=
 github.com/spf13/afero v1.15.0/go.mod h1:NC2ByUVxtQs4b3sIUphxK0NioZnmxgyCrfzeuq8lxMg=
 github.com/spf13/cast v1.10.0 h1:h2x0u2shc1QuLHfxi+cTJvs30+ZAHOGRic8uyGTDWxY=

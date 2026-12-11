@@ -19,7 +19,7 @@ require (
 	github.com/minio/minio-go/v7 v7.4.1
 	github.com/panjf2000/ants/v2 v2.12.1
 	github.com/pressly/goose/v3 v3.29.0
-	github.com/skudra-go/ant v0.6.0
+	github.com/skudra-go/ant v0.7.0
 	github.com/uptrace/opentelemetry-go-extra/otelsql v0.4.0
 	go.opentelemetry.io/contrib/propagators/aws v1.47.0
 	go.opentelemetry.io/otel v1.47.0
