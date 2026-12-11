@@ -4,19 +4,16 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"miconsul/internal/database"
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/lib/appenv"
 	"miconsul/internal/lib/objstore"
 	"miconsul/internal/models"
 	"miconsul/internal/server"
 
 	"github.com/gofiber/fiber/v3"
-	lognoop "go.opentelemetry.io/otel/log/noop"
-	tracenoop "go.opentelemetry.io/otel/trace/noop"
 	"gorm.io/gorm"
 )
 
@@ -141,13 +138,7 @@ func TestHandleShow(t *testing.T) {
 func newAssetServiceForTests(t *testing.T) service {
 	t.Helper()
 
-	db, err := database.New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "asset.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
-	if err != nil {
-		t.Fatalf("open database: %v", err)
-	}
-	if err := database.ApplyMigrationsSilent(db); err != nil {
-		t.Fatalf("apply migrations: %v", err)
-	}
+	db := dbtest.New(t)
 
 	store, err := objstore.NewDisk(t.TempDir())
 	if err != nil {

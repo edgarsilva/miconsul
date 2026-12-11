@@ -4,17 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"path/filepath"
 	"testing"
 	"time"
 
 	"miconsul/internal/database"
-	"miconsul/internal/lib/appenv"
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/models"
 
 	"github.com/skudra-go/ant"
-	lognoop "go.opentelemetry.io/otel/log/noop"
-	tracenoop "go.opentelemetry.io/otel/trace/noop"
 	"gorm.io/gorm"
 )
 
@@ -28,14 +25,7 @@ type shapesFixture struct {
 func newShapesFixture(t *testing.T) shapesFixture {
 	t.Helper()
 
-	path := filepath.Join(t.TempDir(), "shapes.sqlite")
-	db, err := database.New(&appenv.Env{DBPath: path}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
-	if err != nil {
-		t.Fatalf("open gorm database: %v", err)
-	}
-	if err := database.ApplyMigrationsSilent(db); err != nil {
-		t.Fatalf("apply migrations: %v", err)
-	}
+	db := dbtest.New(t)
 
 	user := models.User{Email: "shapes@example.com", Password: "hash", Role: models.UserRoleUser}
 	if err := db.GormDB().Create(&user).Error; err != nil {

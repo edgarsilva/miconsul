@@ -3,19 +3,15 @@ package theme
 import (
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
-	"miconsul/internal/database"
-	"miconsul/internal/lib/appenv"
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/models"
 	"miconsul/internal/server"
 
 	"github.com/gofiber/fiber/v3"
-	lognoop "go.opentelemetry.io/otel/log/noop"
-	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
 func TestNewService(t *testing.T) {
@@ -90,13 +86,7 @@ func TestHandleToggle(t *testing.T) {
 }
 
 func TestHandleToggleSavesSignedInUserTheme(t *testing.T) {
-	appDB, err := database.New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "theme.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	if err := database.ApplyMigrationsSilent(appDB); err != nil {
-		t.Fatalf("apply migrations: %v", err)
-	}
+	appDB := dbtest.New(t)
 	db := appDB.GormDB()
 	user := models.User{UID: "usr_theme", Email: "theme@example.com", Role: models.UserRoleUser, Theme: "light"}
 	if err := db.Create(&user).Error; err != nil {
