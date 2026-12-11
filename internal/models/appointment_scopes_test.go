@@ -27,7 +27,7 @@ func TestAppointmentBookedInMatchesUTCStorage(t *testing.T) {
 		createAppointment(t, db.DB, models.Appointment{BookedAt: bookedAt, Token: "tok_" + name})
 	}
 
-	rows, err := db.Ant.Appointments.Scope(models.AppointmentBookedIn(libtime.TimeframeDay)).All(t.Context())
+	rows, err := db.Ant.Appointments.Scope(models.Appointment{}.BookedIn(libtime.TimeframeDay)).All(t.Context())
 	if err != nil {
 		t.Fatalf("find appointments: %v", err)
 	}
@@ -52,7 +52,7 @@ func TestAppointmentWithStatus(t *testing.T) {
 	statusesOf := func(statuses ...models.AppointmentStatus) []string {
 		t.Helper()
 
-		rows, err := db.Ant.Appointments.Scope(models.AppointmentWithStatus(statuses...)).All(t.Context())
+		rows, err := db.Ant.Appointments.Scope(models.Appointment{}.WithStatus(statuses...)).All(t.Context())
 		if err != nil {
 			t.Fatalf("find appointments: %v", err)
 		}

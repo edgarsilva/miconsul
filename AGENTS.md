@@ -96,7 +96,7 @@ Name data-access methods `<GormVerb><Model>[By<Field>]`, verb first. Exported or
 - A domain action that is not plain CRUD keeps its domain verb (`ConfirmAppointment`, `clearUserConfirmToken`).
 - No `With` suffix. No resource-first prefix (`userFetch`); the model name follows the verb.
 - Normalizers are `normalize<Model>` (`normalizeClinic`).
-- Ant query scopes (functions of an `ant.Query`) sit in the model's file and are named for the condition they add, with the model as the subject and no suffix (`AppointmentBookedIn(timeframe)`, `AppointmentWithStatus(statuses...)`). Callers bind them to short names before `Scope(...)` (`bookedIn := models.AppointmentBookedIn(timeframe)`).
+- Ant query scopes (functions of an `ant.Query`) are value-receiver methods on the model, in the model's file, named for the condition they add (`Appointment.BookedIn(timeframe)`, `Appointment.WithStatus(statuses...)`). They ignore their receiver and call them on the probe already at hand (`a.BookedIn(timeframe)`).
 - Object store calls (`objstore.Store`) use the S3 verbs `Put`, `Get` and `Delete`, and so do the helpers that make them (`PutProfilePic`, `deleteReplacedPic`). Never `Save`, `Open`, `Remove` or `Fetch` for them. HTTP response helpers keep Fiber's verbs (`SendObject`).
 
 ## Data Rules

@@ -171,26 +171,26 @@ func (a Appointment) NotifiableType() string {
 }
 
 func AppointmentBookedToday(db *gorm.DB) *gorm.DB {
-	return db.Scopes(AppointmentBookedInGorm(libtime.TimeframeDay))
+	return db.Scopes(AppointmentBookedIn(libtime.TimeframeDay))
 }
 
 func AppointmentBookedThisWeek(db *gorm.DB) *gorm.DB {
-	return db.Scopes(AppointmentBookedInGorm(libtime.TimeframeWeek))
+	return db.Scopes(AppointmentBookedIn(libtime.TimeframeWeek))
 }
 
 func AppointmentBookedThisMonth(db *gorm.DB) *gorm.DB {
-	return db.Scopes(AppointmentBookedInGorm(libtime.TimeframeMonth))
+	return db.Scopes(AppointmentBookedIn(libtime.TimeframeMonth))
 }
 
-// AppointmentBookedInGorm scopes appointments to those booked in the current
+// AppointmentBookedIn scopes appointments to those booked in the current
 // timeframe; any other timeframe means today.
-func AppointmentBookedInGorm(timeframe libtime.Timeframe) func(*gorm.DB) *gorm.DB {
-	return appointmentBookedInGormAt(timeframe, time.Now())
+func AppointmentBookedIn(timeframe libtime.Timeframe) func(*gorm.DB) *gorm.DB {
+	return appointmentBookedInAt(timeframe, time.Now())
 }
 
-// appointmentBookedInGormAt scopes appointments to those booked in the timeframe
+// appointmentBookedInAt scopes appointments to those booked in the timeframe
 // that contains t.
-func appointmentBookedInGormAt(timeframe libtime.Timeframe, t time.Time) func(*gorm.DB) *gorm.DB {
+func appointmentBookedInAt(timeframe libtime.Timeframe, t time.Time) func(*gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		start, end := libtime.TimeframeBounds(t, DefaultTimezone, timeframe)
 
@@ -198,9 +198,9 @@ func appointmentBookedInGormAt(timeframe libtime.Timeframe, t time.Time) func(*g
 	}
 }
 
-// AppointmentWithStatusGorm scopes appointments to statuses; with none it adds no
+// AppointmentWithStatus scopes appointments to statuses; with none it adds no
 // condition.
-func AppointmentWithStatusGorm(statuses ...AppointmentStatus) func(*gorm.DB) *gorm.DB {
+func AppointmentWithStatus(statuses ...AppointmentStatus) func(*gorm.DB) *gorm.DB {
 	return func(db *gorm.DB) *gorm.DB {
 		if len(statuses) == 0 {
 			return db
@@ -210,9 +210,9 @@ func AppointmentWithStatusGorm(statuses ...AppointmentStatus) func(*gorm.DB) *go
 	}
 }
 
-// AppointmentBookedIn limits an appointment query to those booked in the
-// timeframe that contains now.
-func AppointmentBookedIn(timeframe libtime.Timeframe) func(*ant.Query[Appointment]) *ant.Query[Appointment] {
+// BookedIn limits an appointment query to those booked in the timeframe that
+// contains now.
+func (Appointment) BookedIn(timeframe libtime.Timeframe) func(*ant.Query[Appointment]) *ant.Query[Appointment] {
 	return func(q *ant.Query[Appointment]) *ant.Query[Appointment] {
 		a := ant.Fields[Appointment]()
 		start, end := libtime.TimeframeBounds(time.Now(), DefaultTimezone, timeframe)
@@ -221,9 +221,9 @@ func AppointmentBookedIn(timeframe libtime.Timeframe) func(*ant.Query[Appointmen
 	}
 }
 
-// AppointmentWithStatus limits an appointment query to statuses; with none it
-// adds no condition.
-func AppointmentWithStatus(statuses ...AppointmentStatus) func(*ant.Query[Appointment]) *ant.Query[Appointment] {
+// WithStatus limits an appointment query to statuses; with none it adds no
+// condition.
+func (Appointment) WithStatus(statuses ...AppointmentStatus) func(*ant.Query[Appointment]) *ant.Query[Appointment] {
 	return func(q *ant.Query[Appointment]) *ant.Query[Appointment] {
 		a := ant.Fields[Appointment]()
 
