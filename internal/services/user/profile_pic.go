@@ -14,7 +14,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
-	"gorm.io/gorm"
 )
 
 const usersKeyPrefix = "users/"
@@ -64,14 +63,7 @@ func (s service) attachProfilePic(ctx context.Context, user models.User, upload 
 	asset.Width = pic.Width
 	asset.Height = pic.Height
 
-	err = s.DB.GormDB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		err := gorm.G[models.Asset](tx).Create(ctx, &asset)
-		if err != nil {
-			return fmt.Errorf("create asset: %w", err)
-		}
-
-		return s.updateUserProfilePicByID(ctx, tx, user.ID, asset.URL())
-	})
+	err = s.recordProfilePic(ctx, user.ID, &asset)
 	if err != nil {
 		return user.ProfilePic, failSpan(span, fmt.Errorf("record profile pic: %w", err))
 	}

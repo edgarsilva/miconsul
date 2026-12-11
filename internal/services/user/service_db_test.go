@@ -3,17 +3,16 @@ package user
 import (
 	"context"
 	"errors"
-	"fmt"
 	"strings"
 	"testing"
 
-	"miconsul/internal/database"
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/lib/appenv"
 	"miconsul/internal/lib/objstore"
 	"miconsul/internal/models"
 	"miconsul/internal/server"
 
-	"gorm.io/driver/sqlite"
+	"github.com/skudra-go/ant"
 	"gorm.io/gorm"
 )
 
@@ -50,7 +49,7 @@ func TestUserServiceDBFlows(t *testing.T) {
 		}
 
 		_, err = svc.UpdateUserProfileByUID(ctx, "missing", updates)
-		if err != gorm.ErrRecordNotFound {
+		if !errors.Is(err, ant.ErrNotFound) {
 			t.Fatalf("expected not found on missing update, got %v", err)
 		}
 	})
@@ -99,19 +98,11 @@ func TestUserServiceDBFlows(t *testing.T) {
 func newUserServiceForTests(t *testing.T) (service, models.User) {
 	t.Helper()
 
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	gdb, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-
-	if err := database.ApplyMigrationsSilent(&database.Database{DB: gdb}); err != nil {
-		t.Fatalf("apply migrations: %v", err)
-	}
+	db := dbtest.New(t)
 
 	srv := &server.Server{
 		Env: &appenv.Env{AppName: "miconsul", JWTSecret: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"},
-		DB:  &database.Database{DB: gdb},
+		DB:  db,
 	}
 	svc, err := NewService(srv)
 	if err != nil {
@@ -120,7 +111,7 @@ func newUserServiceForTests(t *testing.T) (service, models.User) {
 	useDiskStore(t, svc, t.TempDir())
 
 	u := models.User{Email: "user@example.com", Password: "hash", Name: "Seed User", Role: models.UserRoleUser}
-	if err := gorm.G[models.User](gdb).Create(context.Background(), &u); err != nil {
+	if err := gorm.G[models.User](db.GormDB()).Create(context.Background(), &u); err != nil {
 		t.Fatalf("create seed user: %v", err)
 	}
 
@@ -190,5 +181,30 @@ func putTestObject(t *testing.T, svc service, key, content string) {
 
 	if err := svc.ObjectStore.Put(t.Context(), key, strings.NewReader(content), int64(len(content)), ""); err != nil {
 		t.Fatalf("put %s: %v", key, err)
+	}
+}
+
+func TestUserWritesLeaveOtherUsersUntouched(t *testing.T) {
+	svc, seeded := newUserServiceForTests(t)
+	ctx := context.Background()
+
+	other := models.User{Email: "other@example.com", Password: "hash", Name: "Other User", ProfilePic: "other.png", Role: models.UserRoleUser}
+	if err := gorm.G[models.User](svc.DB.GormDB()).Create(ctx, &other); err != nil {
+		t.Fatalf("create other user: %v", err)
+	}
+
+	if _, err := svc.UpdateUserProfileByUID(ctx, seeded.UID, models.User{Name: "Renamed", Phone: "5"}); err != nil {
+		t.Fatalf("update user profile: %v", err)
+	}
+	if _, err := svc.RemoveProfilePicByUID(ctx, seeded.UID); err != nil {
+		t.Fatalf("remove profile pic: %v", err)
+	}
+
+	got, err := svc.TakeUserByUID(ctx, other.UID)
+	if err != nil {
+		t.Fatalf("take other user: %v", err)
+	}
+	if got.Name != "Other User" || got.Phone != "" || got.ProfilePic != "other.png" {
+		t.Fatalf("other user changed: %+v", got)
 	}
 }

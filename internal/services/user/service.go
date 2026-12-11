@@ -6,10 +6,11 @@ import (
 	"fmt"
 	"strings"
 
+	"miconsul/internal/database"
 	"miconsul/internal/models"
 	"miconsul/internal/server"
 
-	"gorm.io/gorm"
+	"github.com/skudra-go/ant"
 )
 
 type service struct {
@@ -32,42 +33,46 @@ func NewService(s *server.Server) (service, error) {
 }
 
 func (s service) FindRecentUsers(ctx context.Context, limit int) ([]models.User, error) {
-	users, err := gorm.G[models.User](s.DB.GormDB()).Order("id DESC").Limit(limit).Find(ctx)
+	u := ant.Fields[models.User]()
+	rows, err := s.DB.Ant.Users.OrderByDesc(&u.ID).Limit(limit).All(ctx)
 	if err != nil {
-		return []models.User{}, err
+		return []models.User{}, fmt.Errorf("find recent users: %w", err)
 	}
 
-	return users, nil
+	return userValues(rows), nil
 }
 
 // FindUsersBySearchTerm returns up to limit users whose name or email contains
 // term, newest first.
 func (s service) FindUsersBySearchTerm(ctx context.Context, term string, limit int) ([]models.User, error) {
 	pattern := "%" + likeEscaper.Replace(strings.TrimSpace(term)) + "%"
-	users, err := gorm.G[models.User](s.DB.GormDB()).
-		Where(`name LIKE ? ESCAPE '\' OR email LIKE ? ESCAPE '\'`, pattern, pattern).
-		Order("id DESC").
+	u := ant.Fields[models.User]()
+	rows, err := s.DB.Ant.Users.
+		Where(ant.SQLCond(`(name LIKE ? ESCAPE '\' OR email LIKE ? ESCAPE '\')`, pattern, pattern)).
+		OrderByDesc(&u.ID).
 		Limit(limit).
-		Find(ctx)
+		All(ctx)
 	if err != nil {
-		return []models.User{}, err
+		return []models.User{}, fmt.Errorf("find users by search term: %w", err)
 	}
 
-	return users, nil
+	return userValues(rows), nil
 }
 
+// TakeUserByUID returns the user with UID, or ant.ErrNotFound.
 func (s service) TakeUserByUID(ctx context.Context, UID string) (models.User, error) {
 	UID = strings.TrimSpace(UID)
 	if UID == "" {
 		return models.User{}, ErrIDRequired
 	}
 
-	user, err := gorm.G[models.User](s.DB.GormDB()).Where("uid = ?", UID).Take(ctx)
+	u := ant.Fields[models.User]()
+	user, err := s.DB.Ant.Users.Where(ant.Eq(&u.UID, UID)).First(ctx)
 	if err != nil {
-		return models.User{}, err
+		return models.User{}, fmt.Errorf("take user: %w", err)
 	}
 
-	return user, nil
+	return *user, nil
 }
 
 func (s service) TakeUserByID(ctx context.Context, userID string) (models.User, error) {
@@ -85,38 +90,18 @@ func (s service) UpdateUserProfileByUID(ctx context.Context, userUID string, upd
 		return models.User{}, err
 	}
 
-	columns := userUpdateColumns(updates)
-	rowsAffected, err := gorm.G[models.User](s.DB.GormDB()).
-		Select(columns[0], columns[1:]).
-		Where("uid = ?", userUID).
-		Updates(ctx, updates)
+	u := ant.Fields[models.User]()
+	rowsAffected, err := s.DB.Ant.Users.
+		Where(ant.Eq(&u.UID, userUID)).
+		Update(ctx, userProfileAssignments(updates)...)
 	if err != nil {
-		return models.User{}, err
+		return models.User{}, fmt.Errorf("update user profile: %w", err)
 	}
 	if rowsAffected != 1 {
-		return models.User{}, gorm.ErrRecordNotFound
+		return models.User{}, ant.ErrNotFound
 	}
 
-	user, err := s.TakeUserByUID(ctx, userUID)
-	if err != nil {
-		return models.User{}, err
-	}
-
-	return user, nil
-}
-
-func (s service) updateUserProfilePicByID(ctx context.Context, db *gorm.DB, userID uint, path string) error {
-	rowsAffected, err := gorm.G[models.User](db).
-		Where("id = ?", userID).
-		Update(ctx, "profile_pic", path)
-	if err != nil {
-		return fmt.Errorf("update user profile pic: %w", err)
-	}
-	if rowsAffected != 1 {
-		return gorm.ErrRecordNotFound
-	}
-
-	return nil
+	return s.TakeUserByUID(ctx, userUID)
 }
 
 // RemoveProfilePicByUID clears the user's profile picture and returns the
@@ -127,32 +112,66 @@ func (s service) RemoveProfilePicByUID(ctx context.Context, userUID string) (mod
 		return models.User{}, ErrIDRequired
 	}
 
-	rowsAffected, err := gorm.G[models.User](s.DB.GormDB()).
-		Where("uid = ?", userUID).
-		Update(ctx, "profile_pic", "")
+	u := ant.Fields[models.User]()
+	rowsAffected, err := s.DB.Ant.Users.
+		Where(ant.Eq(&u.UID, userUID)).
+		Update(ctx, ant.Set(&u.ProfilePic, ""))
 	if err != nil {
-		return models.User{}, err
+		return models.User{}, fmt.Errorf("remove user profile pic: %w", err)
 	}
 	if rowsAffected != 1 {
-		return models.User{}, gorm.ErrRecordNotFound
+		return models.User{}, ant.ErrNotFound
 	}
 
 	return s.TakeUserByUID(ctx, userUID)
 }
 
-// userUpdateColumns returns the columns UpdateUserProfileByUID writes. Name and
-// phone are always written, and phone can be cleared. Email is the login identity
-// and unique, so an empty one is left alone, as is an unsent locale.
-func userUpdateColumns(updates models.User) []string {
-	columns := []string{"Name", "Phone"}
+// recordProfilePic inserts asset and points the user's profile picture at it,
+// both in one transaction.
+func (s service) recordProfilePic(ctx context.Context, userID uint, asset *models.Asset) error {
+	return s.DB.Ant.Tx(ctx, func(tx *database.AppDB) error {
+		if err := tx.Assets.Insert(ctx, asset); err != nil {
+			return fmt.Errorf("create asset: %w", err)
+		}
+
+		u := ant.Fields[models.User]()
+		rowsAffected, err := tx.Users.
+			Where(ant.Eq(&u.ID, userID)).
+			Update(ctx, ant.Set(&u.ProfilePic, asset.URL()))
+		if err != nil {
+			return fmt.Errorf("update user profile pic: %w", err)
+		}
+		if rowsAffected != 1 {
+			return ant.ErrNotFound
+		}
+
+		return nil
+	})
+}
+
+// userProfileAssignments returns the columns UpdateUserProfileByUID writes. Name
+// and phone are always written, and phone can be cleared. Email is the login
+// identity and unique, so an empty one is left alone, as is an unsent locale.
+func userProfileAssignments(updates models.User) []ant.Assignment {
+	u := ant.Fields[models.User]()
+	assignments := []ant.Assignment{ant.Set(&u.Name, updates.Name), ant.Set(&u.Phone, updates.Phone)}
 	if updates.Email != "" {
-		columns = append(columns, "Email")
+		assignments = append(assignments, ant.Set(&u.Email, updates.Email))
 	}
 	if updates.Locale != "" {
-		columns = append(columns, "Locale")
+		assignments = append(assignments, ant.Set(&u.Locale, updates.Locale))
 	}
 
-	return columns
+	return assignments
+}
+
+func userValues(rows []*models.User) []models.User {
+	users := make([]models.User, 0, len(rows))
+	for _, row := range rows {
+		users = append(users, *row)
+	}
+
+	return users
 }
 
 func normalizeUserWriteInput(user *models.User) error {
