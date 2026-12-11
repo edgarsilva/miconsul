@@ -130,6 +130,7 @@ Name data-access methods `<GormVerb><Model>[By<Field>]`, verb first. Exported or
   - or `templ generate` if using the CLI directly
 - Validate with:
   - `make test` (or `go test -tags fts5 ./...`). Production builds with `fts5`. Tests build their schema from the goose migrations, so without the tag they fail with `no such module: fts5`.
+- Tests that need a database open it with `dbtest.New(t)` (`internal/database/dbtest`): a migrated SQLite database in a temp dir, closed when the test ends.
 
 ## Change Scope Discipline
 
