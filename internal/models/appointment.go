@@ -211,7 +211,8 @@ func AppointmentWithStatus(statuses ...AppointmentStatus) func(*gorm.DB) *gorm.D
 }
 
 // BookedIn limits an appointment query to those booked in the timeframe that
-// contains now.
+// contains now. It does not read its receiver; call it on any Appointment, such
+// as the probe from ant.Fields.
 func (Appointment) BookedIn(timeframe libtime.Timeframe) func(*ant.Query[Appointment]) *ant.Query[Appointment] {
 	return func(q *ant.Query[Appointment]) *ant.Query[Appointment] {
 		a := ant.Fields[Appointment]()
@@ -222,7 +223,8 @@ func (Appointment) BookedIn(timeframe libtime.Timeframe) func(*ant.Query[Appoint
 }
 
 // WithStatus limits an appointment query to statuses; with none it adds no
-// condition.
+// condition. It does not read its receiver; call it on any Appointment, such as
+// the probe from ant.Fields.
 func (Appointment) WithStatus(statuses ...AppointmentStatus) func(*ant.Query[Appointment]) *ant.Query[Appointment] {
 	return func(q *ant.Query[Appointment]) *ant.Query[Appointment] {
 		a := ant.Fields[Appointment]()
