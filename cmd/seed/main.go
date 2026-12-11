@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"log/slog"
 	"os"
 
 	"miconsul/internal/database"
@@ -32,7 +33,7 @@ type seedRuntimeDeps struct {
 	loadEnv         func() (*appenv.Env, error)
 	openDB          func(env *appenv.Env) (*database.Database, error)
 	applyMigrations func(db *database.Database) error
-	runSeeder       func(ctx context.Context, db *gorm.DB, opts seeder.Options) (seeder.Result, error)
+	runSeeder       func(ctx context.Context, db *database.Database, opts seeder.Options) (seeder.Result, error)
 	logPrintf       func(format string, v ...any)
 	logStep         func(icon string, color string, msg string)
 }
@@ -117,16 +118,16 @@ func runSeed(ctx context.Context, args []string, deps seedRuntimeDeps) error {
 		deps.logStep("⏭️", ansiYellow, "Skipping migrations (--skip-migrate)")
 	}
 
-	seedDB := db.GormDB()
 	if !verboseSQL {
-		seedDB = seedDB.Session(&gorm.Session{Logger: gormlogger.Default.LogMode(gormlogger.Silent)})
+		db.DB = db.DB.Session(&gorm.Session{Logger: gormlogger.Default.LogMode(gormlogger.Silent)})
+		db.SetStatementLogLevel(slog.LevelError)
 		deps.logStep("🔇", ansiBlue, "SQL logs suppressed (use --verbose-sql to enable)")
 	} else {
 		deps.logStep("📣", ansiYellow, "SQL logs enabled (--verbose-sql)")
 	}
 
 	deps.logStep("🌱", ansiBlue, "Running seeders")
-	result, err := deps.runSeeder(ctx, seedDB, opts)
+	result, err := deps.runSeeder(ctx, db, opts)
 	if err != nil {
 		return fmt.Errorf("run seeders: %w", err)
 	}

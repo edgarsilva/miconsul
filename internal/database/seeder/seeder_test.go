@@ -2,14 +2,17 @@ package seeder
 
 import (
 	"math/rand"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"miconsul/internal/database"
+	"miconsul/internal/lib/appenv"
 	"miconsul/internal/models"
 
-	"gorm.io/driver/sqlite"
+	lognoop "go.opentelemetry.io/otel/log/noop"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
 	"gorm.io/gorm"
 )
 
@@ -106,15 +109,15 @@ func TestRunWithBaselineAndLargeBulk(t *testing.T) {
 		t.Fatalf("expected 45 feed events (first 20 appointments, 1-3 each), got %d", result.FeedEventsCreated)
 	}
 
-	assertBaselineClinicExists(t, db)
-	assertBaselinePatientsExist(t, db)
-	assertBaselineAppointmentsExist(t, db)
+	assertBaselineClinicExists(t, db.GormDB())
+	assertBaselinePatientsExist(t, db.GormDB())
+	assertBaselineAppointmentsExist(t, db.GormDB())
 }
 
 func TestCreateBulkAppointmentsGuards(t *testing.T) {
 	db := newSeederDB(t)
 	owner := models.User{Email: "owner-guard@example.com", Password: "hash", Role: models.UserRoleUser}
-	if err := db.WithContext(t.Context()).Create(&owner).Error; err != nil {
+	if err := db.GormDB().WithContext(t.Context()).Create(&owner).Error; err != nil {
 		t.Fatalf("create owner user: %v", err)
 	}
 
@@ -135,16 +138,16 @@ func TestCreateBulkAppointmentsGuards(t *testing.T) {
 	}
 }
 
-func newSeederDB(t *testing.T) *gorm.DB {
+func newSeederDB(t *testing.T) *database.Database {
 	t.Helper()
 
-	dsn := "file:" + strings.ReplaceAll(t.Name(), "/", "_") + "?mode=memory&cache=shared"
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
+	db, err := database.New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "seeder.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
 	if err != nil {
-		t.Fatalf("open sqlite db: %v", err)
+		t.Fatalf("open database: %v", err)
 	}
+	t.Cleanup(func() { _ = db.Close() })
 
-	if err := database.ApplyMigrationsSilent(&database.Database{DB: db}); err != nil {
+	if err := database.ApplyMigrationsSilent(db); err != nil {
 		t.Fatalf("apply migrations: %v", err)
 	}
 
@@ -185,7 +188,7 @@ func assertBaselineAppointmentsExist(t *testing.T, db *gorm.DB) {
 func TestCreateBulkPastAppointments(t *testing.T) {
 	db := newSeederDB(t)
 	owner := models.User{Email: "owner-past@example.com", Password: "hash", Role: models.UserRoleUser}
-	if err := db.WithContext(t.Context()).Create(&owner).Error; err != nil {
+	if err := db.GormDB().WithContext(t.Context()).Create(&owner).Error; err != nil {
 		t.Fatalf("create owner user: %v", err)
 	}
 	clinic := models.Clinic{UserID: owner.ID, Name: "Past Clinic"}
@@ -253,4 +256,71 @@ func TestRunWithBulkAboveTheSQLiteVariableLimit(t *testing.T) {
 	if result.PatientsCreated != 3000 || result.AppointmentsCreated != 3000 {
 		t.Fatalf("unexpected bulk result: %#v", result)
 	}
+}
+
+func TestBulkRowsHaveUIDsAndReferenceInsertedRows(t *testing.T) {
+	db := newSeederDB(t)
+
+	result, err := Run(t.Context(), db, Options{
+		Baseline:             false,
+		RandomizedBulk:       true,
+		BulkUsers:            3,
+		BulkClinics:          3,
+		BulkPatients:         5,
+		BulkAppointments:     7,
+		BulkPastAppointments: 9,
+		BulkPastMonths:       3,
+	})
+	if err != nil {
+		t.Fatalf("bulk run failed: %v", err)
+	}
+	if result.AppointmentsCreated != 16 {
+		t.Fatalf("expected 16 appointments (7 upcoming + 9 past), got %d", result.AppointmentsCreated)
+	}
+
+	for _, table := range []string{"users", "clinics", "patients", "appointments"} {
+		total := countRows(t, db, table, "")
+		blank := countRows(t, db, table, "uid = ''")
+		distinct := countDistinctUIDs(t, db, table)
+		if blank != 0 || distinct != total {
+			t.Fatalf("%s: %d rows, %d blank uids, %d distinct uids", table, total, blank, distinct)
+		}
+	}
+
+	orphanClinics := countRows(t, db, "appointments", "clinic_id NOT IN (SELECT id FROM clinics)")
+	orphanPatients := countRows(t, db, "appointments", "patient_id NOT IN (SELECT id FROM patients)")
+	if orphanClinics != 0 || orphanPatients != 0 {
+		t.Fatalf("appointments pointing at missing rows: %d clinics, %d patients", orphanClinics, orphanPatients)
+	}
+
+	priced := countRows(t, db, "appointments", "price > 0")
+	if priced == 0 {
+		t.Fatal("expected the past appointments to carry a price")
+	}
+}
+
+func countRows(t *testing.T, db *database.Database, table, where string) int64 {
+	t.Helper()
+
+	var n int64
+	query := db.GormDB().Table(table)
+	if where != "" {
+		query = query.Where(where)
+	}
+	if err := query.Count(&n).Error; err != nil {
+		t.Fatalf("count %s: %v", table, err)
+	}
+
+	return n
+}
+
+func countDistinctUIDs(t *testing.T, db *database.Database, table string) int64 {
+	t.Helper()
+
+	var n int64
+	if err := db.GormDB().Table(table).Distinct("uid").Count(&n).Error; err != nil {
+		t.Fatalf("count distinct uids in %s: %v", table, err)
+	}
+
+	return n
 }

@@ -11,8 +11,8 @@ import (
 	"miconsul/internal/database/seeder"
 	"miconsul/internal/lib/appenv"
 
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
+	lognoop "go.opentelemetry.io/otel/log/noop"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
 func TestColorize(t *testing.T) {
@@ -109,7 +109,7 @@ func TestRunSeed(t *testing.T) {
 				migrationsCalled = true
 				return nil
 			},
-			runSeeder: func(_ context.Context, db *gorm.DB, opts seeder.Options) (seeder.Result, error) {
+			runSeeder: func(_ context.Context, db *database.Database, opts seeder.Options) (seeder.Result, error) {
 				seedCalled = true
 				if db == nil {
 					t.Fatal("runSeed() passed nil db to seeder")
@@ -160,7 +160,7 @@ func TestRunSeed(t *testing.T) {
 				migrationsCalled = true
 				return nil
 			},
-			runSeeder: func(_ context.Context, db *gorm.DB, opts seeder.Options) (seeder.Result, error) {
+			runSeeder: func(_ context.Context, db *database.Database, opts seeder.Options) (seeder.Result, error) {
 				seedCalled = true
 				if db == nil {
 					t.Fatal("runSeed() passed nil db to seeder")
@@ -207,7 +207,7 @@ func TestRunSeed(t *testing.T) {
 			applyMigrations: func(*database.Database) error {
 				return expectedErr
 			},
-			runSeeder: func(context.Context, *gorm.DB, seeder.Options) (seeder.Result, error) {
+			runSeeder: func(context.Context, *database.Database, seeder.Options) (seeder.Result, error) {
 				return seeder.Result{}, nil
 			},
 			logPrintf: func(string, ...any) {},
@@ -236,7 +236,7 @@ func TestRunSeed(t *testing.T) {
 			applyMigrations: func(*database.Database) error {
 				return nil
 			},
-			runSeeder: func(context.Context, *gorm.DB, seeder.Options) (seeder.Result, error) {
+			runSeeder: func(context.Context, *database.Database, seeder.Options) (seeder.Result, error) {
 				return seeder.Result{}, expectedErr
 			},
 			logPrintf: func(string, ...any) {},
@@ -262,7 +262,7 @@ func TestRunSeed(t *testing.T) {
 				return nil, nil
 			},
 			applyMigrations: func(*database.Database) error { return nil },
-			runSeeder: func(context.Context, *gorm.DB, seeder.Options) (seeder.Result, error) {
+			runSeeder: func(context.Context, *database.Database, seeder.Options) (seeder.Result, error) {
 				return seeder.Result{}, nil
 			},
 			logPrintf: func(string, ...any) {},
@@ -288,7 +288,7 @@ func TestRunSeed(t *testing.T) {
 				return nil, expectedErr
 			},
 			applyMigrations: func(*database.Database) error { return nil },
-			runSeeder: func(context.Context, *gorm.DB, seeder.Options) (seeder.Result, error) {
+			runSeeder: func(context.Context, *database.Database, seeder.Options) (seeder.Result, error) {
 				return seeder.Result{}, nil
 			},
 			logPrintf: func(string, ...any) {},
@@ -326,17 +326,15 @@ func TestDefaultSeedRuntimeDeps(t *testing.T) {
 func newTestSeedDB(t *testing.T) *database.Database {
 	t.Helper()
 
-	db, err := gorm.Open(sqlite.Open("file:seed_test?mode=memory&cache=shared"), &gorm.Config{})
+	db, err := database.New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "seed.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
 	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
+		t.Fatalf("open database: %v", err)
 	}
-
-	seedDB := &database.Database{DB: db}
 	t.Cleanup(func() {
-		_ = seedDB.Close()
+		_ = db.Close()
 	})
 
-	return seedDB
+	return db
 }
 
 func containsStep(steps []string, want string) bool {
