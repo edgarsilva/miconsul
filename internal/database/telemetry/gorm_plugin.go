@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 
+	"github.com/skudra-go/ant/metrics"
 	"github.com/uptrace/opentelemetry-go-extra/otelsql"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -38,7 +39,10 @@ type gormCallbackRegistrar interface {
 }
 
 // NewGormTracePlugin returns a GORM plugin that records one client span per
-// statement named "db.<Operation>", tagged with the orm.name attribute, and
+// statement named "db.<operation>" after the statement's SQL verb (db.select,
+// db.insert, db.update, db.delete, or db.query for any other statement), the
+// same names the Ant tracer uses, and after the GORM operation when no SQL was
+// built, tagged with the orm.name attribute, and
 // reports the connection pool statistics as metrics. attrs are added to every
 // span. With maskValues the query text shows "?" in place of every value.
 func NewGormTracePlugin(provider trace.TracerProvider, maskValues bool, attrs ...attribute.KeyValue) gorm.Plugin {
@@ -58,21 +62,21 @@ func (p *gormTracePlugin) Initialize(db *gorm.DB) error {
 
 	callbacks := db.Callback()
 	operations := []struct {
-		name     string
-		before   gormCallbackRegistrar
-		after    gormCallbackRegistrar
-		sqlStage string
+		before    gormCallbackRegistrar
+		after     gormCallbackRegistrar
+		sqlStage  string
+		operation string
 	}{
-		{"Create", callbacks.Create().Before("gorm:create"), callbacks.Create().After("gorm:create"), "create"},
-		{"Query", callbacks.Query().Before("gorm:query"), callbacks.Query().After("gorm:query"), "query"},
-		{"Update", callbacks.Update().Before("gorm:update"), callbacks.Update().After("gorm:update"), "update"},
-		{"Delete", callbacks.Delete().Before("gorm:delete"), callbacks.Delete().After("gorm:delete"), "delete"},
-		{"Row", callbacks.Row().Before("gorm:row"), callbacks.Row().After("gorm:row"), "row"},
-		{"Raw", callbacks.Raw().Before("gorm:raw"), callbacks.Raw().After("gorm:raw"), "raw"},
+		{callbacks.Create().Before("gorm:create"), callbacks.Create().After("gorm:create"), "create", "insert"},
+		{callbacks.Query().Before("gorm:query"), callbacks.Query().After("gorm:query"), "query", "select"},
+		{callbacks.Update().Before("gorm:update"), callbacks.Update().After("gorm:update"), "update", "update"},
+		{callbacks.Delete().Before("gorm:delete"), callbacks.Delete().After("gorm:delete"), "delete", "delete"},
+		{callbacks.Row().Before("gorm:row"), callbacks.Row().After("gorm:row"), "row", "query"},
+		{callbacks.Raw().Before("gorm:raw"), callbacks.Raw().After("gorm:raw"), "raw", "query"},
 	}
 
 	for _, op := range operations {
-		if err := op.before.Register("trace:before:"+op.sqlStage, p.before(spanNamePrefix+op.name)); err != nil {
+		if err := op.before.Register("trace:before:"+op.sqlStage, p.before(spanNamePrefix+op.operation)); err != nil {
 			return fmt.Errorf("register before %s callback: %w", op.sqlStage, err)
 		}
 		if err := op.after.Register("trace:after:"+op.sqlStage, p.after); err != nil {
@@ -118,6 +122,9 @@ func (p *gormTracePlugin) after(tx *gorm.DB) {
 		for i := range vars {
 			vars[i] = "?"
 		}
+	}
+	if sql := tx.Statement.SQL.String(); sql != "" {
+		span.SetName(spanNamePrefix + metrics.Operation(sql))
 	}
 	attrs = append(attrs, semconv.DBQueryTextKey.String(tx.Dialector.Explain(tx.Statement.SQL.String(), vars...)))
 	if tx.Statement.Table != "" {

@@ -2,17 +2,14 @@ package seeder
 
 import (
 	"math/rand"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
 	"miconsul/internal/database"
-	"miconsul/internal/lib/appenv"
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/models"
 
-	lognoop "go.opentelemetry.io/otel/log/noop"
-	tracenoop "go.opentelemetry.io/otel/trace/noop"
 	"gorm.io/gorm"
 )
 
@@ -141,15 +138,7 @@ func TestCreateBulkAppointmentsGuards(t *testing.T) {
 func newSeederDB(t *testing.T) *database.Database {
 	t.Helper()
 
-	db, err := database.New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "seeder.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
-	if err != nil {
-		t.Fatalf("open database: %v", err)
-	}
-	t.Cleanup(func() { _ = db.Close() })
-
-	if err := database.ApplyMigrationsSilent(db); err != nil {
-		t.Fatalf("apply migrations: %v", err)
-	}
+	db := dbtest.New(t)
 
 	return db
 }

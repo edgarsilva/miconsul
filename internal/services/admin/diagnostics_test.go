@@ -8,20 +8,17 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
-	"miconsul/internal/database"
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/lib/appenv"
 	"miconsul/internal/models"
 	"miconsul/internal/server"
 
 	"github.com/gofiber/fiber/v3"
-	lognoop "go.opentelemetry.io/otel/log/noop"
-	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
 func TestHandleAPIRuntimeKeys(t *testing.T) {
@@ -119,13 +116,7 @@ func TestHandleAPIHealthDegradedWhenReadinessFails(t *testing.T) {
 func newDiagnosticsService(t *testing.T) (service, *server.Server) {
 	t.Helper()
 
-	db, err := database.New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "admin.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
-	if err != nil {
-		t.Fatalf("open database: %v", err)
-	}
-	if err := database.ApplyMigrationsSilent(db); err != nil {
-		t.Fatalf("apply migrations: %v", err)
-	}
+	db := dbtest.New(t)
 	srv := &server.Server{
 		App:               fiber.New(),
 		DB:                db,

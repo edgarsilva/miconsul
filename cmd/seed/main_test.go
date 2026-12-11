@@ -8,11 +8,9 @@ import (
 	"testing"
 
 	"miconsul/internal/database"
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/database/seeder"
 	"miconsul/internal/lib/appenv"
-
-	lognoop "go.opentelemetry.io/otel/log/noop"
-	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
 func TestColorize(t *testing.T) {
@@ -326,14 +324,7 @@ func TestDefaultSeedRuntimeDeps(t *testing.T) {
 func newTestSeedDB(t *testing.T) *database.Database {
 	t.Helper()
 
-	db, err := database.New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "seed.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
-	if err != nil {
-		t.Fatalf("open database: %v", err)
-	}
-	t.Cleanup(func() {
-		_ = db.Close()
-	})
-
+	db := dbtest.New(t)
 	return db
 }
 

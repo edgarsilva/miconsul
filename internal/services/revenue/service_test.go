@@ -2,16 +2,13 @@ package revenue
 
 import (
 	"fmt"
-	"path/filepath"
 	"testing"
 	"time"
 
-	"miconsul/internal/database"
-	"miconsul/internal/lib/appenv"
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/models"
 	"miconsul/internal/server"
 
-	lognoop "go.opentelemetry.io/otel/log/noop"
 	"go.opentelemetry.io/otel/trace/noop"
 	"gorm.io/gorm"
 )
@@ -245,13 +242,7 @@ func TestParseMonth(t *testing.T) {
 func newRevenueServiceForTests(t *testing.T) *service {
 	t.Helper()
 
-	db, err := database.New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "revenue.sqlite")}, lognoop.NewLoggerProvider(), noop.NewTracerProvider(), nil)
-	if err != nil {
-		t.Fatalf("open database: %v", err)
-	}
-	if err := database.ApplyMigrationsSilent(db); err != nil {
-		t.Fatalf("apply migrations: %v", err)
-	}
+	db := dbtest.New(t)
 
 	svc, err := NewService(&server.Server{
 		DB:             db,
