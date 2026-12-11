@@ -89,6 +89,6 @@ type FeedEvent struct {
 }
 
 func (fe *FeedEvent) BeforeCreate(tx *gorm.DB) (err error) {
-	fe.UID = newUID()
+	fe.UID = NewUID()
 	return nil
 }

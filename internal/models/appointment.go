@@ -83,7 +83,7 @@ type Appointment struct {
 }
 
 func (a *Appointment) BeforeCreate(tx *gorm.DB) error {
-	a.UID = newUID()
+	a.UID = NewUID()
 	if a.Status == "" {
 		a.Status = AppointmentPending
 	}

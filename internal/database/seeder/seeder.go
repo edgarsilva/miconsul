@@ -9,10 +9,12 @@ import (
 	"strings"
 	"time"
 
+	"miconsul/internal/database"
 	"miconsul/internal/lib/avatar"
 	"miconsul/internal/lib/libtime"
 	"miconsul/internal/models"
 
+	"github.com/skudra-go/ant"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
@@ -40,7 +42,7 @@ var baselineAppointmentExtIDs = []string{
 	"seed-baseline-appt-3",
 }
 
-func Run(ctx context.Context, db *gorm.DB, opts Options) (Result, error) {
+func Run(ctx context.Context, db *database.Database, opts Options) (Result, error) {
 	if db == nil {
 		return Result{}, errors.New("db is nil")
 	}
@@ -48,7 +50,7 @@ func Run(ctx context.Context, db *gorm.DB, opts Options) (Result, error) {
 	opts = opts.withDefaults()
 	result := Result{}
 
-	ownerUser, baselineResult, err := seedBaseline(ctx, db, opts)
+	ownerUser, baselineResult, err := seedBaseline(ctx, db.GormDB(), opts)
 	if err != nil {
 		return Result{}, err
 	}
@@ -422,7 +424,7 @@ func seedFeedEvents(ctx context.Context, db *gorm.DB, owner models.User) (int, e
 	return created, nil
 }
 
-func seedBulk(ctx context.Context, db *gorm.DB, owner models.User, opts Options) (Result, error) {
+func seedBulk(ctx context.Context, db *database.Database, owner models.User, opts Options) (Result, error) {
 	rng := rand.New(rand.NewSource(time.Now().UnixNano()))
 	runID := time.Now().Unix()
 
@@ -458,7 +460,7 @@ func seedBulk(ctx context.Context, db *gorm.DB, owner models.User, opts Options)
 	}
 	result.AppointmentsCreated += createdPast
 
-	feedEventsCreated, err := seedFeedEvents(ctx, db, owner)
+	feedEventsCreated, err := seedFeedEvents(ctx, db.GormDB(), owner)
 	if err != nil {
 		return Result{}, err
 	}
@@ -467,7 +469,7 @@ func seedBulk(ctx context.Context, db *gorm.DB, owner models.User, opts Options)
 	return result, nil
 }
 
-func createBulkUsers(ctx context.Context, db *gorm.DB, rng *rand.Rand, runID int64, count int) (int, error) {
+func createBulkUsers(ctx context.Context, db *database.Database, rng *rand.Rand, runID int64, count int) (int, error) {
 	if count <= 0 {
 		return 0, nil
 	}
@@ -477,9 +479,10 @@ func createBulkUsers(ctx context.Context, db *gorm.DB, rng *rand.Rand, runID int
 		return 0, fmt.Errorf("hash bulk user password: %w", err)
 	}
 
-	users := make([]models.User, 0, count)
+	users := make([]*models.User, 0, count)
 	for i := range count {
-		users = append(users, models.User{
+		users = append(users, &models.User{
+			UID:               models.NewUID(),
 			Name:              fmt.Sprintf("Seed User %d", i+1),
 			Email:             fmt.Sprintf("seed.user.%d.%d@seed.local", runID, i+1),
 			Password:          string(hashedPassword),
@@ -491,22 +494,24 @@ func createBulkUsers(ctx context.Context, db *gorm.DB, rng *rand.Rand, runID int
 		})
 	}
 
-	if err := db.WithContext(ctx).CreateInBatches(&users, seedBatchSize).Error; err != nil {
+	created, err := db.Ant.Users.InsertMany(ctx, users, ant.BatchSize(seedBatchSize))
+	if err != nil {
 		return 0, fmt.Errorf("create bulk users: %w", err)
 	}
 
-	return len(users), nil
+	return int(created), nil
 }
 
-func createBulkClinics(ctx context.Context, db *gorm.DB, owner models.User, rng *rand.Rand, runID int64, count int) ([]models.Clinic, int, error) {
+func createBulkClinics(ctx context.Context, db *database.Database, owner models.User, rng *rand.Rand, runID int64, count int) ([]models.Clinic, int, error) {
 	if count <= 0 {
 		return nil, 0, nil
 	}
 
-	clinics := make([]models.Clinic, 0, count)
+	clinics := make([]*models.Clinic, 0, count)
 	for i := range count {
 		extID := fmt.Sprintf("seed-bulk-clinic-%d-%d", runID, i+1)
-		clinics = append(clinics, models.Clinic{
+		clinics = append(clinics, &models.Clinic{
+			UID:        models.NewUID(),
 			ExtID:      extID,
 			UserID:     owner.ID,
 			Name:       fmt.Sprintf("Seed Clinic %d", i+1),
@@ -517,21 +522,28 @@ func createBulkClinics(ctx context.Context, db *gorm.DB, owner models.User, rng 
 		})
 	}
 
-	if err := db.WithContext(ctx).CreateInBatches(&clinics, seedBatchSize).Error; err != nil {
+	created, err := db.Ant.Clinics.InsertMany(ctx, clinics, ant.BatchSize(seedBatchSize))
+	if err != nil {
 		return nil, 0, fmt.Errorf("create bulk clinics: %w", err)
 	}
 
-	return clinics, len(clinics), nil
+	inserted := make([]models.Clinic, len(clinics))
+	for i, clinic := range clinics {
+		inserted[i] = *clinic
+	}
+
+	return inserted, int(created), nil
 }
 
-func createBulkPatients(ctx context.Context, db *gorm.DB, owner models.User, rng *rand.Rand, runID int64, count int) ([]models.Patient, int, error) {
+func createBulkPatients(ctx context.Context, db *database.Database, owner models.User, rng *rand.Rand, runID int64, count int) ([]models.Patient, int, error) {
 	if count <= 0 {
 		return nil, 0, nil
 	}
 
-	patients := make([]models.Patient, 0, count)
+	patients := make([]*models.Patient, 0, count)
 	for i := range count {
-		patients = append(patients, models.Patient{
+		patients = append(patients, &models.Patient{
+			UID:        models.NewUID(),
 			ExtID:      fmt.Sprintf("seed-bulk-patient-%d-%d", runID, i+1),
 			UserID:     owner.ID,
 			Name:       fmt.Sprintf("Seed Patient %d", i+1),
@@ -542,26 +554,33 @@ func createBulkPatients(ctx context.Context, db *gorm.DB, owner models.User, rng
 		})
 	}
 
-	if err := db.WithContext(ctx).CreateInBatches(&patients, seedBatchSize).Error; err != nil {
+	created, err := db.Ant.Patients.InsertMany(ctx, patients, ant.BatchSize(seedBatchSize))
+	if err != nil {
 		return nil, 0, fmt.Errorf("create bulk patients: %w", err)
 	}
 
-	return patients, len(patients), nil
+	inserted := make([]models.Patient, len(patients))
+	for i, patient := range patients {
+		inserted[i] = *patient
+	}
+
+	return inserted, int(created), nil
 }
 
-func createBulkAppointments(ctx context.Context, db *gorm.DB, owner models.User, rng *rand.Rand, runID int64, clinics []models.Clinic, patients []models.Patient, count int) (int, error) {
+func createBulkAppointments(ctx context.Context, db *database.Database, owner models.User, rng *rand.Rand, runID int64, clinics []models.Clinic, patients []models.Patient, count int) (int, error) {
 	if count <= 0 || len(clinics) == 0 || len(patients) == 0 {
 		return 0, nil
 	}
 
-	appointments := make([]models.Appointment, 0, count)
+	appointments := make([]*models.Appointment, 0, count)
 	baseTime := time.Now().UTC().Add(24 * time.Hour)
 
 	for i := range count {
 		clinic := clinics[rng.Intn(len(clinics))]
 		patient := patients[rng.Intn(len(patients))]
 
-		appointments = append(appointments, models.Appointment{
+		appointments = append(appointments, &models.Appointment{
+			UID:       models.NewUID(),
 			ExtID:     fmt.Sprintf("seed-bulk-appointment-%d-%d", runID, i+1),
 			UserID:    owner.ID,
 			ClinicID:  clinic.ID,
@@ -575,17 +594,18 @@ func createBulkAppointments(ctx context.Context, db *gorm.DB, owner models.User,
 		})
 	}
 
-	if err := db.WithContext(ctx).CreateInBatches(&appointments, seedBatchSize).Error; err != nil {
+	created, err := db.Ant.Appointments.InsertMany(ctx, appointments, ant.BatchSize(seedBatchSize))
+	if err != nil {
 		return 0, fmt.Errorf("create bulk appointments: %w", err)
 	}
 
-	return len(appointments), nil
+	return int(created), nil
 }
 
 // createBulkPastAppointments creates priced appointments booked between the
 // start of the month months-1 before now's and an hour before now: mostly
 // done, some canceled or still pending.
-func createBulkPastAppointments(ctx context.Context, db *gorm.DB, owner models.User, rng *rand.Rand, runID int64, clinics []models.Clinic, patients []models.Patient, count, months int, now time.Time) (int, error) {
+func createBulkPastAppointments(ctx context.Context, db *database.Database, owner models.User, rng *rand.Rand, runID int64, clinics []models.Clinic, patients []models.Patient, count, months int, now time.Time) (int, error) {
 	if count <= 0 || len(clinics) == 0 || len(patients) == 0 {
 		return 0, nil
 	}
@@ -594,14 +614,15 @@ func createBulkPastAppointments(ctx context.Context, db *gorm.DB, owner models.U
 	start := monthStart.AddDate(0, -(max(months, 1) - 1), 0)
 	span := now.Add(-time.Hour).Sub(start)
 
-	appointments := make([]models.Appointment, 0, count)
+	appointments := make([]*models.Appointment, 0, count)
 	for i := range count {
 		clinic := clinics[rng.Intn(len(clinics))]
 		patient := patients[rng.Intn(len(patients))]
 		bookedAt := start.Add(time.Duration(rng.Int63n(int64(span)))).UTC()
 		price := (300 + rng.Intn(35)*50) * 100
 
-		appointment := models.Appointment{
+		appointment := &models.Appointment{
+			UID:       models.NewUID(),
 			ExtID:     fmt.Sprintf("seed-bulk-past-appointment-%d-%d", runID, i+1),
 			UserID:    owner.ID,
 			ClinicID:  clinic.ID,
@@ -628,17 +649,10 @@ func createBulkPastAppointments(ctx context.Context, db *gorm.DB, owner models.U
 		appointments = append(appointments, appointment)
 	}
 
-	err := db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		for i := range appointments {
-			if err := tx.Create(&appointments[i]).Error; err != nil {
-				return err
-			}
-		}
-		return nil
-	})
+	created, err := db.Ant.Appointments.InsertMany(ctx, appointments, ant.BatchSize(seedBatchSize))
 	if err != nil {
 		return 0, fmt.Errorf("create bulk past appointments: %w", err)
 	}
 
-	return len(appointments), nil
+	return int(created), nil
 }

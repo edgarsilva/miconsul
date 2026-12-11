@@ -10,13 +10,13 @@ func TestNewUID(t *testing.T) {
 	format := regexp.MustCompile(`^[0-9a-hjkmnp-tv-z]{26}$`)
 
 	t.Run("is 26 base32 characters", func(t *testing.T) {
-		if uid := newUID(); !format.MatchString(uid) {
+		if uid := NewUID(); !format.MatchString(uid) {
 			t.Fatalf("unexpected uid %q", uid)
 		}
 	})
 
 	t.Run("decodes to a UUIDv7", func(t *testing.T) {
-		id, err := parseUID(newUID())
+		id, err := parseUID(NewUID())
 		if err != nil {
 			t.Fatalf("parse uid: %v", err)
 		}
@@ -26,9 +26,9 @@ func TestNewUID(t *testing.T) {
 	})
 
 	t.Run("sorts by creation time", func(t *testing.T) {
-		prev := newUID()
+		prev := NewUID()
 		for range 1000 {
-			next := newUID()
+			next := NewUID()
 			if prev >= next {
 				t.Fatalf("expected %q < %q", prev, next)
 			}
@@ -39,7 +39,7 @@ func TestNewUID(t *testing.T) {
 
 func TestNewUIDAlphabetHasNoLookalikes(t *testing.T) {
 	for range 1000 {
-		if uid := newUID(); strings.ContainsAny(uid, "ilou") {
+		if uid := NewUID(); strings.ContainsAny(uid, "ilou") {
 			t.Fatalf("uid %q has a look-alike character", uid)
 		}
 	}

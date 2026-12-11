@@ -34,7 +34,7 @@ func (a *Asset) BeforeCreate(tx *gorm.DB) error {
 	}
 
 	if a.UID == "" {
-		a.UID = newUID()
+		a.UID = NewUID()
 	}
 
 	return nil
@@ -68,7 +68,7 @@ func newOwnedAsset(ownerType string, ownerID uint, ext string) (Asset, error) {
 		return Asset{}, errors.New("asset extension must start with a dot")
 	}
 
-	uid := newUID()
+	uid := NewUID()
 
 	return Asset{UID: uid, Key: prefix + uid + ext, OwnerType: ownerType, OwnerID: ownerID}, nil
 }

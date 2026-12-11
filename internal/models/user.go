@@ -42,7 +42,7 @@ type User struct {
 }
 
 func (u *User) BeforeCreate(tx *gorm.DB) (err error) {
-	u.UID = newUID()
+	u.UID = NewUID()
 	return nil
 }
 

@@ -37,7 +37,7 @@ func (p *Patient) BeforeCreate(tx *gorm.DB) error {
 		return err
 	}
 
-	p.UID = newUID()
+	p.UID = NewUID()
 	return nil
 }
 

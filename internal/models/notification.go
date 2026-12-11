@@ -48,7 +48,7 @@ func (Notification) TableName() string {
 }
 
 func (n *Notification) BeforeCreate(tx *gorm.DB) (err error) {
-	n.UID = newUID()
+	n.UID = NewUID()
 	return nil
 }
 
