@@ -1,14 +1,11 @@
 package tests
 
 import (
-	"errors"
 	"net/http"
 	"strings"
 	"testing"
 
 	"miconsul/internal/models"
-
-	"gorm.io/gorm"
 )
 
 func TestDashboardHandlers(t *testing.T) {
@@ -41,13 +38,8 @@ func TestDashboardHandlers(t *testing.T) {
 func TestDashboardShowsLoadErrors(t *testing.T) {
 	h := newTestHarness(t)
 	u := h.createUser(models.UserRoleUser)
-	err := h.db.GormDB().Callback().Query().Before("gorm:query").Register("test_force_appointments_query_error", func(db *gorm.DB) {
-		if db.Statement != nil && db.Statement.Table == "appointments" {
-			db.AddError(errors.New("forced appointments query error"))
-		}
-	})
-	if err != nil {
-		t.Fatalf("register query callback: %v", err)
+	if err := h.db.Migrator().DropTable(&models.Appointment{}); err != nil {
+		t.Fatalf("drop appointments: %v", err)
 	}
 
 	resp, body := h.doRequest(requestOptions{method: http.MethodGet, path: "/dashboard?timeframe=day", authToken: h.authToken(u)})

@@ -6,6 +6,7 @@ import (
 	"encoding/gob"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	"miconsul/internal/lib/libtime"
@@ -15,7 +16,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/log"
-	"gorm.io/gorm"
+	"github.com/skudra-go/ant"
 )
 
 type service struct {
@@ -33,11 +34,13 @@ func NewService(s *server.Server) (service, error) {
 }
 
 func (s service) FavoriteClinic(c fiber.Ctx, userID uint) (models.Clinic, error) {
-	clinics, err := gorm.G[models.Clinic](s.DB.GormDB()).
-		Where("user_id = ?", userID).
-		Order("favorite DESC, created_at").
+	cl := ant.Fields[models.Clinic]()
+	clinics, err := s.DB.Ant.Clinics.
+		Where(ant.Eq(&cl.UserID, userID), ant.IsNull(&cl.DeletedAt)).
+		OrderByDesc(&cl.Favorite).
+		ThenBy(&cl.CreatedAt).
 		Limit(1).
-		Find(c.Context())
+		All(c.Context())
 	if err != nil {
 		return models.Clinic{}, fmt.Errorf("find favorite clinic: %w", err)
 	}
@@ -46,24 +49,29 @@ func (s service) FavoriteClinic(c fiber.Ctx, userID uint) (models.Clinic, error)
 		return models.Clinic{}, nil
 	}
 
-	return clinics[0], nil
+	return *clinics[0], nil
 }
 
 // FindAppointmentsBy returns up to 10 of the user's appointments booked
 // in timeframe, filtered by statuses when there are any.
 func (s service) FindAppointmentsBy(ctx context.Context, userID uint, timeframe libtime.Timeframe, statuses []models.AppointmentStatus) ([]models.Appointment, error) {
-	appointments := []models.Appointment{}
-	err := s.DB.WithContext(ctx).
-		Model(models.Appointment{}).
-		Preload("Patient").
-		Preload("Clinic").
-		Where("user_id = ?", userID).
-		Scopes(models.AppointmentBookedIn(timeframe), models.AppointmentWithStatus(statuses...)).
+	a := ant.Fields[models.Appointment]()
+	rows, err := s.DB.Ant.Appointments.
+		Where(ant.Eq(&a.UserID, userID), ant.IsNull(&a.DeletedAt)).
+		Scope(models.AppointmentBookedInQuery(timeframe), models.AppointmentWithStatusQuery(statuses...)).
 		Limit(10).
-		Find(&appointments).
-		Error
+		All(ctx)
 	if err != nil {
-		return appointments, fmt.Errorf("find dashboard appointments: %w", err)
+		return []models.Appointment{}, fmt.Errorf("find dashboard appointments: %w", err)
+	}
+
+	appointments := make([]models.Appointment, 0, len(rows))
+	for _, row := range rows {
+		appointments = append(appointments, *row)
+	}
+
+	if err := s.findAppointmentRelations(ctx, appointments); err != nil {
+		return appointments, fmt.Errorf("load dashboard appointment relations: %w", err)
 	}
 
 	return appointments, nil
@@ -72,16 +80,22 @@ func (s service) FindAppointmentsBy(ctx context.Context, userID uint, timeframe 
 // FindFeedEventsByUserID returns the user's newest appointment feed events,
 // at most limit, however old they are.
 func (s service) FindFeedEventsByUserID(ctx context.Context, userID uint, limit int) ([]models.FeedEvent, error) {
-	var events []models.FeedEvent
-	err := s.DB.WithContext(ctx).
-		Model(&models.FeedEvent{}).
-		Joins("JOIN appointments ON appointments.uid = feed_events.feed_eventable_id AND feed_events.feed_eventable_type = ?", "appointments").
-		Where("appointments.user_id = ?", userID).
-		Order("feed_events.ocurred_at DESC").
+	a := ant.Fields[models.Appointment]()
+	f := ant.Fields[models.FeedEvent]()
+	appointmentUIDs := ant.SubOf(s.DB.Ant.Appointments.Where(ant.Eq(&a.UserID, userID)), &a.UID)
+
+	rows, err := s.DB.Ant.FeedEvents.
+		Where(ant.Eq(&f.FeedEventableType, "appointments"), ant.InSub(&f.FeedEventableID, appointmentUIDs)).
+		OrderByDesc(&f.OcurredAt).
 		Limit(limit).
-		Find(&events).Error
+		All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("find feed events: %w", err)
+	}
+
+	events := make([]models.FeedEvent, 0, len(rows))
+	for _, row := range rows {
+		events = append(events, *row)
 	}
 
 	return events, nil
@@ -98,12 +112,12 @@ func (s service) CalcDashboardStats(ctx context.Context, cu models.User) (view.D
 		return stats, nil
 	}
 
-	patStats, err := s.CalcMonthlyStats(ctx, cu, &models.Patient{UserID: cu.ID})
+	patStats, err := s.CalcPatientStats(ctx, cu)
 	if err != nil {
 		return view.DashboardStats{}, fmt.Errorf("count patients: %w", err)
 	}
 
-	apptStats, err := s.CalcMonthlyStats(ctx, cu, &models.Appointment{UserID: cu.ID})
+	apptStats, err := s.CalcAppointmentStats(ctx, cu)
 	if err != nil {
 		return view.DashboardStats{}, fmt.Errorf("count appointments: %w", err)
 	}
@@ -155,28 +169,28 @@ func (s service) ReadStatsCache(cachekey string) (stats view.DashboardStats, ok 
 	return stats, true
 }
 
-func (s service) CalcMonthlyStats(ctx context.Context, cu models.User, imodel any) (view.DashboardStat, error) {
-	localCtx, span := s.Trace(ctx, "dashboard/services:CalcMonthlyStats")
+// CalcPatientStats returns how many patients the user has and how many were
+// added this month.
+func (s service) CalcPatientStats(ctx context.Context, cu models.User) (view.DashboardStat, error) {
+	ctx, span := s.Trace(ctx, "dashboard/services:CalcPatientStats")
 	defer span.End()
 
-	var cnt int64
-	if err := s.DB.WithContext(localCtx).Model(imodel).Where(imodel).Count(&cnt).Error; err != nil {
-		return view.DashboardStat{}, err
-	}
+	p := ant.Fields[models.Patient]()
+	patients := s.DB.Ant.Patients.Where(ant.Eq(&p.UserID, cu.ID), ant.IsNull(&p.DeletedAt))
 
-	bom := libtime.BoM(libtime.InTimezone(time.Now(), models.DefaultTimezone))
+	return monthlyStat(ctx, patients, ant.Lt(&p.CreatedAt, startOfMonthUTC()))
+}
 
-	var lastMonth int64
-	if err := s.DB.WithContext(localCtx).Model(imodel).Where("user_id = ? AND created_at < ?", cu.ID, bom.UTC()).Count(&lastMonth).Error; err != nil {
-		return view.DashboardStat{}, err
-	}
+// CalcAppointmentStats returns how many appointments the user has and how many
+// were added this month.
+func (s service) CalcAppointmentStats(ctx context.Context, cu models.User) (view.DashboardStat, error) {
+	ctx, span := s.Trace(ctx, "dashboard/services:CalcAppointmentStats")
+	defer span.End()
 
-	diff := cnt - lastMonth
+	a := ant.Fields[models.Appointment]()
+	appointments := s.DB.Ant.Appointments.Where(ant.Eq(&a.UserID, cu.ID), ant.IsNull(&a.DeletedAt))
 
-	return view.DashboardStat{
-		Total: int(cnt),
-		Diff:  int(diff),
-	}, nil
+	return monthlyStat(ctx, appointments, ant.Lt(&a.CreatedAt, startOfMonthUTC()))
 }
 
 // CalcMonthRevenue sums the price of the user's done appointments booked this
@@ -194,12 +208,19 @@ func (s service) CalcMonthRevenue(ctx context.Context, cu models.User, now time.
 		prevEnd = monthStart
 	}
 
-	total, err := s.sumDoneRevenue(ctx, cu.ID, monthStart, now)
+	a := ant.Fields[models.Appointment]()
+	done := s.DB.Ant.Appointments.Where(
+		ant.Eq(&a.UserID, cu.ID),
+		ant.Eq(&a.Status, models.AppointmentDone),
+		ant.IsNull(&a.DeletedAt),
+	)
+
+	total, err := sumRevenue(ctx, done, monthStart, now)
 	if err != nil {
 		return view.DashboardRevenue{}, fmt.Errorf("sum this month: %w", err)
 	}
 
-	previous, err := s.sumDoneRevenue(ctx, cu.ID, prevStart, prevEnd)
+	previous, err := sumRevenue(ctx, done, prevStart, prevEnd)
 	if err != nil {
 		return view.DashboardRevenue{}, fmt.Errorf("sum last month: %w", err)
 	}
@@ -233,18 +254,88 @@ func Deserialize(statsB []byte) (view.DashboardStats, error) {
 	return stats, err
 }
 
-// sumDoneRevenue sums the price of the user's done appointments booked in
-// [start, end), in cents.
-func (s service) sumDoneRevenue(ctx context.Context, userID uint, start, end time.Time) (int, error) {
-	var total int
-	err := gorm.G[models.Appointment](s.DB.GormDB()).
-		Select("COALESCE(SUM(price), 0)").
-		Where("user_id = ? AND status = ?", userID, models.AppointmentDone).
-		Where("booked_at >= ? AND booked_at < ?", start.UTC(), end.UTC()).
-		Scan(ctx, &total)
+// monthlyStat counts the rows of base and how many of them were created before
+// the start of the month, and returns the total with the difference.
+func monthlyStat[T any](ctx context.Context, base *ant.Query[T], beforeMonth ant.Cond) (view.DashboardStat, error) {
+	total, err := base.Count(ctx)
 	if err != nil {
-		return 0, err
+		return view.DashboardStat{}, fmt.Errorf("count rows: %w", err)
+	}
+
+	lastMonth, err := base.Where(beforeMonth).Count(ctx)
+	if err != nil {
+		return view.DashboardStat{}, fmt.Errorf("count rows before this month: %w", err)
+	}
+
+	return view.DashboardStat{
+		Total: int(total),
+		Diff:  int(total - lastMonth),
+	}, nil
+}
+
+// startOfMonthUTC returns the start of the current month in the clinic
+// timezone, in UTC.
+func startOfMonthUTC() time.Time {
+	return libtime.BoM(libtime.InTimezone(time.Now(), models.DefaultTimezone)).UTC()
+}
+
+// sumRevenue sums the price of the done appointments in base booked in
+// [start, end), in cents.
+func sumRevenue(ctx context.Context, done *ant.Query[models.Appointment], start, end time.Time) (int, error) {
+	a := ant.Fields[models.Appointment]()
+	booked := done.Where(ant.Gte(&a.BookedAt, start.UTC()), ant.Lt(&a.BookedAt, end.UTC()))
+
+	total, err := ant.SumOf(ctx, booked, &a.Price)
+	if err != nil {
+		return 0, fmt.Errorf("sum prices: %w", err)
 	}
 
 	return total, nil
+}
+
+// findAppointmentRelations sets the patient and clinic of each appointment.
+// A patient or clinic that was deleted leaves its zero value.
+func (s service) findAppointmentRelations(ctx context.Context, appointments []models.Appointment) error {
+	if len(appointments) == 0 {
+		return nil
+	}
+
+	patientIDs := make([]uint, 0, len(appointments))
+	clinicIDs := make([]uint, 0, len(appointments))
+	for _, appointment := range appointments {
+		patientIDs = append(patientIDs, appointment.PatientID)
+		clinicIDs = append(clinicIDs, appointment.ClinicID)
+	}
+	slices.Sort(patientIDs)
+	slices.Sort(clinicIDs)
+	patientIDs = slices.Compact(patientIDs)
+	clinicIDs = slices.Compact(clinicIDs)
+
+	p := ant.Fields[models.Patient]()
+	patients, err := s.DB.Ant.Patients.Where(ant.In(&p.ID, patientIDs...), ant.IsNull(&p.DeletedAt)).All(ctx)
+	if err != nil {
+		return fmt.Errorf("find patients: %w", err)
+	}
+
+	cl := ant.Fields[models.Clinic]()
+	clinics, err := s.DB.Ant.Clinics.Where(ant.In(&cl.ID, clinicIDs...), ant.IsNull(&cl.DeletedAt)).All(ctx)
+	if err != nil {
+		return fmt.Errorf("find clinics: %w", err)
+	}
+
+	patientsByID := make(map[uint]models.Patient, len(patients))
+	for _, patient := range patients {
+		patientsByID[patient.ID] = *patient
+	}
+	clinicsByID := make(map[uint]models.Clinic, len(clinics))
+	for _, clinic := range clinics {
+		clinicsByID[clinic.ID] = *clinic
+	}
+
+	for i := range appointments {
+		appointments[i].Patient = patientsByID[appointments[i].PatientID]
+		appointments[i].Clinic = clinicsByID[appointments[i].ClinicID]
+	}
+
+	return nil
 }
