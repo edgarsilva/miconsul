@@ -21,5 +21,5 @@ func NewService(s *server.Server) (service, error) {
 
 // countUsers returns the number of users.
 func (s *service) countUsers(ctx context.Context) (int64, error) {
-	return s.DB.Ant.Users.Where().Count(ctx)
+	return s.DB.Ant.Users.Query().Count(ctx)
 }

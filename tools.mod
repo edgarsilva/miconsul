@@ -100,7 +100,7 @@ require (
 	github.com/segmentio/asm v1.2.1 // indirect
 	github.com/sethvargo/go-retry v0.5.0 // indirect
 	github.com/shopspring/decimal v1.5.0 // indirect
-	github.com/skudra-go/ant/tools/antvet v0.0.0-20261128002109-de563a46e236 // indirect
+	github.com/skudra-go/ant/tools/antvet v0.0.0-20261210221800-02c4506519fd // indirect
 	github.com/spf13/afero v1.15.0 // indirect
 	github.com/spf13/cast v1.10.0 // indirect
 	github.com/standard-webhooks/standard-webhooks/libraries v0.0.1 // indirect
