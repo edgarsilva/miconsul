@@ -10,6 +10,7 @@ import (
 	"miconsul/internal/lib/amount"
 	"miconsul/internal/lib/libtime"
 
+	"github.com/skudra-go/ant"
 	"gorm.io/gorm"
 )
 
@@ -206,6 +207,29 @@ func AppointmentWithStatus(statuses ...AppointmentStatus) func(*gorm.DB) *gorm.D
 		}
 
 		return db.Where("appointments.status IN ?", statuses)
+	}
+}
+
+// BookedIn limits an appointment query to those booked in the timeframe that
+// contains now.
+func (Appointment) BookedIn(timeframe libtime.Timeframe) func(*ant.Query[Appointment]) *ant.Query[Appointment] {
+	return func(q *ant.Query[Appointment]) *ant.Query[Appointment] {
+		a := ant.Fields[Appointment]()
+		start, end := libtime.TimeframeBounds(time.Now(), DefaultTimezone, timeframe)
+
+		return q.Where(ant.Gte(&a.BookedAt, start.UTC()), ant.Lt(&a.BookedAt, end.UTC()))
+	}
+}
+
+// WithStatus limits an appointment query to statuses; with none it adds no
+// condition.
+func (Appointment) WithStatus(statuses ...AppointmentStatus) func(*ant.Query[Appointment]) *ant.Query[Appointment] {
+	return func(q *ant.Query[Appointment]) *ant.Query[Appointment] {
+		a := ant.Fields[Appointment]()
+
+		return q.When(len(statuses) > 0, func(q *ant.Query[Appointment]) *ant.Query[Appointment] {
+			return q.Where(ant.In(&a.Status, statuses...))
+		})
 	}
 }
 

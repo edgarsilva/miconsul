@@ -4,17 +4,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"strings"
+	"net/http"
+	"net/http/httptest"
 	"testing"
 	"time"
 
-	"miconsul/internal/database"
+	"miconsul/internal/database/dbtest"
+	"miconsul/internal/lib/libtime"
 	"miconsul/internal/models"
 	"miconsul/internal/server"
 	view "miconsul/internal/views"
 
+	"github.com/gofiber/fiber/v3"
 	"go.opentelemetry.io/otel/trace/noop"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -146,13 +148,8 @@ func TestCalcDashboardStats(t *testing.T) {
 	t.Run("returns the error and doesn't cache when a count fails", func(t *testing.T) {
 		svc, cache := newStatsServiceForTests(t)
 		user := models.User{ID: 1, UID: "user_1"}
-		err := svc.DB.GormDB().Callback().Query().Before("gorm:query").Register("test_force_patients_count_error", func(db *gorm.DB) {
-			if db.Statement != nil && db.Statement.Table == "patients" {
-				db.AddError(errors.New("forced patients count error"))
-			}
-		})
-		if err != nil {
-			t.Fatalf("register query callback: %v", err)
+		if err := svc.DB.Migrator().DropTable(&models.Patient{}); err != nil {
+			t.Fatalf("drop patients: %v", err)
 		}
 
 		if _, err := svc.CalcDashboardStats(context.Background(), user); err == nil {
@@ -219,23 +216,14 @@ func TestFindFeedEventsByUserID(t *testing.T) {
 	}
 }
 
-// newStatsServiceForTests returns a dashboard service with an in-memory
-// database and cache.
+// newStatsServiceForTests returns a dashboard service with a migrated
+// database and an in-memory cache.
 func newStatsServiceForTests(t *testing.T) (service, *inMemoryCache) {
 	t.Helper()
 
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", strings.ReplaceAll(t.Name(), "/", "_"))
-	gdb, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	if err := database.ApplyMigrationsSilent(&database.Database{DB: gdb}); err != nil {
-		t.Fatalf("apply migrations: %v", err)
-	}
-
 	cache := &inMemoryCache{}
 	svc := service{Server: &server.Server{
-		DB:             &database.Database{DB: gdb},
+		DB:             dbtest.New(t),
 		Cache:          cache,
 		TracerProvider: noop.NewTracerProvider(),
 	}}
@@ -285,6 +273,14 @@ func TestCalcMonthRevenue(t *testing.T) {
 		}
 	}
 
+	hidden := models.Appointment{UserID: 1, ClinicID: 1, PatientID: 1, BookedAt: time.Date(2026, time.March, 15, 9, 0, 0, 0, mx), Status: models.AppointmentDone, Price: 77700, Token: "tok_revenue_deleted"}
+	if err := gorm.G[models.Appointment](svc.DB.GormDB()).Create(t.Context(), &hidden); err != nil {
+		t.Fatalf("create deleted appointment: %v", err)
+	}
+	if _, err := gorm.G[models.Appointment](svc.DB.GormDB()).Where("id = ?", hidden.ID).Delete(t.Context()); err != nil {
+		t.Fatalf("delete appointment: %v", err)
+	}
+
 	got, err := svc.CalcMonthRevenue(t.Context(), user, now)
 	if err != nil {
 		t.Fatalf("CalcMonthRevenue: %v", err)
@@ -293,5 +289,205 @@ func TestCalcMonthRevenue(t *testing.T) {
 	want := view.DashboardRevenue{Total: 150050, Previous: 140000}
 	if got != want {
 		t.Fatalf("revenue = %+v, want %+v", got, want)
+	}
+}
+
+func TestFavoriteClinic(t *testing.T) {
+	svc, _ := newStatsServiceForTests(t)
+
+	create := func(clinic models.Clinic) models.Clinic {
+		t.Helper()
+		if err := gorm.G[models.Clinic](svc.DB.GormDB()).Create(t.Context(), &clinic); err != nil {
+			t.Fatalf("create clinic %s: %v", clinic.Name, err)
+		}
+		return clinic
+	}
+	create(models.Clinic{UserID: 1, Name: "Older"})
+	create(models.Clinic{UserID: 1, Name: "Newer"})
+	create(models.Clinic{UserID: 2, Name: "Other user's favorite", Favorite: true})
+	removed := create(models.Clinic{UserID: 1, Name: "Deleted favorite", Favorite: true})
+	if _, err := gorm.G[models.Clinic](svc.DB.GormDB()).Where("id = ?", removed.ID).Delete(t.Context()); err != nil {
+		t.Fatalf("delete clinic: %v", err)
+	}
+
+	var (
+		asUser uint
+		got    models.Clinic
+	)
+	app := fiber.New()
+	app.Get("/clinic", func(c fiber.Ctx) error {
+		var err error
+		got, err = svc.FavoriteClinic(c, asUser)
+		if err != nil {
+			return err
+		}
+
+		return c.SendStatus(http.StatusOK)
+	})
+	favorite := func(userID uint) models.Clinic {
+		t.Helper()
+
+		asUser = userID
+		resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/clinic", nil))
+		if err != nil || resp.StatusCode != http.StatusOK {
+			t.Fatalf("FavoriteClinic: response %v, err %v", resp, err)
+		}
+
+		return got
+	}
+
+	if got := favorite(1); got.Name != "Older" {
+		t.Fatalf("without a live favorite got %q, want the oldest clinic %q", got.Name, "Older")
+	}
+
+	live := create(models.Clinic{UserID: 1, Name: "Live favorite", Favorite: true})
+	if got := favorite(1); got.ID != live.ID {
+		t.Fatalf("got %q, want the live favorite %q", got.Name, live.Name)
+	}
+	if got := favorite(3); got.ID != 0 {
+		t.Fatalf("user without clinics got %q, want the zero clinic", got.Name)
+	}
+}
+
+func TestFindAppointmentsBy(t *testing.T) {
+	svc, _ := newStatsServiceForTests(t)
+	clinic := models.Clinic{UserID: 1, Name: "North"}
+	gone := models.Clinic{UserID: 1, Name: "Closed"}
+	for _, c := range []*models.Clinic{&clinic, &gone} {
+		if err := gorm.G[models.Clinic](svc.DB.GormDB()).Create(t.Context(), c); err != nil {
+			t.Fatalf("create clinic: %v", err)
+		}
+	}
+	alma := models.Patient{UserID: 1, Name: "Alma", Age: 30, Phone: "555", Email: "alma@example.com"}
+	bruno := models.Patient{UserID: 1, Name: "Bruno", Age: 40, Phone: "556", Email: "bruno@example.com"}
+	for _, p := range []*models.Patient{&alma, &bruno} {
+		if err := gorm.G[models.Patient](svc.DB.GormDB()).Create(t.Context(), p); err != nil {
+			t.Fatalf("create patient: %v", err)
+		}
+	}
+	if _, err := gorm.G[models.Patient](svc.DB.GormDB()).Where("id = ?", bruno.ID).Delete(t.Context()); err != nil {
+		t.Fatalf("delete patient: %v", err)
+	}
+	if _, err := gorm.G[models.Clinic](svc.DB.GormDB()).Where("id = ?", gone.ID).Delete(t.Context()); err != nil {
+		t.Fatalf("delete clinic: %v", err)
+	}
+
+	create := func(token string, userID uint, c models.Clinic, p models.Patient, bookedAt time.Time, status models.AppointmentStatus) models.Appointment {
+		t.Helper()
+		apnt := models.Appointment{UserID: userID, ClinicID: c.ID, PatientID: p.ID, BookedAt: bookedAt, Status: status, Token: token}
+		if err := gorm.G[models.Appointment](svc.DB.GormDB()).Create(t.Context(), &apnt); err != nil {
+			t.Fatalf("create appointment %s: %v", token, err)
+		}
+		return apnt
+	}
+	confirmed := create("tok_confirmed", 1, clinic, alma, time.Now(), models.AppointmentConfirmed)
+	create("tok_pending", 1, clinic, alma, time.Now(), models.AppointmentPending)
+	deletedPatient := create("tok_deleted_patient", 1, clinic, bruno, time.Now(), models.AppointmentConfirmed)
+	deletedClinic := create("tok_deleted_clinic", 1, gone, alma, time.Now(), models.AppointmentConfirmed)
+	create("tok_other_user", 2, clinic, alma, time.Now(), models.AppointmentConfirmed)
+	create("tok_next_month", 1, clinic, alma, time.Now().AddDate(0, 2, 0), models.AppointmentConfirmed)
+	removed := create("tok_removed", 1, clinic, alma, time.Now(), models.AppointmentConfirmed)
+	if _, err := gorm.G[models.Appointment](svc.DB.GormDB()).Where("id = ?", removed.ID).Delete(t.Context()); err != nil {
+		t.Fatalf("delete appointment: %v", err)
+	}
+
+	byID := func(got []models.Appointment) map[uint]models.Appointment {
+		m := map[uint]models.Appointment{}
+		for _, apnt := range got {
+			m[apnt.ID] = apnt
+		}
+		return m
+	}
+
+	got, err := svc.FindAppointmentsBy(t.Context(), 1, libtime.TimeframeMonth, nil)
+	if err != nil {
+		t.Fatalf("FindAppointmentsBy: %v", err)
+	}
+	rows := byID(got)
+	if len(got) != 4 {
+		t.Fatalf("got %d appointments, want the user's 4 live ones booked this month", len(got))
+	}
+	if _, ok := rows[removed.ID]; ok {
+		t.Errorf("a deleted appointment is listed")
+	}
+	if row := rows[confirmed.ID]; row.Patient.Name != "Alma" || row.Clinic.Name != "North" {
+		t.Errorf("patient %q and clinic %q, want Alma and North", row.Patient.Name, row.Clinic.Name)
+	}
+	if row := rows[deletedPatient.ID]; row.Patient.ID != 0 || row.Clinic.Name != "North" {
+		t.Errorf("deleted patient loaded as %+v, want the zero patient", row.Patient)
+	}
+	if row := rows[deletedClinic.ID]; row.Clinic.ID != 0 || row.Patient.Name != "Alma" {
+		t.Errorf("deleted clinic loaded as %+v, want the zero clinic", row.Clinic)
+	}
+
+	got, err = svc.FindAppointmentsBy(t.Context(), 1, libtime.TimeframeMonth, []models.AppointmentStatus{models.AppointmentPending})
+	if err != nil {
+		t.Fatalf("FindAppointmentsBy pending: %v", err)
+	}
+	if len(got) != 1 || got[0].Status != models.AppointmentPending {
+		t.Fatalf("got %+v, want only the pending appointment", got)
+	}
+
+	got, err = svc.FindAppointmentsBy(t.Context(), 9, libtime.TimeframeMonth, nil)
+	if err != nil || len(got) != 0 {
+		t.Fatalf("user without appointments got %d, %v", len(got), err)
+	}
+}
+
+func TestCalcPatientAndAppointmentStats(t *testing.T) {
+	svc, _ := newStatsServiceForTests(t)
+	user := models.User{ID: 1, UID: "user_1"}
+	lastMonth := time.Now().AddDate(0, -2, 0)
+
+	create := func(userID uint, name string, createdAt time.Time) models.Patient {
+		t.Helper()
+		patient := models.Patient{UserID: userID, Name: name, Age: 30, Phone: "555", Email: name + "@example.com",
+			CreatedAt: createdAt}
+		if err := gorm.G[models.Patient](svc.DB.GormDB()).Create(t.Context(), &patient); err != nil {
+			t.Fatalf("create patient %s: %v", name, err)
+		}
+		return patient
+	}
+	create(1, "old", lastMonth)
+	create(1, "older", lastMonth)
+	create(1, "recent", time.Now())
+	create(2, "other", time.Now())
+	removed := create(1, "removed", time.Now())
+	if _, err := gorm.G[models.Patient](svc.DB.GormDB()).Where("id = ?", removed.ID).Delete(t.Context()); err != nil {
+		t.Fatalf("delete patient: %v", err)
+	}
+
+	got, err := svc.CalcPatientStats(t.Context(), user)
+	if err != nil {
+		t.Fatalf("CalcPatientStats: %v", err)
+	}
+	if want := (view.DashboardStat{Total: 3, Diff: 1}); got != want {
+		t.Fatalf("patient stats = %+v, want %+v", got, want)
+	}
+
+	createAppointment := func(userID uint, token string, createdAt time.Time) models.Appointment {
+		t.Helper()
+		apnt := models.Appointment{UserID: userID, ClinicID: 1, PatientID: 1, BookedAt: time.Now(), Token: token,
+			CreatedAt: createdAt}
+		if err := gorm.G[models.Appointment](svc.DB.GormDB()).Create(t.Context(), &apnt); err != nil {
+			t.Fatalf("create appointment %s: %v", token, err)
+		}
+		return apnt
+	}
+	createAppointment(1, "tok_stat_old", lastMonth)
+	createAppointment(1, "tok_stat_older", lastMonth)
+	createAppointment(1, "tok_stat_recent", time.Now())
+	createAppointment(2, "tok_stat_other", time.Now())
+	gone := createAppointment(1, "tok_stat_removed", lastMonth)
+	if _, err := gorm.G[models.Appointment](svc.DB.GormDB()).Where("id = ?", gone.ID).Delete(t.Context()); err != nil {
+		t.Fatalf("delete appointment: %v", err)
+	}
+
+	gotAppointments, err := svc.CalcAppointmentStats(t.Context(), user)
+	if err != nil {
+		t.Fatalf("CalcAppointmentStats: %v", err)
+	}
+	if want := (view.DashboardStat{Total: 3, Diff: 1}); gotAppointments != want {
+		t.Fatalf("appointment stats = %+v, want %+v", gotAppointments, want)
 	}
 }
