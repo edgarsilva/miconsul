@@ -40,13 +40,13 @@ func newAppDB(pool *sql.DB, options ...ant.Option) (*AppDB, error) {
 	return appDB, nil
 }
 
-// withStdoutLogger logs Ant statements to stdout: every statement with its
-// values in development, only slow and failed ones otherwise.
-func withStdoutLogger(env *appenv.Env) ant.Option {
-	level := slog.LevelWarn
+// withStdoutLogger logs Ant statements to stdout through level: every
+// statement with its values in development, only slow and failed ones otherwise.
+func withStdoutLogger(env *appenv.Env, level *slog.LevelVar) ant.Option {
+	level.Set(slog.LevelWarn)
 	options := []ant.LogOption{ant.SlowThreshold(150 * time.Millisecond)}
 	if env.IsDevelopment() {
-		level = slog.LevelDebug
+		level.Set(slog.LevelDebug)
 		options = append(options, ant.LogValues())
 	}
 

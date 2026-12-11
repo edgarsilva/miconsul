@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"io"
+	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -483,4 +484,33 @@ func captureStdout(t *testing.T, fn func()) string {
 	}
 
 	return string(data)
+}
+
+func TestSetStatementLogLevelKeepsOnlyFailedStatements(t *testing.T) {
+	out := captureStdout(t, func() {
+		db, err := New(&appenv.Env{Environment: appenv.EnvironmentDevelopment, DBPath: filepath.Join(t.TempDir(), "level.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
+		if err != nil {
+			t.Fatalf("new database: %v", err)
+		}
+		defer func() { _ = db.Close() }()
+
+		if err := db.Exec("CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '')").Error; err != nil {
+			t.Fatalf("create table: %v", err)
+		}
+
+		db.SetStatementLogLevel(slog.LevelError)
+		if _, err := ant.Raw[struct{ N int }](db.Ant, "SELECT COUNT(*) AS n FROM things WHERE name = ?", "routine").All(context.Background()); err != nil {
+			t.Fatalf("ant select: %v", err)
+		}
+		if _, err := ant.Raw[struct{ N int }](db.Ant, "SELECT COUNT(*) AS n FROM missing_table WHERE name = ?", "failing").All(context.Background()); err == nil {
+			t.Fatal("expected the select on a missing table to fail")
+		}
+	})
+
+	if strings.Contains(out, "routine") {
+		t.Fatalf("a routine statement was logged at the error level: %q", out)
+	}
+	if !strings.Contains(out, "missing_table") {
+		t.Fatalf("a failed statement was not logged at the error level: %q", out)
+	}
 }

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log"
+	"log/slog"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -30,6 +31,8 @@ type Database struct {
 	*gorm.DB
 	Ant        *AppDB
 	otelLogger otellog.Logger
+
+	statementLevel *slog.LevelVar
 }
 
 // SQLiteOptions maps connection string parameter names to values. A name is
@@ -79,8 +82,9 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 	if err != nil {
 		return nil, fmt.Errorf("database: get sql db handle: %w", err)
 	}
+	statementLevel := &slog.LevelVar{}
 	appDB, err := newAppDB(pool,
-		withStdoutLogger(env),
+		withStdoutLogger(env, statementLevel),
 		withTracer(tracerProvider, env.IsDevelopment(), spanAttrs...),
 		withOtelLogger(otelLogger),
 	)
@@ -92,7 +96,15 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 		DB:         db,
 		Ant:        appDB,
 		otelLogger: otelLogger,
+
+		statementLevel: statementLevel,
 	}, nil
+}
+
+// SetStatementLogLevel sets the lowest level at which Ant statements are logged
+// to stdout: slog.LevelError keeps only failed statements.
+func (d *Database) SetStatementLogLevel(level slog.Level) {
+	d.statementLevel.Set(level)
 }
 
 // configurePool applies the connection pool limits from env to the underlying
