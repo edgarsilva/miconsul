@@ -14,8 +14,10 @@ import (
 	"time"
 
 	"miconsul/internal/lib/appenv"
+	"miconsul/internal/models"
 
 	"github.com/skudra-go/ant"
+	"go.opentelemetry.io/otel/codes"
 	lognoop "go.opentelemetry.io/otel/log/noop"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -195,8 +197,10 @@ func TestNewNamesQuerySpansForTheDatabaseNotTheORM(t *testing.T) {
 			t.Fatalf("span %q orm.name = %q, want gorm", span.Name(), orm)
 		}
 	}
-	if !names["db.Raw"] || !names["db.Query"] {
-		t.Fatalf("expected db.Raw and db.Query spans, got %v", names)
+	for _, want := range []string{"db.query", "db.insert", "db.select"} {
+		if !names[want] {
+			t.Fatalf("expected a %s span, got %v", want, names)
+		}
 	}
 }
 
@@ -512,5 +516,86 @@ func TestSetStatementLogLevelKeepsOnlyFailedStatements(t *testing.T) {
 	}
 	if !strings.Contains(out, "missing_table") {
 		t.Fatalf("a failed statement was not logged at the error level: %q", out)
+	}
+}
+
+func TestGormAndAntNameTheSameStatementTheSame(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+
+	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "same.sqlite")}, lognoop.NewLoggerProvider(), tp, nil)
+	if err != nil {
+		t.Fatalf("new database: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+
+	if err := db.Exec("CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '')").Error; err != nil {
+		t.Fatalf("create table: %v", err)
+	}
+
+	statements := map[string]string{
+		"db.insert": "INSERT INTO things (name) VALUES ('a')",
+		"db.update": "UPDATE things SET name = 'b' WHERE id = 1",
+		"db.select": "SELECT COUNT(*) AS n FROM things",
+		"db.delete": "DELETE FROM things WHERE id = 1",
+		"db.query":  "PRAGMA table_info(things)",
+	}
+	namesFor := func(orm string) map[string]bool {
+		names := map[string]bool{}
+		for _, span := range recorder.Ended() {
+			for _, attr := range span.Attributes() {
+				if string(attr.Key) == "orm.name" && attr.Value.AsString() == orm {
+					names[span.Name()] = true
+				}
+			}
+		}
+
+		return names
+	}
+
+	for _, sql := range statements {
+		if err := db.Exec(sql).Error; err != nil {
+			t.Fatalf("gorm %q: %v", sql, err)
+		}
+		if _, err := ant.Raw[struct{}](db.Ant, sql).Exec(context.Background()); err != nil {
+			t.Fatalf("ant %q: %v", sql, err)
+		}
+	}
+
+	gormNames, antNames := namesFor("gorm"), namesFor("ant")
+	for want := range statements {
+		if !gormNames[want] || !antNames[want] {
+			t.Fatalf("%s: gorm has it %t, ant has it %t (gorm %v, ant %v)", want, gormNames[want], antNames[want], gormNames, antNames)
+		}
+	}
+}
+
+func TestGormNamesAStatementThatFailedBeforeItsSQLWasBuiltAfterItsOperation(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+
+	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "hook.sqlite")}, lognoop.NewLoggerProvider(), tp, nil)
+	if err != nil {
+		t.Fatalf("new database: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+
+	if err := ApplyMigrationsSilent(db); err != nil {
+		t.Fatalf("apply migrations: %v", err)
+	}
+
+	if err := db.Create(&models.Clinic{UserID: 1}).Error; err == nil {
+		t.Fatal("expected the clinic without a name to fail its validation")
+	}
+
+	found := false
+	for _, span := range recorder.Ended() {
+		if span.Status().Code == codes.Error {
+			found = span.Name() == "db.insert"
+			t.Logf("error span %q", span.Name())
+		}
+	}
+	if !found {
+		t.Fatal("no error span named db.insert for the rejected clinic")
 	}
 }
