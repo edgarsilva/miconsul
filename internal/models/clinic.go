@@ -37,7 +37,7 @@ func (c *Clinic) BeforeCreate(tx *gorm.DB) error {
 		return errors.New("invalid data found in clinic record")
 	}
 
-	c.UID = newUID()
+	c.UID = NewUID()
 	return nil
 }
 

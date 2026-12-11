@@ -27,6 +27,6 @@ type Logbook struct {
 }
 
 func (l *Logbook) BeforeCreate(tx *gorm.DB) (err error) {
-	l.UID = newUID()
+	l.UID = NewUID()
 	return nil
 }
