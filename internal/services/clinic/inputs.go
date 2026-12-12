@@ -34,13 +34,6 @@ func (in clinicUpsertInput) hasUnsupportedProfilePic() bool {
 	return in.ProfilePic != nil && !picture.Supported(in.ProfilePic.Filename)
 }
 
-// clinicFormColumns are the columns the clinic form writes, zero values included.
-var clinicFormColumns = []string{
-	"Name", "Email", "Phone", "Price",
-	"Line1", "City", "State", "Country", "Zip",
-	"Whatsapp", "Telegram", "Instagram", "Facebook",
-}
-
 func (in clinicUpsertInput) toClinic(id uint, uid string, userID uint) models.Clinic {
 	return models.Clinic{
 		ID:        id,

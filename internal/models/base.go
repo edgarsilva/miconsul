@@ -6,6 +6,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/skudra-go/ant"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -144,7 +145,7 @@ func GlobalFTS(term string) func(db *gorm.DB) *gorm.DB {
 		}
 		table := stmt.Schema.Table
 
-		phrase := "\"" + strings.ReplaceAll(term, "\"", "\"\"") + "\" *"
+		phrase := globalFTSPhrase(term)
 
 		return db.
 			Joins("INNER JOIN global_search_docs ON global_search_docs.gid = ?", clause.Column{Table: table, Name: "uid"}).
@@ -152,4 +153,32 @@ func GlobalFTS(term string) func(db *gorm.DB) *gorm.DB {
 			Where("global_fts MATCH ?", phrase).
 			Order("bm25(global_fts, 5, 3, 2)")
 	}
+}
+
+// globalSearch limits an Ant query to the rows whose uid matches term in
+// global_search_docs, best match first. term is matched as a literal prefix
+// phrase, so FTS5 query syntax in it has no effect. With an empty term it adds
+// nothing. The uid column is that of the model that calls it.
+func globalSearch[T any](uid *string, term string) func(*ant.Query[T]) *ant.Query[T] {
+	return func(q *ant.Query[T]) *ant.Query[T] {
+		if term == "" {
+			return q
+		}
+
+		phrase := globalFTSPhrase(term)
+		matches := ant.SQLCond(
+			`? IN (SELECT d.gid FROM global_search_docs d JOIN global_fts ON global_fts.rowid = d.id WHERE global_fts MATCH ?)`,
+			ant.Col(uid), phrase,
+		)
+		rank := ant.SQL[float64](
+			`(SELECT bm25(global_fts, 5, 3, 2) FROM global_fts JOIN global_search_docs d ON d.id = global_fts.rowid WHERE d.gid = ? AND global_fts MATCH ?)`,
+			ant.Col(uid), phrase,
+		)
+
+		return q.Where(matches).Order(rank.Asc())
+	}
+}
+
+func globalFTSPhrase(term string) string {
+	return "\"" + strings.ReplaceAll(term, "\"", "\"\"") + "\" *"
 }

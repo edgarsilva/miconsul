@@ -6,13 +6,14 @@ import (
 	"fmt"
 	"mime/multipart"
 
+	"miconsul/internal/database"
 	"miconsul/internal/lib/picture"
 	"miconsul/internal/models"
 
+	"github.com/skudra-go/ant"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
-	"gorm.io/gorm"
 )
 
 const uploadFailedMessage = "Clinic saved, but the picture could not be uploaded, please try again"
@@ -60,13 +61,24 @@ func (s service) attachProfilePic(ctx context.Context, userID uint, clinic model
 	asset.Width = pic.Width
 	asset.Height = pic.Height
 
-	err = s.DB.GormDB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		err := gorm.G[models.Asset](tx).Create(ctx, &asset)
+	err = s.DB.Ant.Tx(ctx, func(tx *database.AppDB) error {
+		err := tx.Assets.Insert(ctx, &asset)
 		if err != nil {
 			return fmt.Errorf("create asset: %w", err)
 		}
 
-		return s.updateClinicProfilePicByID(ctx, tx, userID, clinic.UID, asset.URL())
+		c := ant.Fields[models.Clinic]()
+		rowsAffected, err := tx.Clinics.
+			Where(ant.Eq(&c.UID, clinic.UID), ant.Eq(&c.UserID, userID), ant.IsNull(&c.DeletedAt)).
+			Update(ctx, ant.Set(&c.ProfilePic, asset.URL()))
+		if err != nil {
+			return fmt.Errorf("update clinic profile pic: %w", err)
+		}
+		if rowsAffected != 1 {
+			return ant.ErrNotFound
+		}
+
+		return nil
 	})
 	if err != nil {
 		return clinic.ProfilePic, failSpan(span, fmt.Errorf("record profile pic: %w", err))
