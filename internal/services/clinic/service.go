@@ -4,10 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
+	"time"
+
 	"miconsul/internal/models"
 	"miconsul/internal/server"
-	"strings"
 
+	"github.com/skudra-go/ant"
 	"gorm.io/gorm"
 )
 
@@ -31,34 +34,40 @@ func NewService(s *server.Server) (service, error) {
 	}, nil
 }
 
+// TakeClinicByID returns the user's clinic with uid clinicID, or ant.ErrNotFound.
 func (s service) TakeClinicByID(ctx context.Context, userID uint, clinicID string) (models.Clinic, error) {
 	clinicID = strings.TrimSpace(clinicID)
 	if clinicID == "" {
 		return models.Clinic{}, ErrIDRequired
 	}
 
-	clinic, err := gorm.G[models.Clinic](s.DB.GormDB()).
-		Where("uid = ? AND user_id = ?", clinicID, userID).
-		Take(ctx)
+	c := ant.Fields[models.Clinic]()
+	clinic, err := s.DB.Ant.Clinics.
+		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID), ant.IsNull(&c.DeletedAt)).
+		First(ctx)
 	if err != nil {
-		return models.Clinic{}, err
+		return models.Clinic{}, fmt.Errorf("take clinic: %w", err)
 	}
 
-	return clinic, nil
+	return *clinic, nil
 }
 
 func (s service) FindClinicsBySearchTerm(ctx context.Context, cu models.User, searchTerm string) ([]models.Clinic, error) {
-	clinics := []models.Clinic{}
 	searchTerm = strings.TrimSpace(searchTerm)
 
-	err := s.DB.WithContext(ctx).
-		Model(&cu).
-		Scopes(models.GlobalFTS(searchTerm)).
+	c := ant.Fields[models.Clinic]()
+	rows, err := s.DB.Ant.Clinics.
+		Where(ant.Eq(&c.UserID, cu.ID), ant.IsNull(&c.DeletedAt)).
+		Scope(c.Matching(searchTerm)).
 		Limit(QUERY_LIMIT).
-		Association("Clinics").
-		Find(&clinics)
+		All(ctx)
 	if err != nil {
-		return []models.Clinic{}, err
+		return []models.Clinic{}, fmt.Errorf("find clinics by search term: %w", err)
+	}
+
+	clinics := make([]models.Clinic, 0, len(rows))
+	for _, row := range rows {
+		clinics = append(clinics, *row)
 	}
 
 	return clinics, nil
@@ -69,8 +78,20 @@ func (s service) CreateClinic(ctx context.Context, clinic *models.Clinic) error 
 	if err != nil {
 		return err
 	}
+	if clinic.UserID == 0 {
+		return fmt.Errorf("%w: user is required", ErrInvalidClinic)
+	}
+	if err := clinic.IsValid(); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidClinic, err)
+	}
 
-	return gorm.G[models.Clinic](s.DB.GormDB()).Create(ctx, clinic)
+	clinic.UID = models.NewUID()
+	err = s.DB.Ant.Clinics.Insert(ctx, clinic)
+	if err != nil {
+		return fmt.Errorf("create clinic: %w", err)
+	}
+
+	return nil
 }
 
 // UpdateClinicByID writes the clinic form's columns, so cleared fields save as
@@ -89,12 +110,12 @@ func (s service) UpdateClinicByID(ctx context.Context, userID uint, clinicID str
 		return fmt.Errorf("%w: %w", ErrInvalidClinic, err)
 	}
 
-	rowsAffected, err := gorm.G[models.Clinic](s.DB.GormDB()).
-		Where("uid = ? AND user_id = ?", clinicID, userID).
-		Select(clinicFormColumns[0], clinicFormColumns[1:]).
-		Updates(ctx, clinic)
+	c := ant.Fields[models.Clinic]()
+	rowsAffected, err := s.DB.Ant.Clinics.
+		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID), ant.IsNull(&c.DeletedAt)).
+		Update(ctx, clinicFormAssignments(clinic)...)
 	if err != nil {
-		return err
+		return fmt.Errorf("update clinic: %w", err)
 	}
 	if rowsAffected == 1 {
 		return nil
@@ -105,7 +126,7 @@ func (s service) UpdateClinicByID(ctx context.Context, userID uint, clinicID str
 		return err
 	}
 	if !exists {
-		return gorm.ErrRecordNotFound
+		return ant.ErrNotFound
 	}
 
 	return nil
@@ -118,13 +139,10 @@ func (s service) UpdateClinicProfilePic(ctx context.Context, userID uint, clinic
 		return ErrIDRequired
 	}
 
-	return s.updateClinicProfilePicByID(ctx, s.DB.GormDB(), userID, clinicID, path)
-}
-
-func (s service) updateClinicProfilePicByID(ctx context.Context, db *gorm.DB, userID uint, clinicID string, path string) error {
-	rowsAffected, err := gorm.G[models.Clinic](db).
-		Where("uid = ? AND user_id = ?", clinicID, userID).
-		Update(ctx, "profile_pic", path)
+	c := ant.Fields[models.Clinic]()
+	rowsAffected, err := s.DB.Ant.Clinics.
+		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID), ant.IsNull(&c.DeletedAt)).
+		Update(ctx, ant.Set(&c.ProfilePic, path))
 	if err != nil {
 		return fmt.Errorf("update clinic profile pic: %w", err)
 	}
@@ -137,26 +155,30 @@ func (s service) updateClinicProfilePicByID(ctx context.Context, db *gorm.DB, us
 		return err
 	}
 	if !exists {
-		return gorm.ErrRecordNotFound
+		return ant.ErrNotFound
 	}
 
 	return nil
 }
 
+// DeleteClinicByID soft-deletes the user's clinic: the row stays with its
+// deleted_at set.
 func (s service) DeleteClinicByID(ctx context.Context, userID uint, clinicID string) error {
 	clinicID = strings.TrimSpace(clinicID)
 	if clinicID == "" {
 		return ErrIDRequired
 	}
 
-	rowsAffected, err := gorm.G[models.Clinic](s.DB.GormDB()).
-		Where("uid = ? AND user_id = ?", clinicID, userID).
-		Delete(ctx)
+	c := ant.Fields[models.Clinic]()
+	deletedAt := gorm.DeletedAt{Time: time.Now().UTC(), Valid: true}
+	rowsAffected, err := s.DB.Ant.Clinics.
+		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID), ant.IsNull(&c.DeletedAt)).
+		Update(ctx, ant.Set(&c.DeletedAt, deletedAt))
 	if err != nil {
-		return err
+		return fmt.Errorf("delete clinic: %w", err)
 	}
 	if rowsAffected != 1 {
-		return gorm.ErrRecordNotFound
+		return ant.ErrNotFound
 	}
 
 	return nil
@@ -168,16 +190,37 @@ func (s service) clinicExistsByID(ctx context.Context, userID uint, clinicID str
 		return false, ErrIDRequired
 	}
 
-	var count int64
-	err := s.DB.WithContext(ctx).
-		Model(&models.Clinic{}).
-		Where("uid = ? AND user_id = ?", clinicID, userID).
-		Count(&count).Error
+	c := ant.Fields[models.Clinic]()
+	exists, err := s.DB.Ant.Clinics.
+		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID), ant.IsNull(&c.DeletedAt)).
+		Exists(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("check clinic exists: %w", err)
 	}
 
-	return count > 0, nil
+	return exists, nil
+}
+
+// clinicFormAssignments returns the columns the clinic form writes, zero values
+// included.
+func clinicFormAssignments(clinic models.Clinic) []ant.Assignment {
+	c := ant.Fields[models.Clinic]()
+
+	return []ant.Assignment{
+		ant.Set(&c.Name, clinic.Name),
+		ant.Set(&c.Email, clinic.Email),
+		ant.Set(&c.Phone, clinic.Phone),
+		ant.Set(&c.Price, clinic.Price),
+		ant.Set(&c.Line1, clinic.Line1),
+		ant.Set(&c.City, clinic.City),
+		ant.Set(&c.State, clinic.State),
+		ant.Set(&c.Country, clinic.Country),
+		ant.Set(&c.Zip, clinic.Zip),
+		ant.Set(&c.Whatsapp, clinic.Whatsapp),
+		ant.Set(&c.Telegram, clinic.Telegram),
+		ant.Set(&c.Instagram, clinic.Instagram),
+		ant.Set(&c.Facebook, clinic.Facebook),
+	}
 }
 
 func normalizeClinic(clinic *models.Clinic) error {

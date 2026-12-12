@@ -10,7 +10,7 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/gofiber/fiber/v3"
-	"gorm.io/gorm"
+	"github.com/skudra-go/ant"
 )
 
 const (
@@ -51,7 +51,7 @@ func (s *service) HandleEditPage(c fiber.Ctx) error {
 	if errors.Is(err, ErrIDRequired) {
 		return s.RedirectWithToast(c, "/clinics", "Failed to load clinic without ID", view.LevelError)
 	}
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return fiber.ErrNotFound
 	}
 	if err != nil {
@@ -105,7 +105,7 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 	if errors.Is(err, ErrIDRequired) {
 		return s.RedirectWithToast(c, "/clinics", "Can't update without an id", view.LevelError)
 	}
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return fiber.ErrNotFound
 	}
 	if err != nil {
@@ -130,7 +130,7 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 		clinic.SetFieldError("name", "Name can't be blank")
 		return s.respondWithClinicToast(c, clinic, "Clinic name can't be blank", view.LevelWarning)
 	}
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/clinics", "Clinic does not exist", view.LevelWarning)
 	}
 	if err != nil {
@@ -160,7 +160,7 @@ func (s *service) HandleDelete(c fiber.Ctx) error {
 	if errors.Is(err, ErrIDRequired) {
 		return s.RedirectWithToast(c, "/clinics", "Can't delete without an id", view.LevelError)
 	}
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return fiber.ErrNotFound
 	}
 	if err != nil {

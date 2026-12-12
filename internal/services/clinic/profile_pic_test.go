@@ -16,6 +16,7 @@ import (
 	"miconsul/internal/models"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/skudra-go/ant"
 	"gorm.io/gorm"
 )
 
@@ -163,5 +164,48 @@ func TestUploadFailureMessage(t *testing.T) {
 	}
 	if got := uploadFailureMessage(errors.New("store down"), "fallback"); got != "fallback" {
 		t.Fatalf("other message = %q, want fallback", got)
+	}
+}
+
+func TestAttachProfilePicRollsBackTheAssetWhenTheClinicIsMissing(t *testing.T) {
+	t.Chdir(t.TempDir())
+	svc, user := newClinicServiceForTests(t)
+
+	runClinicCtx(t, "logo.png", testPNG(t, 4, 4), func(c fiber.Ctx) {
+		upload, _ := c.FormFile("profilePic")
+		_, err := svc.attachProfilePic(c.Context(), user.ID, models.Clinic{ID: 99, UID: "missing"}, upload)
+		if !errors.Is(err, ant.ErrNotFound) {
+			t.Fatalf("attachProfilePic = %v, want ant.ErrNotFound", err)
+		}
+	})
+
+	rows, err := gorm.G[models.Asset](svc.DB.GormDB()).Find(t.Context())
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("assets = %d, %v, want none after the rollback", len(rows), err)
+	}
+}
+
+func TestAttachProfilePicRollsBackTheAssetWhenTheClinicIsDeleted(t *testing.T) {
+	t.Chdir(t.TempDir())
+	svc, user := newClinicServiceForTests(t)
+	clinic := models.Clinic{UserID: user.ID, Name: "Closed"}
+	if err := svc.CreateClinic(t.Context(), &clinic); err != nil {
+		t.Fatalf("seed clinic: %v", err)
+	}
+	if err := svc.DeleteClinicByID(t.Context(), user.ID, clinic.UID); err != nil {
+		t.Fatalf("delete clinic: %v", err)
+	}
+
+	runClinicCtx(t, "logo.png", testPNG(t, 4, 4), func(c fiber.Ctx) {
+		upload, _ := c.FormFile("profilePic")
+		_, err := svc.attachProfilePic(c.Context(), user.ID, clinic, upload)
+		if !errors.Is(err, ant.ErrNotFound) {
+			t.Fatalf("attachProfilePic = %v, want ant.ErrNotFound", err)
+		}
+	})
+
+	rows, err := gorm.G[models.Asset](svc.DB.GormDB()).Find(t.Context())
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("assets = %d, %v, want none after the rollback", len(rows), err)
 	}
 }
