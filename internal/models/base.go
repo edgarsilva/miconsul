@@ -157,12 +157,12 @@ func GlobalFTS(term string) func(db *gorm.DB) *gorm.DB {
 
 // globalSearch limits an Ant query to the rows whose uid matches term in
 // global_search_docs, best match first. term is matched as a literal prefix
-// phrase, so FTS5 query syntax in it has no effect. An empty term keeps every
-// row, newest first. The columns are those of the model that calls it.
-func globalSearch[T any](uid *string, createdAt *time.Time, term string) func(*ant.Query[T]) *ant.Query[T] {
+// phrase, so FTS5 query syntax in it has no effect. With an empty term it adds
+// nothing. The uid column is that of the model that calls it.
+func globalSearch[T any](uid *string, term string) func(*ant.Query[T]) *ant.Query[T] {
 	return func(q *ant.Query[T]) *ant.Query[T] {
 		if term == "" {
-			return q.Order(ant.Col(createdAt).Desc())
+			return q
 		}
 
 		phrase := globalFTSPhrase(term)

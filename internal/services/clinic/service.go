@@ -59,6 +59,9 @@ func (s service) FindClinicsBySearchTerm(ctx context.Context, cu models.User, se
 	rows, err := s.DB.Ant.Clinics.
 		Where(ant.Eq(&c.UserID, cu.ID), ant.IsNull(&c.DeletedAt)).
 		Scope(c.Matching(searchTerm)).
+		When(searchTerm == "", func(q *ant.Query[models.Clinic]) *ant.Query[models.Clinic] {
+			return q.OrderByDesc(&c.CreatedAt)
+		}).
 		Limit(QUERY_LIMIT).
 		All(ctx)
 	if err != nil {

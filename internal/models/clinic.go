@@ -55,13 +55,12 @@ func (c *Clinic) IsValid() error {
 }
 
 // Matching limits a clinic query to the clinics that match term in the global
-// search, best match first; with an empty term it keeps every clinic, newest
-// first. It does not read its receiver; call it on any Clinic, such as the
-// probe from ant.Fields.
+// search, best match first; with an empty term it adds nothing. It does not
+// read its receiver; call it on any Clinic, such as the probe from ant.Fields.
 func (Clinic) Matching(term string) func(*ant.Query[Clinic]) *ant.Query[Clinic] {
 	c := ant.Fields[Clinic]()
 
-	return globalSearch[Clinic](&c.UID, &c.CreatedAt, term)
+	return globalSearch[Clinic](&c.UID, term)
 }
 
 func (c Clinic) AvatarPic() string {
