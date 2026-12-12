@@ -12,6 +12,7 @@ import (
 	"miconsul/internal/models"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/skudra-go/ant"
 	"gorm.io/gorm"
 )
 
@@ -135,8 +136,8 @@ func TestTakePatientByIDNotFound(t *testing.T) {
 	svc, user := newPatientServiceForTests(t)
 
 	_, err := svc.TakePatientByID(t.Context(), user.ID, "missing")
-	if err == nil || !errors.Is(err, gorm.ErrRecordNotFound) {
-		t.Fatalf("expected gorm not found for missing patient, got %v", err)
+	if err == nil || !errors.Is(err, ant.ErrNotFound) {
+		t.Fatalf("expected ant not found for missing patient, got %v", err)
 	}
 }
 
@@ -214,7 +215,8 @@ func TestHandleRemovePicKeepsTheAsset(t *testing.T) {
 	if err := gorm.G[models.Asset](svc.DB.GormDB()).Create(t.Context(), &asset); err != nil {
 		t.Fatalf("create asset: %v", err)
 	}
-	if err := svc.UpdatePatientProfilePic(t.Context(), user.ID, seed.UID, asset.URL()); err != nil {
+	p := ant.Fields[models.Patient]()
+	if _, err := svc.DB.Ant.Patients.Where(ant.Eq(&p.UID, seed.UID)).Update(t.Context(), ant.Set(&p.ProfilePic, asset.URL())); err != nil {
 		t.Fatalf("attach picture: %v", err)
 	}
 

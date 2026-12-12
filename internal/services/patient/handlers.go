@@ -10,7 +10,7 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/gofiber/fiber/v3"
-	"gorm.io/gorm"
+	"github.com/skudra-go/ant"
 )
 
 const (
@@ -24,7 +24,7 @@ func (s *service) HandleIndexPage(c fiber.Ctx) error {
 
 	vc := view.NewCtx(c)
 
-	patients, err := s.FindRecentPatientsByUser(c.Context(), cu, QUERY_LIMIT)
+	patients, err := s.FindPatientsBySearchTerm(c.Context(), cu, "", QUERY_LIMIT)
 	if err != nil {
 		return s.RedirectWithToast(c, "/patients", "Failed to load patients", view.LevelError)
 	}
@@ -46,7 +46,7 @@ func (s *service) HandleIndexSearch(c fiber.Ctx) error {
 	}
 
 	cu := s.CurrentUser(c)
-	patients, err := s.SearchPatientsByUser(c.Context(), cu, searchTerm, QUERY_LIMIT)
+	patients, err := s.FindPatientsBySearchTerm(c.Context(), cu, searchTerm, QUERY_LIMIT)
 	if err != nil {
 		c.Status(fiber.StatusInternalServerError)
 		return view.Render(c, view.CmpSearchFailedToast())
@@ -80,7 +80,7 @@ func (s *service) HandleEditPage(c fiber.Ctx) error {
 	if errors.Is(err, ErrIDRequired) {
 		return s.RedirectWithToast(c, "/patients", "That patient does not exist", view.LevelWarning)
 	}
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/patients", "Patient does not exist", view.LevelWarning)
 	}
 	if err != nil {
@@ -147,7 +147,7 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 	}
 
 	existingPatient, findErr := s.TakePatientByID(c.Context(), cu.ID, patientID)
-	if errors.Is(findErr, gorm.ErrRecordNotFound) {
+	if errors.Is(findErr, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/patients", "Patient does not exist", view.LevelWarning)
 	}
 	if findErr != nil {
@@ -171,7 +171,7 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 	if errors.Is(err, ErrIDRequired) {
 		return s.RedirectWithToast(c, "/patients", "Can't update without an id", view.LevelError)
 	}
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/patients", "Patient does not exist", view.LevelWarning)
 	}
 	if err != nil {
@@ -210,7 +210,7 @@ func (s *service) HandleRemovePic(c fiber.Ctx) error {
 	}
 
 	patient, err := s.TakePatientByID(c.Context(), cu.ID, patientID)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/patients", "Patient does not exist", view.LevelWarning)
 	}
 	if err != nil {
@@ -221,7 +221,7 @@ func (s *service) HandleRemovePic(c fiber.Ctx) error {
 	if errors.Is(err, ErrIDRequired) {
 		return s.RedirectWithToast(c, "/patients", "Can't remove profile picture without an id", view.LevelError)
 	}
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/patients", "Patient does not exist", view.LevelWarning)
 	}
 	if err != nil {
@@ -248,7 +248,7 @@ func (s *service) HandleDelete(c fiber.Ctx) error {
 	if errors.Is(err, ErrIDRequired) {
 		return s.RedirectWithToast(c, "/patients", "Can't delete without an id", view.LevelError)
 	}
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/patients", "Patient does not exist", view.LevelWarning)
 	}
 	if err != nil {

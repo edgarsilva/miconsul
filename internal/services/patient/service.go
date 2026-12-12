@@ -11,6 +11,7 @@ import (
 	"miconsul/internal/models"
 	"miconsul/internal/server"
 
+	"github.com/skudra-go/ant"
 	"gorm.io/gorm"
 )
 
@@ -36,47 +37,45 @@ func NewService(s *server.Server) (service, error) {
 	}, nil
 }
 
+// TakePatientByID returns the user's patient with uid patientID, or ant.ErrNotFound.
 func (s service) TakePatientByID(ctx context.Context, userID uint, patientID string) (models.Patient, error) {
 	patientID = strings.TrimSpace(patientID)
 	if patientID == "" {
 		return models.Patient{}, ErrIDRequired
 	}
 
-	return gorm.G[models.Patient](s.DB.GormDB()).
-		Where("uid = ? AND user_id = ?", patientID, userID).
-		Take(ctx)
+	p := ant.Fields[models.Patient]()
+	patient, err := s.DB.Ant.Patients.
+		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID), ant.IsNull(&p.DeletedAt)).
+		First(ctx)
+	if err != nil {
+		return models.Patient{}, fmt.Errorf("take patient: %w", err)
+	}
+
+	return *patient, nil
 }
 
-func (s service) FindRecentPatientsByUser(ctx context.Context, cu models.User, limit int) ([]models.Patient, error) {
-	patients := []models.Patient{}
-	err := s.DB.WithContext(ctx).
-		Model(&cu).
-		Order("created_at desc").
+// FindPatientsBySearchTerm returns up to limit of the user's patients: the best
+// matches for searchTerm, or the newest when searchTerm is empty.
+func (s service) FindPatientsBySearchTerm(ctx context.Context, cu models.User, searchTerm string, limit int) ([]models.Patient, error) {
+	searchTerm = strings.TrimSpace(searchTerm)
+
+	p := ant.Fields[models.Patient]()
+	rows, err := s.DB.Ant.Patients.
+		Where(ant.Eq(&p.UserID, cu.ID), ant.IsNull(&p.DeletedAt)).
+		Scope(p.Matching(searchTerm)).
+		When(searchTerm == "", func(q *ant.Query[models.Patient]) *ant.Query[models.Patient] {
+			return q.OrderByDesc(&p.CreatedAt)
+		}).
 		Limit(limit).
-		Association("Patients").
-		Find(&patients)
-
+		All(ctx)
 	if err != nil {
-		return []models.Patient{}, err
+		return []models.Patient{}, fmt.Errorf("find patients by search term: %w", err)
 	}
 
-	return patients, nil
-}
-
-func (s service) SearchPatientsByUser(ctx context.Context, cu models.User, query string, limit int) ([]models.Patient, error) {
-	query = strings.TrimSpace(query)
-	patients := []models.Patient{}
-
-	dbquery := s.DB.WithContext(ctx).Model(&cu)
-	if query != "" {
-		dbquery.Scopes(models.GlobalFTS(query))
-	} else {
-		dbquery.Order("created_at desc")
-	}
-
-	err := dbquery.Limit(limit).Association("Patients").Find(&patients)
-	if err != nil {
-		return []models.Patient{}, err
+	patients := make([]models.Patient, 0, len(rows))
+	for _, row := range rows {
+		patients = append(patients, *row)
 	}
 
 	return patients, nil
@@ -96,21 +95,26 @@ func (s service) FindLastAppointmentsByPatient(ctx context.Context, userID uint,
 		patientIDs[i] = patient.ID
 	}
 
-	rows := []struct {
-		PatientID uint
-		BookedAt  time.Time
-	}{}
-	err := gorm.G[models.Appointment](s.DB.GormDB()).
-		Select("patient_id, booked_at").
-		Where("user_id = ? AND patient_id IN ? AND status = ?", userID, patientIDs, models.AppointmentDone).
-		Where(`booked_at = (
+	a := ant.Fields[models.Appointment]()
+	latest := ant.SQLCond(
+		`? = (
 			SELECT MAX(latest.booked_at) FROM appointments AS latest
 			WHERE latest.user_id = appointments.user_id
 				AND latest.patient_id = appointments.patient_id
 				AND latest.status = appointments.status
 				AND latest.deleted_at IS NULL
-		)`).
-		Scan(ctx, &rows)
+		)`,
+		ant.Col(&a.BookedAt),
+	)
+	rows, err := s.DB.Ant.Appointments.
+		Where(
+			ant.Eq(&a.UserID, userID),
+			ant.In(&a.PatientID, patientIDs...),
+			ant.Eq(&a.Status, models.AppointmentDone),
+			ant.IsNull(&a.DeletedAt),
+			latest,
+		).
+		All(ctx)
 	if err != nil {
 		return lastAppointments, fmt.Errorf("find last done appointments: %w", err)
 	}
@@ -127,8 +131,20 @@ func (s service) CreatePatient(ctx context.Context, patient *models.Patient) err
 	if err != nil {
 		return err
 	}
+	if patient.UserID == 0 {
+		return fmt.Errorf("%w: user is required", ErrInvalidPatient)
+	}
+	if err := patient.IsValid(); err != nil {
+		return fmt.Errorf("%w: %w", ErrInvalidPatient, err)
+	}
 
-	return gorm.G[models.Patient](s.DB.GormDB()).Create(ctx, patient)
+	patient.UID = models.NewUID()
+	err = s.DB.Ant.Patients.Insert(ctx, patient)
+	if err != nil {
+		return fmt.Errorf("create patient: %w", err)
+	}
+
+	return nil
 }
 
 // UpdatePatientByID writes the patient form's columns, so cleared fields save as
@@ -146,12 +162,12 @@ func (s service) UpdatePatientByID(ctx context.Context, userID uint, patientID s
 		return fmt.Errorf("%w: %w", ErrInvalidPatient, err)
 	}
 
-	rowsAffected, err := gorm.G[models.Patient](s.DB.GormDB()).
-		Where("uid = ? AND user_id = ?", patientID, userID).
-		Select(patientFormColumns[0], patientFormColumns[1:]).
-		Updates(ctx, patient)
+	p := ant.Fields[models.Patient]()
+	rowsAffected, err := s.DB.Ant.Patients.
+		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID), ant.IsNull(&p.DeletedAt)).
+		Update(ctx, patientFormAssignments(patient)...)
 	if err != nil {
-		return err
+		return fmt.Errorf("update patient: %w", err)
 	}
 	if rowsAffected == 1 {
 		return nil
@@ -162,51 +178,48 @@ func (s service) UpdatePatientByID(ctx context.Context, userID uint, patientID s
 		return err
 	}
 	if !exists {
-		return gorm.ErrRecordNotFound
+		return ant.ErrNotFound
 	}
 
 	return nil
 }
 
+// DeletePatientByID soft-deletes the user's patient: the row stays with its
+// deleted_at set.
 func (s service) DeletePatientByID(ctx context.Context, userID uint, patientID string) error {
 	patientID = strings.TrimSpace(patientID)
 	if patientID == "" {
 		return ErrIDRequired
 	}
 
-	rowsAffected, err := gorm.G[models.Patient](s.DB.GormDB()).
-		Where("uid = ? AND user_id = ?", patientID, userID).
-		Delete(ctx)
+	p := ant.Fields[models.Patient]()
+	deletedAt := gorm.DeletedAt{Time: time.Now().UTC(), Valid: true}
+	rowsAffected, err := s.DB.Ant.Patients.
+		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID), ant.IsNull(&p.DeletedAt)).
+		Update(ctx, ant.Set(&p.DeletedAt, deletedAt))
 	if err != nil {
-		return err
+		return fmt.Errorf("delete patient: %w", err)
 	}
 	if rowsAffected != 1 {
-		return gorm.ErrRecordNotFound
+		return ant.ErrNotFound
 	}
 
 	return nil
 }
 
+// ClearPatientProfilePic empties the patient's profile picture path.
 func (s service) ClearPatientProfilePic(ctx context.Context, userID uint, patientID string) error {
-	return s.UpdatePatientProfilePic(ctx, userID, patientID, "")
-}
-
-// UpdatePatientProfilePic sets the patient's profile picture path.
-func (s service) UpdatePatientProfilePic(ctx context.Context, userID uint, patientID string, path string) error {
 	patientID = strings.TrimSpace(patientID)
 	if patientID == "" {
 		return ErrIDRequired
 	}
 
-	return s.updatePatientProfilePicByID(ctx, s.DB.GormDB(), userID, patientID, path)
-}
-
-func (s service) updatePatientProfilePicByID(ctx context.Context, db *gorm.DB, userID uint, patientID string, path string) error {
-	rowsAffected, err := gorm.G[models.Patient](db).
-		Where("uid = ? AND user_id = ?", patientID, userID).
-		Update(ctx, "profile_pic", path)
+	p := ant.Fields[models.Patient]()
+	rowsAffected, err := s.DB.Ant.Patients.
+		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID), ant.IsNull(&p.DeletedAt)).
+		Update(ctx, ant.Set(&p.ProfilePic, ""))
 	if err != nil {
-		return fmt.Errorf("update patient profile pic: %w", err)
+		return fmt.Errorf("clear patient profile pic: %w", err)
 	}
 	if rowsAffected == 1 {
 		return nil
@@ -217,7 +230,7 @@ func (s service) updatePatientProfilePicByID(ctx context.Context, db *gorm.DB, u
 		return err
 	}
 	if !exists {
-		return gorm.ErrRecordNotFound
+		return ant.ErrNotFound
 	}
 
 	return nil
@@ -229,27 +242,42 @@ func (s service) patientExistsByID(ctx context.Context, userID uint, patientID s
 		return false, ErrIDRequired
 	}
 
-	var count int64
-	err := s.DB.WithContext(ctx).
-		Model(&models.Patient{}).
-		Where("uid = ? AND user_id = ?", patientID, userID).
-		Count(&count).Error
+	p := ant.Fields[models.Patient]()
+	exists, err := s.DB.Ant.Patients.
+		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID), ant.IsNull(&p.DeletedAt)).
+		Exists(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("check patient exists: %w", err)
 	}
 
-	return count > 0, nil
+	return exists, nil
 }
 
-// CreatePatientsInBatches inserts patients in batches of batchSize. Each batch
-// commits on its own, so a failure leaves earlier batches in place.
-func (s service) CreatePatientsInBatches(ctx context.Context, patients []models.Patient, batchSize int) (int64, error) {
-	result := s.DB.WithContext(ctx).CreateInBatches(&patients, batchSize)
-	if result.Error != nil {
-		return 0, result.Error
-	}
+// patientFormAssignments returns the columns the patient form writes, zero
+// values included.
+func patientFormAssignments(patient models.Patient) []ant.Assignment {
+	p := ant.Fields[models.Patient]()
 
-	return result.RowsAffected, nil
+	return []ant.Assignment{
+		ant.Set(&p.Name, patient.Name),
+		ant.Set(&p.Email, patient.Email),
+		ant.Set(&p.Phone, patient.Phone),
+		ant.Set(&p.Age, patient.Age),
+		ant.Set(&p.Ocupation, patient.Ocupation),
+		ant.Set(&p.FamilyHistory, patient.FamilyHistory),
+		ant.Set(&p.MedicalBackground, patient.MedicalBackground),
+		ant.Set(&p.Notes, patient.Notes),
+		ant.Set(&p.Line1, patient.Line1),
+		ant.Set(&p.City, patient.City),
+		ant.Set(&p.State, patient.State),
+		ant.Set(&p.Country, patient.Country),
+		ant.Set(&p.Zip, patient.Zip),
+		ant.Set(&p.EnableNotifications, patient.EnableNotifications),
+		ant.Set(&p.ViaEmail, patient.ViaEmail),
+		ant.Set(&p.ViaWhatsapp, patient.ViaWhatsapp),
+		ant.Set(&p.ViaTelegram, patient.ViaTelegram),
+		ant.Set(&p.ViaMessenger, patient.ViaMessenger),
+	}
 }
 
 func normalizePatient(patient *models.Patient) error {
