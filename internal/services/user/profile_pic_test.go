@@ -157,16 +157,13 @@ func TestUploadFailureMessageKeepsTheFallbackForOtherFailures(t *testing.T) {
 	}
 }
 
-func TestRecordProfilePicRollsBackTheAssetWhenTheUserIsMissing(t *testing.T) {
+func TestAttachProfilePicRollsBackTheAssetWhenTheUserIsMissing(t *testing.T) {
 	svc, user := newUserServiceForTests(t)
-	asset, err := user.NewProfilePicAsset(".png")
-	if err != nil {
-		t.Fatalf("new profile pic asset: %v", err)
-	}
+	user.ID += 100
 
-	err = svc.recordProfilePic(t.Context(), user.ID+100, &asset)
+	_, err := svc.attachProfilePic(t.Context(), user, pictureUpload(t, "me.png", testPNG(t, 5, 5)))
 	if !errors.Is(err, ant.ErrNotFound) {
-		t.Fatalf("recordProfilePic = %v, want ant.ErrNotFound", err)
+		t.Fatalf("attachProfilePic = %v, want ant.ErrNotFound", err)
 	}
 
 	rows, err := gorm.G[models.Asset](svc.DB.GormDB()).Find(t.Context())

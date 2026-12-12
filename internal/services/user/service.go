@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"strings"
 
-	"miconsul/internal/database"
 	"miconsul/internal/models"
 	"miconsul/internal/server"
 
@@ -124,29 +123,6 @@ func (s service) RemoveProfilePicByUID(ctx context.Context, userUID string) (mod
 	}
 
 	return s.TakeUserByUID(ctx, userUID)
-}
-
-// recordProfilePic inserts asset and points the user's profile picture at it,
-// both in one transaction.
-func (s service) recordProfilePic(ctx context.Context, userID uint, asset *models.Asset) error {
-	return s.DB.Ant.Tx(ctx, func(tx *database.AppDB) error {
-		if err := tx.Assets.Insert(ctx, asset); err != nil {
-			return fmt.Errorf("create asset: %w", err)
-		}
-
-		u := ant.Fields[models.User]()
-		rowsAffected, err := tx.Users.
-			Where(ant.Eq(&u.ID, userID)).
-			Update(ctx, ant.Set(&u.ProfilePic, asset.URL()))
-		if err != nil {
-			return fmt.Errorf("update user profile pic: %w", err)
-		}
-		if rowsAffected != 1 {
-			return ant.ErrNotFound
-		}
-
-		return nil
-	})
 }
 
 // userProfileAssignments returns the columns UpdateUserProfileByUID writes. Name
