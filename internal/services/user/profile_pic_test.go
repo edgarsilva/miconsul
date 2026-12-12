@@ -13,6 +13,7 @@ import (
 	"miconsul/internal/lib/picture"
 	"miconsul/internal/models"
 
+	"github.com/skudra-go/ant"
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -153,5 +154,20 @@ func TestAttachProfilePicRejectsAFakePictureAsUnsupported(t *testing.T) {
 func TestUploadFailureMessageKeepsTheFallbackForOtherFailures(t *testing.T) {
 	if got := uploadFailureMessage(errors.New("store down"), uploadFailedMessage); got != uploadFailedMessage {
 		t.Fatalf("message = %q, want %q", got, uploadFailedMessage)
+	}
+}
+
+func TestAttachProfilePicRollsBackTheAssetWhenTheUserIsMissing(t *testing.T) {
+	svc, user := newUserServiceForTests(t)
+	user.ID += 100
+
+	_, err := svc.attachProfilePic(t.Context(), user, pictureUpload(t, "me.png", testPNG(t, 5, 5)))
+	if !errors.Is(err, ant.ErrNotFound) {
+		t.Fatalf("attachProfilePic = %v, want ant.ErrNotFound", err)
+	}
+
+	rows, err := gorm.G[models.Asset](svc.DB.GormDB()).Find(t.Context())
+	if err != nil || len(rows) != 0 {
+		t.Fatalf("assets = %d, %v, want none after the rollback", len(rows), err)
 	}
 }

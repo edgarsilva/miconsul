@@ -14,7 +14,7 @@ import (
 	"github.com/a-h/templ"
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/log"
-	"gorm.io/gorm"
+	"github.com/skudra-go/ant"
 )
 
 const (
@@ -69,7 +69,7 @@ func (s *service) HandleEditPage(c fiber.Ctx) error {
 		return s.Redirect(c, "/")
 	}
 	user, err := s.TakeUserByUID(c.Context(), userID)
-	if errors.Is(err, ErrIDRequired) || errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ErrIDRequired) || errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/admin/users", "User does not exist", view.LevelWarning)
 	}
 	if err != nil {
@@ -85,7 +85,7 @@ func (s *service) HandleEditPage(c fiber.Ctx) error {
 func (s *service) HandleProfilePage(c fiber.Ctx) error {
 	cu := s.CurrentUser(c)
 	user, err := s.TakeUserByUID(c.Context(), cu.UID)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/profile", "User does not exist", view.LevelWarning)
 	}
 
@@ -121,7 +121,7 @@ func (s *service) HandleUpdateProfile(c fiber.Ctx) error {
 	}
 
 	updatedUser, err := s.UpdateUserProfileByUID(c.Context(), cu.UID, userUpds)
-	if errors.Is(err, ErrIDRequired) || errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ErrIDRequired) || errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/profile", "User does not exist", view.LevelWarning)
 	}
 	if err != nil {
@@ -205,7 +205,7 @@ func (s *service) HandleRemoveProfilePic(c fiber.Ctx) error {
 	cu := s.CurrentUser(c)
 
 	_, err := s.RemoveProfilePicByUID(c.Context(), cu.UID)
-	if errors.Is(err, ErrIDRequired) || errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ErrIDRequired) || errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/profile", "User does not exist", view.LevelWarning)
 	}
 	if err != nil {
@@ -228,7 +228,7 @@ func (s *service) HandleAdminRemoveProfilePic(c fiber.Ctx) error {
 	userID := c.Params("id", "")
 
 	updatedUser, err := s.RemoveProfilePicByUID(c.Context(), userID)
-	if errors.Is(err, ErrIDRequired) || errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ErrIDRequired) || errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/admin/users", "User does not exist", view.LevelWarning)
 	}
 	if err != nil {
@@ -266,7 +266,7 @@ func (s *service) HandleAdminUpdateUser(c fiber.Ctx) error {
 		blank.SetFieldError("name", "Name can't be blank")
 		return s.respondWithUserToast(c, blank, "Name can't be blank", view.LevelWarning)
 	}
-	if errors.Is(err, ErrIDRequired) || errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ErrIDRequired) || errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/admin/users", "User does not exist", view.LevelWarning)
 	}
 	if err != nil {

@@ -6,15 +6,16 @@ import (
 	"fmt"
 	"mime/multipart"
 
+	"miconsul/internal/database"
 	"miconsul/internal/lib/objstore"
 	"miconsul/internal/lib/picture"
 	"miconsul/internal/models"
 
 	"github.com/gofiber/fiber/v3/log"
+	"github.com/skudra-go/ant"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
-	"gorm.io/gorm"
 )
 
 const usersKeyPrefix = "users/"
@@ -64,13 +65,24 @@ func (s service) attachProfilePic(ctx context.Context, user models.User, upload 
 	asset.Width = pic.Width
 	asset.Height = pic.Height
 
-	err = s.DB.GormDB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		err := gorm.G[models.Asset](tx).Create(ctx, &asset)
+	err = s.DB.Ant.Tx(ctx, func(tx *database.AppDB) error {
+		err := tx.Assets.Insert(ctx, &asset)
 		if err != nil {
 			return fmt.Errorf("create asset: %w", err)
 		}
 
-		return s.updateUserProfilePicByID(ctx, tx, user.ID, asset.URL())
+		u := ant.Fields[models.User]()
+		rowsAffected, err := tx.Users.
+			Where(ant.Eq(&u.ID, user.ID)).
+			Update(ctx, ant.Set(&u.ProfilePic, asset.URL()))
+		if err != nil {
+			return fmt.Errorf("update user profile pic: %w", err)
+		}
+		if rowsAffected != 1 {
+			return ant.ErrNotFound
+		}
+
+		return nil
 	})
 	if err != nil {
 		return user.ProfilePic, failSpan(span, fmt.Errorf("record profile pic: %w", err))
