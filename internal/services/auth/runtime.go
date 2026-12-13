@@ -4,14 +4,15 @@ import (
 	"context"
 	"errors"
 
+	"miconsul/internal/database"
 	"miconsul/internal/lib/appenv"
 	"miconsul/internal/models"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/session"
+	"github.com/skudra-go/ant"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
-	"gorm.io/gorm"
 )
 
 type Runtime interface {
@@ -20,7 +21,7 @@ type Runtime interface {
 	SessionRead(c fiber.Ctx, key string, defaultVal string) string
 	SessionRotate(c fiber.Ctx, k string, v any) error
 	AppEnv() *appenv.Env
-	GormDB() *gorm.DB
+	AntDB() *database.AppDB
 	Trace(ctx context.Context, spanName string, opts ...trace.SpanStartOption) (context.Context, trace.Span)
 }
 
@@ -76,10 +77,11 @@ func selectAuthenticator(rt Runtime) Authenticator {
 }
 
 func TakeUserByExtID(ctx context.Context, rt Runtime, extID string) (models.User, error) {
-	user, err := gorm.G[models.User](rt.GormDB()).Where("ext_id = ?", extID).Take(ctx)
+	u := ant.Fields[models.User]()
+	user, err := rt.AntDB().Users.Where(ant.Eq(&u.ExtID, extID)).First(ctx)
 	if err != nil {
 		return models.User{}, errors.New("authenticate user")
 	}
 
-	return user, nil
+	return *user, nil
 }

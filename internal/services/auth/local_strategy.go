@@ -11,11 +11,12 @@ import (
 
 	"miconsul/internal/models"
 
+	"miconsul/internal/database"
 	"miconsul/internal/lib/appenv"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/log"
-	"gorm.io/gorm"
+	"github.com/skudra-go/ant"
 )
 
 const (
@@ -41,7 +42,7 @@ type LocalStrategy struct {
 }
 
 type LocalStrategyResource interface {
-	GormDB() *gorm.DB
+	AntDB() *database.AppDB
 	AppEnv() *appenv.Env
 	SessionRead(c fiber.Ctx, key string, defaultVal string) string
 	SessionWrite(c fiber.Ctx, k string, v any) error
@@ -98,7 +99,13 @@ func (s LocalStrategy) Metadata() AuthenticatorMeta {
 }
 
 func (s LocalStrategy) FindUserByID(ctx context.Context, uid string) (models.User, error) {
-	return gorm.G[models.User](s.resource.GormDB()).Where("uid = ?", uid).Take(ctx)
+	u := ant.Fields[models.User]()
+	user, err := s.resource.AntDB().Users.Where(ant.Eq(&u.UID, uid)).First(ctx)
+	if err != nil {
+		return models.User{}, err
+	}
+
+	return *user, nil
 }
 
 func (s LocalStrategy) authenticateWithJWT(c fiber.Ctx, token string) (models.User, error) {
@@ -137,7 +144,7 @@ func (s LocalStrategy) authenticateWithSession(c fiber.Ctx) (models.User, error)
 
 	if !snapshot.isFresh(now) {
 		user, err = s.FindUserByID(c.Context(), snapshot.UserUID)
-		if errors.Is(err, gorm.ErrRecordNotFound) {
+		if errors.Is(err, ant.ErrNotFound) {
 			s.signOutSession(c)
 			return models.User{}, errors.New("signed-in user not found")
 		}

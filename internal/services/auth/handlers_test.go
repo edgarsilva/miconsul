@@ -3,8 +3,6 @@ package auth
 import (
 	"context"
 	"encoding/json/v2"
-	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -14,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"miconsul/internal/database"
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/lib/appenv"
 	"miconsul/internal/models"
 	"miconsul/internal/server"
@@ -26,7 +24,6 @@ import (
 	"github.com/panjf2000/ants/v2"
 	"go.opentelemetry.io/otel/trace/noop"
 	"golang.org/x/crypto/bcrypt"
-	"gorm.io/driver/sqlite"
 	"gorm.io/gorm"
 )
 
@@ -770,7 +767,8 @@ func TestAuthHandlersSignupConfirmEmailPaths(t *testing.T) {
 	})
 
 	t.Run("confirm token update error still redirects to signin", func(t *testing.T) {
-		svc := newAuthServiceForTestsWithUserUpdateError(t)
+		svc := newAuthServiceForTests(t)
+		forceUsersUpdateError(t, svc)
 		seedAuthUserWithOptions(t, svc, authUserSeedOptions{
 			Email:                 "confirm-update-err@example.com",
 			Password:              "Password1!",
@@ -823,6 +821,13 @@ func TestAuthHandlersResetPasswordPaths(t *testing.T) {
 		}
 		if resp.StatusCode != fiber.StatusOK {
 			t.Fatalf("expected 200 with form error, got %d", resp.StatusCode)
+		}
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatalf("read body: %v", err)
+		}
+		if !strings.Contains(string(body), "user not found with that email") {
+			t.Fatalf("expected the unknown user message on the page, got %q", body)
 		}
 	})
 
@@ -1154,11 +1159,12 @@ func TestAuthHandlersResetPasswordPaths(t *testing.T) {
 	})
 
 	t.Run("HandleResetPassword shows error when reset token update fails", func(t *testing.T) {
-		svc := newAuthServiceForTestsNoLegacyColumns(t)
+		svc := newAuthServiceForTests(t)
 		seedAuthUserWithOptions(t, svc, authUserSeedOptions{
 			Email:    "reset-update-err@example.com",
 			Password: "Password1!",
 		})
+		forceUsersUpdateError(t, svc)
 
 		app := fiber.New()
 		app.Post("/resetpassword", svc.HandleResetPassword)
@@ -1192,31 +1198,12 @@ func assertSessionOnlyCookies(t *testing.T, resp *http.Response) {
 func newAuthServiceForTests(t *testing.T) *service {
 	t.Helper()
 
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", strings.ReplaceAll(t.Name(), "/", "_"))
-	gdb, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-
-	if err := database.ApplyMigrationsSilent(&database.Database{DB: gdb}); err != nil {
-		t.Fatalf("apply migrations: %v", err)
-	}
-
-	for _, stmt := range []string{
-		`ALTER TABLE users ADD COLUMN ConfirmEmailToken TEXT`,
-		`ALTER TABLE users ADD COLUMN ConfirmEmailExpiresAt DATETIME`,
-		`ALTER TABLE users ADD COLUMN ResetToken TEXT`,
-		`ALTER TABLE users ADD COLUMN ResetTokenExpiresAt DATETIME`,
-	} {
-		_ = gdb.Exec(stmt).Error
-	}
-
 	srv := &server.Server{
 		Env: &appenv.Env{
 			AppName:   "miconsul",
 			JWTSecret: strings.Repeat("x", 32),
 		},
-		DB:             &database.Database{DB: gdb},
+		DB:             dbtest.New(t),
 		SessionStore:   session.NewStore(),
 		TracerProvider: noop.NewTracerProvider(),
 	}
@@ -1226,50 +1213,6 @@ func newAuthServiceForTests(t *testing.T) *service {
 		t.Fatalf("new auth service: %v", err)
 	}
 
-	return svc
-}
-
-func newAuthServiceForTestsNoLegacyColumns(t *testing.T) *service {
-	t.Helper()
-
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", strings.ReplaceAll(t.Name(), "/", "_"))
-	gdb, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-
-	if err := database.ApplyMigrationsSilent(&database.Database{DB: gdb}); err != nil {
-		t.Fatalf("apply migrations: %v", err)
-	}
-
-	srv := &server.Server{
-		Env: &appenv.Env{
-			AppName:   "miconsul",
-			JWTSecret: strings.Repeat("x", 32),
-		},
-		DB:             &database.Database{DB: gdb},
-		SessionStore:   session.NewStore(),
-		TracerProvider: noop.NewTracerProvider(),
-	}
-
-	svc, err := New(srv)
-	if err != nil {
-		t.Fatalf("new auth service: %v", err)
-	}
-
-	return svc
-}
-
-func newAuthServiceForTestsWithUserUpdateError(t *testing.T) *service {
-	t.Helper()
-	svc := newAuthServiceForTests(t)
-	if err := svc.DB.Callback().Update().Before("gorm:update").Register("test_force_user_update_error", func(db *gorm.DB) {
-		if db.Statement != nil && db.Statement.Table == "users" {
-			db.AddError(errors.New("forced user update error"))
-		}
-	}); err != nil {
-		t.Fatalf("register update callback: %v", err)
-	}
 	return svc
 }
 
@@ -1304,7 +1247,7 @@ func seedAuthUserWithOptions(t *testing.T, svc *service, opts authUserSeedOption
 
 	confirmExp := opts.ConfirmTokenExpiresAt
 	if opts.ConfirmToken != "" && confirmExp.IsZero() {
-		confirmExp = time.Now().Add(time.Hour)
+		confirmExp = time.Now().UTC().Add(time.Hour)
 	}
 
 	u := models.User{
