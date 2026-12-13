@@ -98,7 +98,8 @@ func (s LocalStrategy) Metadata() AuthenticatorMeta {
 	return AuthenticatorMeta{}
 }
 
-func (s LocalStrategy) FindUserByID(ctx context.Context, uid string) (models.User, error) {
+// takeUserByUID returns the user with the uid, or ant.ErrNotFound.
+func (s LocalStrategy) takeUserByUID(ctx context.Context, uid string) (models.User, error) {
 	u := ant.Fields[models.User]()
 	user, err := s.resource.AntDB().Users.Where(ant.Eq(&u.UID, uid)).First(ctx)
 	if err != nil {
@@ -114,7 +115,7 @@ func (s LocalStrategy) authenticateWithJWT(c fiber.Ctx, token string) (models.Us
 		return models.User{}, errors.New("validate JWT token")
 	}
 
-	user, err := s.FindUserByID(c.Context(), claims.UID)
+	user, err := s.takeUserByUID(c.Context(), claims.UID)
 	if err != nil {
 		return user, errors.New("find user with UID in JWT token")
 	}
@@ -143,7 +144,7 @@ func (s LocalStrategy) authenticateWithSession(c fiber.Ctx) (models.User, error)
 	changed := false
 
 	if !snapshot.isFresh(now) {
-		user, err = s.FindUserByID(c.Context(), snapshot.UserUID)
+		user, err = s.takeUserByUID(c.Context(), snapshot.UserUID)
 		if errors.Is(err, ant.ErrNotFound) {
 			s.signOutSession(c)
 			return models.User{}, errors.New("signed-in user not found")
