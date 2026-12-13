@@ -84,22 +84,6 @@ func TestClinicServiceDBFlows(t *testing.T) {
 		}
 	})
 
-	t.Run("update clinic profile pic", func(t *testing.T) {
-		if err := svc.UpdateClinicProfilePic(ctx, user.ID, base.UID, "avatar.png"); err != nil {
-			t.Fatalf("update profile pic: %v", err)
-		}
-		got, err := svc.TakeClinicByID(ctx, user.ID, base.UID)
-		if err != nil || got.ProfilePic != "avatar.png" {
-			t.Fatalf("profile pic = %q (err %v), want avatar.png", got.ProfilePic, err)
-		}
-		if err := svc.UpdateClinicProfilePic(ctx, user.ID, "missing", "avatar.png"); !errors.Is(err, ant.ErrNotFound) {
-			t.Fatalf("expected not found on missing profile pic update, got %v", err)
-		}
-		if err := svc.UpdateClinicProfilePic(ctx, user.ID, " ", "avatar.png"); err != ErrIDRequired {
-			t.Fatalf("expected ErrIDRequired on blank id, got %v", err)
-		}
-	})
-
 	t.Run("delete clinic by id", func(t *testing.T) {
 		if err := svc.DeleteClinicByID(ctx, user.ID, base.UID); err != nil {
 			t.Fatalf("delete clinic by id: %v", err)
@@ -217,9 +201,6 @@ func TestClinicQueriesStayWithinTheUsersOwnClinics(t *testing.T) {
 	if err := svc.DeleteClinicByID(ctx, user.ID, theirs.UID); !errors.Is(err, ant.ErrNotFound) {
 		t.Fatalf("delete another user's clinic = %v, want ant.ErrNotFound", err)
 	}
-	if err := svc.UpdateClinicProfilePic(ctx, user.ID, theirs.UID, "x.png"); !errors.Is(err, ant.ErrNotFound) {
-		t.Fatalf("update another user's clinic pic = %v, want ant.ErrNotFound", err)
-	}
 
 	found, err := svc.FindClinicsBySearchTerm(ctx, user, "")
 	if err != nil || len(found) != 1 || found[0].UID != mine.UID {
@@ -255,9 +236,6 @@ func TestDeleteClinicKeepsTheRowAndHidesItFromEveryQuery(t *testing.T) {
 	}
 	if err := svc.UpdateClinicByID(ctx, user.ID, clinic.UID, models.Clinic{Name: "Revived"}); !errors.Is(err, ant.ErrNotFound) {
 		t.Fatalf("update deleted clinic = %v, want ant.ErrNotFound", err)
-	}
-	if err := svc.UpdateClinicProfilePic(ctx, user.ID, clinic.UID, "x.png"); !errors.Is(err, ant.ErrNotFound) {
-		t.Fatalf("update deleted clinic pic = %v, want ant.ErrNotFound", err)
 	}
 
 	for _, term := range []string{"", "closing"} {

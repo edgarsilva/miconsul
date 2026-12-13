@@ -4,6 +4,7 @@ import (
 	"errors"
 
 	"github.com/microcosm-cc/bluemonday"
+	"github.com/skudra-go/ant"
 	"gorm.io/gorm"
 )
 
@@ -29,6 +30,15 @@ type Patient struct {
 	Appointments      []Appointment  `ant:"-"`
 	Age               int            `form:"age"`
 	NotificationFlags
+}
+
+// Matching limits a patient query to the patients that match term in the global
+// search, best match first; with an empty term it adds nothing. It does not
+// read its receiver; call it on any Patient, such as the probe from ant.Fields.
+func (Patient) Matching(term string) func(*ant.Query[Patient]) *ant.Query[Patient] {
+	p := ant.Fields[Patient]()
+
+	return globalSearch[Patient](&p.UID, term)
 }
 
 func (p *Patient) BeforeCreate(tx *gorm.DB) error {

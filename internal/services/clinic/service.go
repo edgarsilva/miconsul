@@ -135,35 +135,6 @@ func (s service) UpdateClinicByID(ctx context.Context, userID uint, clinicID str
 	return nil
 }
 
-// UpdateClinicProfilePic sets the clinic's profile picture path.
-func (s service) UpdateClinicProfilePic(ctx context.Context, userID uint, clinicID string, path string) error {
-	clinicID = strings.TrimSpace(clinicID)
-	if clinicID == "" {
-		return ErrIDRequired
-	}
-
-	c := ant.Fields[models.Clinic]()
-	rowsAffected, err := s.DB.Ant.Clinics.
-		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID), ant.IsNull(&c.DeletedAt)).
-		Update(ctx, ant.Set(&c.ProfilePic, path))
-	if err != nil {
-		return fmt.Errorf("update clinic profile pic: %w", err)
-	}
-	if rowsAffected == 1 {
-		return nil
-	}
-
-	exists, err := s.clinicExistsByID(ctx, userID, clinicID)
-	if err != nil {
-		return err
-	}
-	if !exists {
-		return ant.ErrNotFound
-	}
-
-	return nil
-}
-
 // DeleteClinicByID soft-deletes the user's clinic: the row stays with its
 // deleted_at set.
 func (s service) DeleteClinicByID(ctx context.Context, userID uint, clinicID string) error {

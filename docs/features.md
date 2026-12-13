@@ -42,8 +42,8 @@ Seed data from `scripts/stack.sh up`: the admin `admin@seed.local` / `Admin123!`
 
 | Feature | How the user reaches it | Proof |
 |---|---|---|
-| List and search | "Patients" in the navbar; "Search patients" | Matching patients are listed with their last appointment. Tests: `TestPatientHandlers` |
-| Create, edit, delete | "Add new"; "Edit" on a row, change the fields, "Save"; "Delete" and confirm "Are you sure?"; "Remove" drops the picture | The row appears, changes or disappears. Tests: `TestPatientHandlers`, `TestPatientHTMXResponsesAreFragments` |
+| List and search | "Patients" in the navbar; "Search patients" | Matching patients are listed with their last appointment, best match first; another user's and deleted patients never appear. Tests: `TestPatientHandlers`, `TestFindPatientsBySearchTermRanksMatchesLimitsAndKeepsKindsApart`, `TestPatientQueriesStayWithinTheUsersOwnPatients`, `TestFindLastAppointmentsByPatient` |
+| Create, edit, delete | "Add new"; "Edit" on a row, change the fields, "Save"; "Delete" and confirm "Are you sure?"; "Remove" drops the picture | The row appears, changes or disappears; a delete keeps the row hidden, not removed. Tests: `TestPatientHandlers`, `TestPatientHTMXResponsesAreFragments`, `TestCreatePatientSetsTheUIDAndRequiresAUserAndTheRequiredFields`, `TestDeletePatientKeepsTheRowAndHidesItFromEveryQuery` |
 
 ## Revenue and profile
 
