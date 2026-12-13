@@ -7,13 +7,13 @@ import (
 	"testing"
 	"time"
 
-	"miconsul/internal/database"
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/lib/appenv"
 	"miconsul/internal/lib/libtime"
 	"miconsul/internal/models"
 	"miconsul/internal/server"
 
-	"gorm.io/driver/sqlite"
+	"github.com/skudra-go/ant"
 	"gorm.io/gorm"
 )
 
@@ -208,14 +208,14 @@ func TestAppointmentServiceDBFlows(t *testing.T) {
 			t.Fatalf("update appointment by id: %v", err)
 		}
 
-		if err := svc.UpdateAppointmentByID(ctx, user.ID, "missing", patch); err != gorm.ErrRecordNotFound {
+		if err := svc.UpdateAppointmentByID(ctx, user.ID, "missing", patch); !errors.Is(err, ant.ErrNotFound) {
 			t.Fatalf("expected record not found for missing update, got %v", err)
 		}
 
 		if err := svc.DeleteAppointmentByID(ctx, user.ID, apnt.UID); err != nil {
 			t.Fatalf("delete appointment by id: %v", err)
 		}
-		if err := svc.DeleteAppointmentByID(ctx, user.ID, apnt.UID); err != gorm.ErrRecordNotFound {
+		if err := svc.DeleteAppointmentByID(ctx, user.ID, apnt.UID); !errors.Is(err, ant.ErrNotFound) {
 			t.Fatalf("expected record not found for repeated delete, got %v", err)
 		}
 	})
@@ -237,19 +237,12 @@ func TestAppointmentServiceDBFlows(t *testing.T) {
 func newAppointmentServiceForTests(t *testing.T) (*service, models.User, models.Clinic, models.Patient) {
 	t.Helper()
 
-	dsn := fmt.Sprintf("file:%s?mode=memory&cache=shared", t.Name())
-	gdb, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-
-	if err := database.ApplyMigrationsSilent(&database.Database{DB: gdb}); err != nil {
-		t.Fatalf("apply migrations: %v", err)
-	}
+	db := dbtest.New(t)
+	gdb := db.GormDB()
 
 	srv := &server.Server{
 		Env: &appenv.Env{AppName: "miconsul", JWTSecret: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"},
-		DB:  &database.Database{DB: gdb},
+		DB:  db,
 	}
 	svc, err := New(srv)
 	if err != nil {

@@ -16,7 +16,7 @@ import (
 	"github.com/a-h/templ"
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/log"
-	"gorm.io/gorm"
+	"github.com/skudra-go/ant"
 )
 
 // HandleIndexPage renders the appointments page HTML
@@ -26,7 +26,7 @@ func (s *service) HandleIndexPage(c fiber.Ctx) error {
 	filter := appointmentFilterFromQuery(c)
 
 	patient, err := s.takePatientOrZero(c.Context(), cu.ID, filter.PatientUID)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/appointments", "Selected patient does not exist", view.LevelWarning)
 	}
 	if err != nil {
@@ -34,7 +34,7 @@ func (s *service) HandleIndexPage(c fiber.Ctx) error {
 	}
 
 	clinic, err := s.takeClinicOrZero(c.Context(), cu.ID, filter.ClinicUID)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/appointments", "Selected clinic does not exist", view.LevelWarning)
 	}
 	if err != nil {
@@ -95,7 +95,7 @@ func (s *service) HandleEditPage(c fiber.Ctx) error {
 	if errors.Is(err, ErrIDRequired) {
 		return s.RedirectWithToast(c, "/appointments", "Invalid appointment id", view.LevelError)
 	}
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/appointments", "The appointment does not exist", view.LevelWarning)
 	}
 	if err != nil {
@@ -119,7 +119,7 @@ func (s *service) HandleOpenPage(c fiber.Ctx) error {
 	if errors.Is(err, ErrIDRequired) {
 		return s.RedirectWithToast(c, "/appointments", "Invalid appointment id", view.LevelError)
 	}
-	if errors.Is(err, gorm.ErrRecordNotFound) || appointment.ID == 0 {
+	if errors.Is(err, ant.ErrNotFound) || appointment.ID == 0 {
 		return s.RedirectWithToast(c, "/appointments", "The appointment does not exist", view.LevelWarning)
 	}
 	if err != nil {
@@ -127,7 +127,7 @@ func (s *service) HandleOpenPage(c fiber.Ctx) error {
 	}
 
 	patient, err := s.PatientForStartPage(c.Context(), cu.ID, appointment.PatientID)
-	if errors.Is(err, ErrIDRequired) || errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ErrIDRequired) || errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/appointments", "The appointment patient does not exist", view.LevelWarning)
 	}
 	if err != nil {
@@ -155,7 +155,7 @@ func (s *service) HandleStartSession(c fiber.Ctx) error {
 	}
 
 	err := s.StartAppointmentSessionByID(c.Context(), cu.ID, appointmentID)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/appointments", "The appointment does not exist", view.LevelWarning)
 	}
 	if err != nil {
@@ -182,7 +182,7 @@ func (s *service) HandlePauseSession(c fiber.Ctx) error {
 	}
 
 	err := s.PauseAppointmentSessionByID(c.Context(), cu.ID, appointmentID)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/appointments", "The appointment does not exist", view.LevelWarning)
 	}
 	if err != nil {
@@ -217,7 +217,7 @@ func (s *service) HandleSaveSession(c fiber.Ctx) error {
 	updates := input.toAppointmentSessionUpdates()
 
 	err = s.SaveAppointmentSessionByID(c.Context(), cu.ID, appointmentID, updates)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/appointments", "The appointment does not exist", view.LevelWarning)
 	}
 	if err != nil {
@@ -250,7 +250,7 @@ func (s *service) HandleComplete(c fiber.Ctx) error {
 	updates := input.toAppointmentCompleteUpdates()
 
 	err = s.CompleteAppointmentByID(c.Context(), cu.ID, appointmentID, updates)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/appointments", "The appointment does not exist", view.LevelWarning)
 	}
 	if err != nil {
@@ -314,7 +314,7 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 	}
 
 	existing, err := s.TakeAppointmentByUID(c.Context(), cu.ID, appointmentID)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/appointments", "The appointment does not exist", view.LevelWarning)
 	}
 	if err != nil {
@@ -342,7 +342,7 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 	}
 
 	err = s.UpdateAppointmentByID(c.Context(), cu.ID, appointmentID, updates)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/appointments", "The appointment does not exist", view.LevelWarning)
 	}
 
@@ -379,7 +379,7 @@ func (s *service) HandleCancel(c fiber.Ctx) error {
 		CanceledAt: time.Now().UTC(),
 	}
 	err := s.CancelAppointmentByID(c.Context(), cu.ID, appointmentID, appointment)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/appointments", "The appointment does not exist", view.LevelWarning)
 	}
 	if err != nil {
@@ -400,7 +400,7 @@ func (s *service) HandleDelete(c fiber.Ctx) error {
 	}
 
 	err := s.DeleteAppointmentByID(c.Context(), cu.ID, appointmentID)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/appointments", "can't find that appointment", view.LevelError)
 	}
 	if err != nil {
@@ -516,7 +516,7 @@ func (s *service) HandlePriceFrg(c fiber.Ctx) error {
 	}
 
 	clinic, err := s.TakeClinicByUID(c.Context(), cu.ID, clinicID)
-	if errors.Is(err, ErrIDRequired) || errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ErrIDRequired) || errors.Is(err, ant.ErrNotFound) {
 		return c.SendStatus(fiber.StatusNotFound)
 	}
 	if err != nil {
@@ -591,16 +591,26 @@ func (s *service) HandleSearchPatients(c fiber.Ctx) error {
 }
 
 func (s *service) PatientForStartPage(ctx context.Context, userID, patientID uint) (models.Patient, error) {
-	patient := models.Patient{}
-	err := s.DB.WithContext(ctx).
-		Model(&models.Patient{}).
-		Where("id = ? AND user_id = ?", patientID, userID).
-		Preload("Appointments", func(tx *gorm.DB) *gorm.DB {
-			return tx.Limit(1).Where("status = ?", models.AppointmentDone).Order("booked_at desc")
-		}).
-		Take(&patient).Error
+	p := ant.Fields[models.Patient]()
+	row, err := s.DB.Ant.Patients.
+		Where(ant.Eq(&p.ID, patientID), ant.Eq(&p.UserID, userID), ant.IsNull(&p.DeletedAt)).
+		First(ctx)
 	if err != nil {
-		return models.Patient{}, err
+		return models.Patient{}, fmt.Errorf("take patient: %w", err)
+	}
+	patient := *row
+
+	a := ant.Fields[models.Appointment]()
+	appointments, err := s.DB.Ant.Appointments.
+		Where(ant.Eq(&a.PatientID, patientID), ant.Eq(&a.Status, models.AppointmentDone), ant.IsNull(&a.DeletedAt)).
+		OrderByDesc(&a.BookedAt).
+		Limit(1).
+		All(ctx)
+	if err != nil {
+		return models.Patient{}, fmt.Errorf("find last done appointment: %w", err)
+	}
+	for _, appointment := range appointments {
+		patient.Appointments = append(patient.Appointments, *appointment)
 	}
 
 	return patient, nil
@@ -609,7 +619,7 @@ func (s *service) PatientForStartPage(ctx context.Context, userID, patientID uin
 // renderPatientLinkError renders the not-found page for a wrong, blank or
 // expired patient link token, or a load error.
 func (s *service) renderPatientLinkError(c fiber.Ctx, err error) error {
-	if errors.Is(err, gorm.ErrRecordNotFound) || errors.Is(err, ErrTokenRequired) {
+	if errors.Is(err, ant.ErrNotFound) || errors.Is(err, ErrTokenRequired) {
 		return s.renderAppointmentNotFoundPage(c, "", view.LevelInfo)
 	}
 

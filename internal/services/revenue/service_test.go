@@ -71,6 +71,8 @@ func TestReport(t *testing.T) {
 			Price:     b.price,
 			Token:     fmt.Sprintf("tok_revenue_%d", i),
 		}
+		apnt.UID = models.NewUID()
+		apnt.BookedAt = apnt.BookedAt.UTC()
 		if err := gorm.G[models.Appointment](svc.DB.GormDB()).Create(t.Context(), &apnt); err != nil {
 			t.Fatalf("create appointment %d (%s): %v", i, b.name, err)
 		}
@@ -85,6 +87,8 @@ func TestReport(t *testing.T) {
 		Price:     77700,
 		Token:     "tok_revenue_removed",
 	}
+	removed.UID = models.NewUID()
+	removed.BookedAt = removed.BookedAt.UTC()
 	if err := gorm.G[models.Appointment](svc.DB.GormDB()).Create(t.Context(), &removed); err != nil {
 		t.Fatalf("create removed appointment: %v", err)
 	}
@@ -210,6 +214,8 @@ func TestReportListsTheTenMostRecentPatients(t *testing.T) {
 			Price:     10000,
 			Token:     fmt.Sprintf("tok_recent_%d", day),
 		}
+		apnt.UID = models.NewUID()
+		apnt.BookedAt = apnt.BookedAt.UTC()
 		if err := gorm.G[models.Appointment](svc.DB.GormDB()).Create(t.Context(), &apnt); err != nil {
 			t.Fatalf("create appointment: %v", err)
 		}

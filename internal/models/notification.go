@@ -1,8 +1,7 @@
 package models
 
 import (
-	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
+	"github.com/skudra-go/ant"
 )
 
 type NotificationMedium string
@@ -47,36 +46,19 @@ func (Notification) TableName() string {
 	return "notifications"
 }
 
-func (n *Notification) BeforeCreate(tx *gorm.DB) (err error) {
-	n.UID = NewUID()
-	return nil
-}
-
 // Notifiable is a record that notifications belong to.
 type Notifiable interface {
 	NotifiableID() string
 	NotifiableType() string
 }
 
-// NotificationsOf scopes notifications to those that belong to owner, for the
-// classic *gorm.DB API.
-func NotificationsOf(owner Notifiable) func(*gorm.DB) *gorm.DB {
-	ofOwner := NotificationsOfStatement(owner)
+// Of limits a notification query to those that belong to owner. It does not
+// read its receiver; call it on any Notification, such as the probe from
+// ant.Fields.
+func (Notification) Of(owner Notifiable) func(*ant.Query[Notification]) *ant.Query[Notification] {
+	return func(q *ant.Query[Notification]) *ant.Query[Notification] {
+		n := ant.Fields[Notification]()
 
-	return func(db *gorm.DB) *gorm.DB {
-		ofOwner(db.Statement)
-
-		return db
-	}
-}
-
-// NotificationsOfStatement scopes notifications to those that belong to owner,
-// for gorm.G[T](db).Scopes.
-func NotificationsOfStatement(owner Notifiable) func(*gorm.Statement) {
-	return func(stmt *gorm.Statement) {
-		stmt.AddClause(clause.Where{Exprs: []clause.Expression{
-			clause.Eq{Column: clause.Column{Table: clause.CurrentTable, Name: "notifiable_id"}, Value: owner.NotifiableID()},
-			clause.Eq{Column: clause.Column{Table: clause.CurrentTable, Name: "notifiable_type"}, Value: owner.NotifiableType()},
-		}})
+		return q.Where(ant.Eq(&n.NotifiableID, owner.NotifiableID()), ant.Eq(&n.NotifiableType, owner.NotifiableType()))
 	}
 }

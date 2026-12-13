@@ -11,7 +11,7 @@ import (
 	"miconsul/internal/jobs"
 	"miconsul/internal/models"
 
-	"gorm.io/gorm"
+	"github.com/skudra-go/ant"
 )
 
 const (
@@ -118,12 +118,8 @@ func (s *service) handleReminderJob(ctx context.Context, job jobs.Job) error {
 		return errors.New("appointment_id is required")
 	}
 
-	appointment, err := gorm.G[models.Appointment](s.DB.GormDB()).
-		Preload("Patient", nil).
-		Preload("Clinic", nil).
-		Where("uid = ?", payload.AppointmentID).
-		First(ctx)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	appointment, err := s.takeAppointmentByUIDAnyUser(ctx, payload.AppointmentID)
+	if errors.Is(err, ant.ErrNotFound) {
 		return nil
 	}
 	if err != nil {
@@ -154,12 +150,8 @@ func (s *service) handleBookedAlertJob(ctx context.Context, job jobs.Job) error 
 		return errors.New("appointment_id is required")
 	}
 
-	appointment, err := gorm.G[models.Appointment](s.DB.GormDB()).
-		Preload("Patient", nil).
-		Preload("Clinic", nil).
-		Where("uid = ?", payload.AppointmentID).
-		First(ctx)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	appointment, err := s.takeAppointmentByUIDAnyUser(ctx, payload.AppointmentID)
+	if errors.Is(err, ant.ErrNotFound) {
 		return nil
 	}
 	if err != nil {
@@ -190,12 +182,8 @@ func (s *service) handleRescheduledAlertJob(ctx context.Context, job jobs.Job) e
 		return errors.New("appointment_id is required")
 	}
 
-	appointment, err := gorm.G[models.Appointment](s.DB.GormDB()).
-		Preload("Patient", nil).
-		Preload("Clinic", nil).
-		Where("uid = ?", payload.AppointmentID).
-		First(ctx)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	appointment, err := s.takeAppointmentByUIDAnyUser(ctx, payload.AppointmentID)
+	if errors.Is(err, ant.ErrNotFound) {
 		return nil
 	}
 	if err != nil {
@@ -217,16 +205,31 @@ func (s *service) handleRescheduledAlertJob(ctx context.Context, job jobs.Job) e
 	return nil
 }
 
-func (s *service) notificationSentAnyMedium(ctx context.Context, appointment models.Appointment, name string) (bool, error) {
-	var count int64
-	err := s.DB.WithContext(ctx).
-		Model(&models.Notification{}).
-		Scopes(models.NotificationsOf(appointment)).
-		Where("name = ?", name).
-		Where("status IN ?", []models.NotificationStatus{models.NotificationSent, models.NotificationSuccess}).
-		Count(&count).Error
+func (s *service) takeAppointmentByUIDAnyUser(ctx context.Context, appointmentUID string) (models.Appointment, error) {
+	a := ant.Fields[models.Appointment]()
+	row, err := s.DB.Ant.Appointments.
+		Where(ant.Eq(&a.UID, appointmentUID), ant.IsNull(&a.DeletedAt)).
+		First(ctx)
 	if err != nil {
-		return false, err
+		return models.Appointment{}, fmt.Errorf("take appointment: %w", err)
+	}
+
+	loaded := []models.Appointment{*row}
+	if err := s.findAppointmentRelations(ctx, loaded, false); err != nil {
+		return models.Appointment{}, err
+	}
+
+	return loaded[0], nil
+}
+
+func (s *service) notificationSentAnyMedium(ctx context.Context, appointment models.Appointment, name string) (bool, error) {
+	n := ant.Fields[models.Notification]()
+	count, err := s.DB.Ant.Notifications.
+		Where(ant.Eq(&n.Name, name), ant.In(&n.Status, models.NotificationSent, models.NotificationSuccess)).
+		Scope(n.Of(appointment)).
+		Count(ctx)
+	if err != nil {
+		return false, fmt.Errorf("count sent notifications: %w", err)
 	}
 
 	return count > 0, nil
@@ -235,14 +238,13 @@ func (s *service) notificationSentAnyMedium(ctx context.Context, appointment mod
 // notificationSentSince reports whether a notification with the given name was
 // sent for the appointment after since.
 func (s *service) notificationSentSince(ctx context.Context, appointment models.Appointment, name string, since time.Time) (bool, error) {
-	sent, err := gorm.G[models.Notification](s.DB.GormDB()).
-		Select("created_at").
-		Scopes(models.NotificationsOfStatement(appointment)).
-		Where("name = ?", name).
-		Where("status IN ?", []models.NotificationStatus{models.NotificationSent, models.NotificationSuccess}).
-		Find(ctx)
+	n := ant.Fields[models.Notification]()
+	sent, err := s.DB.Ant.Notifications.
+		Where(ant.Eq(&n.Name, name), ant.In(&n.Status, models.NotificationSent, models.NotificationSuccess)).
+		Scope(n.Of(appointment)).
+		All(ctx)
 	if err != nil {
-		return false, err
+		return false, fmt.Errorf("find sent notifications: %w", err)
 	}
 
 	for _, notification := range sent {
@@ -276,13 +278,15 @@ func (s *service) appointmentsToRemind(ctx context.Context, appointments []model
 		return nil, nil
 	}
 
-	reminders, err := gorm.G[models.Notification](s.DB.GormDB()).
-		Select("notifiable_id", "created_at").
-		Where("notifiable_type = ?", "appointments").
-		Where("name = ?", "appointment_reminder").
-		Where("status IN ?", []models.NotificationStatus{models.NotificationSent, models.NotificationSuccess}).
-		Where("notifiable_id IN ?", notifiableIDs).
-		Find(ctx)
+	n := ant.Fields[models.Notification]()
+	reminders, err := s.DB.Ant.Notifications.
+		Where(
+			ant.Eq(&n.NotifiableType, "appointments"),
+			ant.Eq(&n.Name, "appointment_reminder"),
+			ant.In(&n.Status, models.NotificationSent, models.NotificationSuccess),
+			ant.In(&n.NotifiableID, notifiableIDs...),
+		).
+		All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("load sent reminders: %w", err)
 	}
@@ -315,9 +319,23 @@ func (s *service) findAppointmentsDueForReminder(ctx context.Context, now time.T
 	start := now.UTC()
 	end := start.Truncate(time.Minute).Add(reminderWindow)
 
-	return gorm.G[models.Appointment](s.DB.GormDB()).
-		Where("booked_at > ?", start).
-		Where("booked_at <= ?", end).
-		Where("status IN ?", models.AwaitingVisitStatuses).
-		Find(ctx)
+	a := ant.Fields[models.Appointment]()
+	rows, err := s.DB.Ant.Appointments.
+		Where(
+			ant.Gt(&a.BookedAt, start),
+			ant.Lte(&a.BookedAt, end),
+			ant.In(&a.Status, models.AwaitingVisitStatuses...),
+			ant.IsNull(&a.DeletedAt),
+		).
+		All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("find appointments due for reminder: %w", err)
+	}
+
+	appointments := make([]models.Appointment, 0, len(rows))
+	for _, row := range rows {
+		appointments = append(appointments, *row)
+	}
+
+	return appointments, nil
 }

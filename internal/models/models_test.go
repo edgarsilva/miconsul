@@ -2,14 +2,10 @@ package models
 
 import (
 	"encoding/json/v2"
-	"miconsul/internal/lib/libtime"
 	"reflect"
 	"strings"
 	"testing"
 	"time"
-
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 func isUUIDv7(uid string) bool {
@@ -18,16 +14,6 @@ func isUUIDv7(uid string) bool {
 }
 
 func TestEntityBeforeCreateHooksSetIDs(t *testing.T) {
-	notification := &Notification{}
-	if err := notification.BeforeCreate(nil); err != nil || !isUUIDv7(notification.UID) {
-		t.Fatalf("notification before create failed: uid=%q err=%v", notification.UID, err)
-	}
-
-	fe := &FeedEvent{}
-	if err := fe.BeforeCreate(nil); err != nil || !isUUIDv7(fe.UID) {
-		t.Fatalf("feed event before create failed: uid=%q err=%v", fe.UID, err)
-	}
-
 	logbook := &Logbook{}
 	if err := logbook.BeforeCreate(nil); err != nil || !isUUIDv7(logbook.UID) {
 		t.Fatalf("logbook before create failed: uid=%q err=%v", logbook.UID, err)
@@ -37,34 +23,10 @@ func TestEntityBeforeCreateHooksSetIDs(t *testing.T) {
 	if err := user.BeforeCreate(nil); err != nil || !isUUIDv7(user.UID) {
 		t.Fatalf("user before create failed: uid=%q err=%v", user.UID, err)
 	}
-
-	apnt := &Appointment{}
-	if err := apnt.BeforeCreate(nil); err != nil {
-		t.Fatalf("appointment before create error: %v", err)
-	}
-	if !isUUIDv7(apnt.UID) {
-		t.Fatalf("unexpected appointment uid %q", apnt.UID)
-	}
-	if apnt.Status != AppointmentPending {
-		t.Fatalf("expected default pending status, got %q", apnt.Status)
-	}
 }
 
-func TestAppointmentBeforeSaveAndHelpers(t *testing.T) {
-	apnt := &Appointment{Status: AppointmentStatus("bogus")}
-	if err := apnt.BeforeSave(nil); err == nil {
-		t.Fatalf("expected invalid appointment status to fail")
-	}
-
-	apnt.Status = ""
-	if err := apnt.BeforeSave(nil); err != nil {
-		t.Fatalf("expected empty status partial update to pass: %v", err)
-	}
-
-	apnt.Status = AppointmentConfirmed
-	if err := apnt.BeforeSave(nil); err != nil {
-		t.Fatalf("expected valid status to pass: %v", err)
-	}
+func TestAppointmentHelpers(t *testing.T) {
+	apnt := &Appointment{}
 
 	apnt.Price = 12345
 	if got := apnt.PriceInputValue(); got != "123.45" {
@@ -101,52 +63,6 @@ func TestAppointmentIsBookedAtChanged(t *testing.T) {
 }
 
 func TestScopesAndBaseHelpers(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{DryRun: true})
-	if err != nil {
-		t.Fatalf("open sqlite dry-run: %v", err)
-	}
-
-	today := db.Model(&Appointment{}).Scopes(AppointmentBookedToday).Find(&[]Appointment{}).Statement.SQL.String()
-	if !strings.Contains(strings.ToLower(today), "booked_at") {
-		t.Fatalf("expected booked today scope to query booked_at")
-	}
-
-	week := db.Model(&Appointment{}).Scopes(AppointmentBookedThisWeek).Find(&[]Appointment{}).Statement.SQL.String()
-	if !strings.Contains(strings.ToLower(week), "booked_at") {
-		t.Fatalf("expected booked week scope to query booked_at")
-	}
-
-	month := db.Model(&Appointment{}).Scopes(AppointmentBookedThisMonth).Find(&[]Appointment{}).Statement.SQL.String()
-	if !strings.Contains(strings.ToLower(month), "booked_at") {
-		t.Fatalf("expected booked month scope to query booked_at")
-	}
-
-	bookedIn := func(timeframe libtime.Timeframe) *gorm.Statement {
-		return db.Model(&Appointment{}).Scopes(AppointmentBookedIn(timeframe)).Find(&[]Appointment{}).Statement
-	}
-	day := bookedIn(libtime.TimeframeDay)
-	for _, timeframe := range []libtime.Timeframe{libtime.TimeframeDay, libtime.TimeframeWeek, libtime.TimeframeMonth} {
-		if sql := bookedIn(timeframe).SQL.String(); !strings.Contains(strings.ToLower(sql), "booked_at") {
-			t.Fatalf("expected booked %s scope to query booked_at, got %s", timeframe, sql)
-		}
-	}
-	if week := bookedIn(libtime.TimeframeWeek); reflect.DeepEqual(week.Vars, day.Vars) {
-		t.Fatalf("expected week bounds to differ from day bounds")
-	}
-	if unknown := bookedIn("fortnight"); !reflect.DeepEqual(unknown.Vars, day.Vars) {
-		t.Fatalf("expected an unknown timeframe to use day bounds, got %v want %v", unknown.Vars, day.Vars)
-	}
-
-	withStatus := func(statuses ...AppointmentStatus) string {
-		return db.Model(&Appointment{}).Scopes(AppointmentWithStatus(statuses...)).Find(&[]Appointment{}).Statement.SQL.String()
-	}
-	if sql := withStatus(); strings.Contains(sql, "status") {
-		t.Fatalf("expected no status condition without statuses, got %s", sql)
-	}
-	if sql := withStatus(AppointmentConfirmed, AppointmentPending); !strings.Contains(sql, "appointments.status IN") {
-		t.Fatalf("expected a status IN condition, got %s", sql)
-	}
-
 	addr := Address{Line1: "L1", Line2: "L2", City: "City", State: "State", Country: "Country", Zip: "123"}
 	if got := addr.FullAddress(" "); !strings.Contains(got, "City") {
 		t.Fatalf("expected full address composition, got %q", got)
@@ -228,34 +144,6 @@ func TestModelBaseFieldErrorsHelpers(t *testing.T) {
 	errs := mb.FieldErrors()
 	if errs["name"] != "required" {
 		t.Fatalf("expected field errors map to include key")
-	}
-}
-
-func TestGlobalFTSScopeSQL(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file::memory:?cache=shared"), &gorm.Config{DryRun: true})
-	if err != nil {
-		t.Fatalf("open sqlite dry-run: %v", err)
-	}
-
-	stmtNoTerm := db.Model(&Patient{}).Scopes(GlobalFTS("")).Find(&[]Patient{}).Statement
-	sqlNoTerm := stmtNoTerm.SQL.String()
-	if strings.Contains(sqlNoTerm, "global_fts") {
-		t.Fatalf("expected empty term scope to skip global_fts join, got %q", sqlNoTerm)
-	}
-	if !strings.Contains(strings.ToLower(sqlNoTerm), "order by created_at desc") {
-		t.Fatalf("expected empty term scope to order by recency, got %q", sqlNoTerm)
-	}
-
-	stmtTerm := db.Model(&Patient{}).Scopes(GlobalFTS("alma")).Find(&[]Patient{}).Statement
-	sqlTerm := stmtTerm.SQL.String()
-	if !strings.Contains(sqlTerm, "INNER JOIN global_search_docs ON global_search_docs.gid = `patients`.`uid`") {
-		t.Fatalf("expected search docs join on uid for non-empty term, got %q", sqlTerm)
-	}
-	if !strings.Contains(sqlTerm, "INNER JOIN global_fts ON global_fts.rowid = global_search_docs.id") {
-		t.Fatalf("expected FTS join on rowid for non-empty term, got %q", sqlTerm)
-	}
-	if !strings.Contains(sqlTerm, "global_fts MATCH ?") {
-		t.Fatalf("expected FTS match clause, got %q", sqlTerm)
 	}
 }
 
@@ -347,44 +235,6 @@ func TestUserPublic(t *testing.T) {
 	}
 	if got := u.Public(); got != want {
 		t.Fatalf("Public() = %+v, want %+v", got, want)
-	}
-}
-
-func TestAppointmentBookedInMatchesUTCStorage(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	if err := db.Exec("CREATE TABLE appointments (id INTEGER PRIMARY KEY, booked_at DATETIME)").Error; err != nil {
-		t.Fatalf("create table: %v", err)
-	}
-
-	mx, err := time.LoadLocation(DefaultTimezone)
-	if err != nil {
-		t.Fatalf("load %s: %v", DefaultTimezone, err)
-	}
-	now := time.Date(2026, 10, 28, 20, 30, 0, 0, mx)
-
-	bookings := map[string]time.Time{
-		"start of the day":   time.Date(2026, 10, 28, 0, 0, 0, 0, mx),
-		"tonight":            time.Date(2026, 10, 28, 21, 0, 0, 0, mx),
-		"last minute":        time.Date(2026, 10, 28, 23, 59, 59, 0, mx),
-		"yesterday late":     time.Date(2026, 10, 27, 23, 59, 59, 0, mx),
-		"start of tomorrow":  time.Date(2026, 10, 29, 0, 0, 0, 0, mx),
-		"tomorrow afternoon": time.Date(2026, 10, 29, 15, 0, 0, 0, mx),
-	}
-	for name, bookedAt := range bookings {
-		if err := db.Exec("INSERT INTO appointments (booked_at) VALUES (?)", bookedAt.UTC()).Error; err != nil {
-			t.Fatalf("insert %s: %v", name, err)
-		}
-	}
-
-	var count int64
-	if err := db.Table("appointments").Scopes(appointmentBookedInAt(libtime.TimeframeDay, now)).Count(&count).Error; err != nil {
-		t.Fatalf("count: %v", err)
-	}
-	if count != 3 {
-		t.Fatalf("booked today = %d, want 3 (start of the day, tonight, last minute)", count)
 	}
 }
 

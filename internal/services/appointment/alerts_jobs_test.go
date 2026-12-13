@@ -91,9 +91,7 @@ func TestHandleBookedAlertJobSkipsWhenAlreadySent(t *testing.T) {
 		Status: models.NotificationSent,
 		To:     patient.Email,
 	}
-	if err := svc.DB.WithContext(t.Context()).Model(&apnt).Association("Notifications").Append(&notification); err != nil {
-		t.Fatalf("append booked notification: %v", err)
-	}
+	svc.appendNotification(t.Context(), apnt, notification)
 
 	payload, err := json.Marshal(JobPayload{AppointmentID: apnt.UID})
 	if err != nil {
@@ -167,6 +165,7 @@ func TestNotificationSentAnyMediumUsesPrimaryKeyNotifiableID(t *testing.T) {
 		To:             patient.Email,
 		NotifiableID:   strconv.FormatUint(uint64(apnt.ID), 10),
 		NotifiableType: "appointments",
+		UID:            models.NewUID(),
 	}
 	if err := svc.DB.WithContext(t.Context()).Create(&legacy).Error; err != nil {
 		t.Fatalf("create legacy notification: %v", err)
@@ -259,13 +258,7 @@ func TestAlertJobsSendNothingForCanceledAppointments(t *testing.T) {
 			t.Fatalf("booked alert job: %v", err)
 		}
 
-		var attempts int64
-		err = svc.DB.GormDB().Model(&models.Notification{}).
-			Scopes(models.NotificationsOf(apnt)).
-			Count(&attempts).Error
-		if err != nil {
-			t.Fatalf("count notifications: %v", err)
-		}
+		attempts := countNotifications(t, svc, apnt, "")
 		return attempts
 	}
 
@@ -371,14 +364,7 @@ func TestReminderJobRemindsAgainAfterReschedule(t *testing.T) {
 	job := jobs.Job{Payload: payload}
 	reminderAttempts := func() int64 {
 		t.Helper()
-		var n int64
-		err := svc.DB.GormDB().Model(&models.Notification{}).
-			Scopes(models.NotificationsOf(apnt)).
-			Where("name = ?", "appointment_reminder").
-			Count(&n).Error
-		if err != nil {
-			t.Fatalf("count reminders: %v", err)
-		}
+		n := countNotifications(t, svc, apnt, "appointment_reminder")
 		return n
 	}
 
@@ -471,14 +457,7 @@ func TestRescheduledAlertJobNotifiesOncePerReschedule(t *testing.T) {
 	job := jobs.Job{Payload: payload}
 	notices := func() int64 {
 		t.Helper()
-		var n int64
-		err := svc.DB.GormDB().Model(&models.Notification{}).
-			Scopes(models.NotificationsOf(apnt)).
-			Where("name = ?", "appointment_rescheduled").
-			Count(&n).Error
-		if err != nil {
-			t.Fatalf("count rescheduled notices: %v", err)
-		}
+		n := countNotifications(t, svc, apnt, "appointment_rescheduled")
 		return n
 	}
 
@@ -547,13 +526,7 @@ func TestRescheduledAlertJobSkipsCanceledAppointments(t *testing.T) {
 		t.Fatalf("rescheduled alert job: %v", err)
 	}
 
-	var attempts int64
-	err = svc.DB.GormDB().Model(&models.Notification{}).
-		Scopes(models.NotificationsOf(apnt)).
-		Count(&attempts).Error
-	if err != nil {
-		t.Fatalf("count notifications: %v", err)
-	}
+	attempts := countNotifications(t, svc, apnt, "")
 	if attempts != 0 {
 		t.Fatalf("expected no notice for a canceled appointment, got %d", attempts)
 	}

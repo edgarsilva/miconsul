@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
-	"gorm.io/gorm"
+	"github.com/skudra-go/ant"
 
 	view "miconsul/internal/views"
 )
@@ -41,10 +41,10 @@ func TestTakePatientAndClinicOrZero(t *testing.T) {
 	})
 
 	t.Run("missing uids return not found", func(t *testing.T) {
-		if _, err := svc.takePatientOrZero(ctx, user.ID, "missing"); !errors.Is(err, gorm.ErrRecordNotFound) {
+		if _, err := svc.takePatientOrZero(ctx, user.ID, "missing"); !errors.Is(err, ant.ErrNotFound) {
 			t.Fatalf("missing patient err = %v, want record not found", err)
 		}
-		if _, err := svc.takeClinicOrZero(ctx, user.ID, "missing"); !errors.Is(err, gorm.ErrRecordNotFound) {
+		if _, err := svc.takeClinicOrZero(ctx, user.ID, "missing"); !errors.Is(err, ant.ErrNotFound) {
 			t.Fatalf("missing clinic err = %v, want record not found", err)
 		}
 	})

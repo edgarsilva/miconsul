@@ -1,14 +1,11 @@
 package models
 
 import (
-	"fmt"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/skudra-go/ant"
-	"gorm.io/gorm"
-	"gorm.io/gorm/clause"
 )
 
 type ModelBase struct {
@@ -121,38 +118,6 @@ const MinSearchTermLen = 3
 // MinSearchTermLen characters.
 func SearchTermTooShort(term string) bool {
 	return term != "" && utf8.RuneCountInString(term) < MinSearchTermLen
-}
-
-// GlobalFTS ranks the rows of the query's model by a full-text search for
-// term. Rows are matched by uid through global_search_docs, which the DB keeps
-// in sync with triggers. term is matched as a literal prefix phrase, so FTS5
-// query syntax in it has no effect. An empty term orders by recency instead.
-//
-//	s.DB.
-//		Model(&models.Patient{}).
-//		Scopes(models.GlobalFTS(term)).
-//		Find(&patients)
-func GlobalFTS(term string) func(db *gorm.DB) *gorm.DB {
-	return func(db *gorm.DB) *gorm.DB {
-		if term == "" {
-			return db.Order("created_at desc")
-		}
-
-		stmt := &gorm.Statement{DB: db}
-		if err := stmt.Parse(db.Statement.Model); err != nil {
-			db.AddError(fmt.Errorf("resolve global fts table: %w", err))
-			return db
-		}
-		table := stmt.Schema.Table
-
-		phrase := globalFTSPhrase(term)
-
-		return db.
-			Joins("INNER JOIN global_search_docs ON global_search_docs.gid = ?", clause.Column{Table: table, Name: "uid"}).
-			Joins("INNER JOIN global_fts ON global_fts.rowid = global_search_docs.id").
-			Where("global_fts MATCH ?", phrase).
-			Order("bm25(global_fts, 5, 3, 2)")
-	}
 }
 
 // globalSearch limits an Ant query to the rows whose uid matches term in

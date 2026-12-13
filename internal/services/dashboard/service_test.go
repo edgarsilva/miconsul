@@ -168,6 +168,8 @@ func TestFindFeedEventsByUserID(t *testing.T) {
 	mine := models.Appointment{UserID: 1, ClinicID: 1, PatientID: 1, BookedAt: now, Token: "tok_feed_mine"}
 	theirs := models.Appointment{UserID: 2, ClinicID: 1, PatientID: 1, BookedAt: now, Token: "tok_feed_theirs"}
 	for _, apnt := range []*models.Appointment{&mine, &theirs} {
+		apnt.UID = models.NewUID()
+		apnt.BookedAt = apnt.BookedAt.UTC()
 		if err := gorm.G[models.Appointment](svc.DB.GormDB()).Create(t.Context(), apnt); err != nil {
 			t.Fatalf("create appointment: %v", err)
 		}
@@ -190,6 +192,7 @@ func TestFindFeedEventsByUserID(t *testing.T) {
 		events = append(events, newEvent(mine, now.AddDate(0, 0, -day)))
 	}
 	for _, event := range events {
+		event.UID = models.NewUID()
 		if err := gorm.G[models.FeedEvent](svc.DB.GormDB()).Create(t.Context(), event); err != nil {
 			t.Fatalf("create feed event: %v", err)
 		}
@@ -268,12 +271,16 @@ func TestCalcMonthRevenue(t *testing.T) {
 			Price:     b.price,
 			Token:     fmt.Sprintf("tok_revenue_%d", i),
 		}
+		apnt.UID = models.NewUID()
+		apnt.BookedAt = apnt.BookedAt.UTC()
 		if err := gorm.G[models.Appointment](svc.DB.GormDB()).Create(t.Context(), &apnt); err != nil {
 			t.Fatalf("create appointment %d (%s): %v", i, b.name, err)
 		}
 	}
 
 	hidden := models.Appointment{UserID: 1, ClinicID: 1, PatientID: 1, BookedAt: time.Date(2026, time.March, 15, 9, 0, 0, 0, mx), Status: models.AppointmentDone, Price: 77700, Token: "tok_revenue_deleted"}
+	hidden.UID = models.NewUID()
+	hidden.BookedAt = hidden.BookedAt.UTC()
 	if err := gorm.G[models.Appointment](svc.DB.GormDB()).Create(t.Context(), &hidden); err != nil {
 		t.Fatalf("create deleted appointment: %v", err)
 	}
@@ -375,6 +382,8 @@ func TestFindAppointmentsBy(t *testing.T) {
 	create := func(token string, userID uint, c models.Clinic, p models.Patient, bookedAt time.Time, status models.AppointmentStatus) models.Appointment {
 		t.Helper()
 		apnt := models.Appointment{UserID: userID, ClinicID: c.ID, PatientID: p.ID, BookedAt: bookedAt, Status: status, Token: token}
+		apnt.UID = models.NewUID()
+		apnt.BookedAt = apnt.BookedAt.UTC()
 		if err := gorm.G[models.Appointment](svc.DB.GormDB()).Create(t.Context(), &apnt); err != nil {
 			t.Fatalf("create appointment %s: %v", token, err)
 		}
@@ -469,6 +478,8 @@ func TestCalcPatientAndAppointmentStats(t *testing.T) {
 		t.Helper()
 		apnt := models.Appointment{UserID: userID, ClinicID: 1, PatientID: 1, BookedAt: time.Now(), Token: token,
 			CreatedAt: createdAt}
+		apnt.UID = models.NewUID()
+		apnt.BookedAt = apnt.BookedAt.UTC()
 		if err := gorm.G[models.Appointment](svc.DB.GormDB()).Create(t.Context(), &apnt); err != nil {
 			t.Fatalf("create appointment %s: %v", token, err)
 		}

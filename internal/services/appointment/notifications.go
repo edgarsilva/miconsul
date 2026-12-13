@@ -14,7 +14,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
-	"gorm.io/gorm"
 )
 
 func (s *service) DispatchBookedAlert(appointment models.Appointment) error {
@@ -347,7 +346,8 @@ func (s *service) appendNotification(ctx context.Context, appointment models.App
 		return
 	}
 
-	if err := gorm.G[models.Notification](s.DB.GormDB()).Create(ctx, &notification); err != nil {
+	notification.UID = models.NewUID()
+	if err := s.DB.Ant.Notifications.Insert(ctx, &notification); err != nil {
 		fmt.Println("failed to append notification:", err.Error())
 	}
 }

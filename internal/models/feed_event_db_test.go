@@ -19,7 +19,7 @@ func TestFeedEventPersistsWithEmptyTarget(t *testing.T) {
 		t.Fatalf("apply migrations: %v", err)
 	}
 
-	event := models.FeedEvent{Action: string(models.EventActionCreated)}
+	event := models.FeedEvent{UID: models.NewUID(), Action: string(models.EventActionCreated)}
 	if err := db.Create(&event).Error; err != nil {
 		t.Fatalf("create feed event with empty target: %v", err)
 	}

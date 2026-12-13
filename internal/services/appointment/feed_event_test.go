@@ -3,7 +3,6 @@ package appointment
 import (
 	"bytes"
 	"context"
-	"errors"
 	"os"
 	"strings"
 	"testing"
@@ -12,7 +11,6 @@ import (
 	"miconsul/internal/models"
 
 	"github.com/gofiber/fiber/v3/log"
-	"gorm.io/gorm"
 )
 
 func TestRecordFeedEventLogsFailures(t *testing.T) {
@@ -24,13 +22,9 @@ func TestRecordFeedEventLogsFailures(t *testing.T) {
 		t.Fatalf("create appointment: %v", err)
 	}
 
-	err := svc.DB.GormDB().Callback().Create().Before("gorm:create").Register("test_force_feed_events_create_error", func(db *gorm.DB) {
-		if db.Statement != nil && db.Statement.Table == "feed_events" {
-			db.AddError(errors.New("forced feed event error"))
-		}
-	})
+	err := svc.DB.GormDB().Exec(`CREATE TRIGGER test_force_feed_events_error BEFORE INSERT ON feed_events BEGIN SELECT RAISE(ABORT, 'forced feed event error'); END`).Error
 	if err != nil {
-		t.Fatalf("register create callback: %v", err)
+		t.Fatalf("create feed events trigger: %v", err)
 	}
 
 	var logs bytes.Buffer
