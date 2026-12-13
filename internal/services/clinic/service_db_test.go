@@ -27,7 +27,7 @@ func TestClinicServiceDBFlows(t *testing.T) {
 	}
 
 	t.Run("take and search clinics", func(t *testing.T) {
-		got, err := svc.TakeClinicByID(ctx, user.ID, base.UID)
+		got, err := svc.TakeClinicByUIDAndUserID(ctx, user.ID, base.UID)
 		if err != nil {
 			t.Fatalf("take clinic by id: %v", err)
 		}
@@ -51,7 +51,7 @@ func TestClinicServiceDBFlows(t *testing.T) {
 			t.Fatalf("update clinic by id: %v", err)
 		}
 
-		got, err := svc.TakeClinicByID(ctx, user.ID, base.UID)
+		got, err := svc.TakeClinicByUIDAndUserID(ctx, user.ID, base.UID)
 		if err != nil {
 			t.Fatalf("reload clinic after update: %v", err)
 		}
@@ -67,7 +67,7 @@ func TestClinicServiceDBFlows(t *testing.T) {
 			t.Fatalf("expected normalization error on too long email")
 		}
 
-		exists, err := svc.clinicExistsByID(ctx, user.ID, base.UID)
+		exists, err := svc.existsClinicByUIDAndUserID(ctx, user.ID, base.UID)
 		if err != nil {
 			t.Fatalf("clinic exists check: %v", err)
 		}
@@ -75,7 +75,7 @@ func TestClinicServiceDBFlows(t *testing.T) {
 			t.Fatalf("expected clinic to exist")
 		}
 
-		exists, err = svc.clinicExistsByID(ctx, user.ID, "missing")
+		exists, err = svc.existsClinicByUIDAndUserID(ctx, user.ID, "missing")
 		if err != nil {
 			t.Fatalf("missing clinic exists check: %v", err)
 		}
@@ -186,7 +186,7 @@ func TestClinicQueriesStayWithinTheUsersOwnClinics(t *testing.T) {
 		}
 	}
 
-	if _, err := svc.TakeClinicByID(ctx, user.ID, theirs.UID); !errors.Is(err, ant.ErrNotFound) {
+	if _, err := svc.TakeClinicByUIDAndUserID(ctx, user.ID, theirs.UID); !errors.Is(err, ant.ErrNotFound) {
 		t.Fatalf("take another user's clinic = %v, want ant.ErrNotFound", err)
 	}
 	if err := svc.UpdateClinicByID(ctx, user.ID, theirs.UID, models.Clinic{Name: "Hijacked"}); !errors.Is(err, ant.ErrNotFound) {
@@ -201,7 +201,7 @@ func TestClinicQueriesStayWithinTheUsersOwnClinics(t *testing.T) {
 		t.Fatalf("search = %v, %v, want only %q", found, err, mine.UID)
 	}
 
-	got, err := svc.TakeClinicByID(ctx, other.ID, theirs.UID)
+	got, err := svc.TakeClinicByUIDAndUserID(ctx, other.ID, theirs.UID)
 	if err != nil || got.Name != "Theirs" || got.ProfilePic != "" {
 		t.Fatalf("other user's clinic = %+v, %v, want it untouched", got, err)
 	}
@@ -225,7 +225,7 @@ func TestDeleteClinicKeepsTheRowAndHidesItFromEveryQuery(t *testing.T) {
 		t.Fatalf("stored clinic = %+v, %v, want the row kept with deleted_at set", kept, err)
 	}
 
-	if _, err := svc.TakeClinicByID(ctx, user.ID, clinic.UID); !errors.Is(err, ant.ErrNotFound) {
+	if _, err := svc.TakeClinicByUIDAndUserID(ctx, user.ID, clinic.UID); !errors.Is(err, ant.ErrNotFound) {
 		t.Fatalf("take deleted clinic = %v, want ant.ErrNotFound", err)
 	}
 	if err := svc.UpdateClinicByID(ctx, user.ID, clinic.UID, models.Clinic{Name: "Revived"}); !errors.Is(err, ant.ErrNotFound) {

@@ -35,7 +35,7 @@ func TestAppointmentServiceDBFlows(t *testing.T) {
 			t.Fatalf("expected default pending status, got %q", apnt.Status)
 		}
 
-		got, err := svc.TakeAppointmentByUID(ctx, user.ID, apnt.UID)
+		got, err := svc.TakeAppointmentByUIDAndUserID(ctx, user.ID, apnt.UID)
 		if err != nil {
 			t.Fatalf("take appointment: %v", err)
 		}
@@ -45,19 +45,19 @@ func TestAppointmentServiceDBFlows(t *testing.T) {
 	})
 
 	t.Run("lookups by ids work", func(t *testing.T) {
-		if _, err := svc.TakePatientByUID(ctx, user.ID, patient.UID); err != nil {
+		if _, err := svc.TakePatientByUIDAndUserID(ctx, user.ID, patient.UID); err != nil {
 			t.Fatalf("take patient by id: %v", err)
 		}
-		if _, err := svc.TakeClinicByUID(ctx, user.ID, clinic.UID); err != nil {
+		if _, err := svc.TakeClinicByUIDAndUserID(ctx, user.ID, clinic.UID); err != nil {
 			t.Fatalf("take clinic by id: %v", err)
 		}
 	})
 
 	t.Run("lookups trim the uid before querying", func(t *testing.T) {
-		if _, err := svc.TakePatientByUID(ctx, user.ID, " "+patient.UID+" "); err != nil {
+		if _, err := svc.TakePatientByUIDAndUserID(ctx, user.ID, " "+patient.UID+" "); err != nil {
 			t.Fatalf("take patient by padded uid: %v", err)
 		}
-		if _, err := svc.TakeClinicByUID(ctx, user.ID, " "+clinic.UID+" "); err != nil {
+		if _, err := svc.TakeClinicByUIDAndUserID(ctx, user.ID, " "+clinic.UID+" "); err != nil {
 			t.Fatalf("take clinic by padded uid: %v", err)
 		}
 
@@ -65,7 +65,7 @@ func TestAppointmentServiceDBFlows(t *testing.T) {
 		if err := svc.CreateAppointment(ctx, &apnt); err != nil {
 			t.Fatalf("create appointment: %v", err)
 		}
-		if _, err := svc.TakeAppointmentByUID(ctx, user.ID, " "+apnt.UID+" "); err != nil {
+		if _, err := svc.TakeAppointmentByUIDAndUserID(ctx, user.ID, " "+apnt.UID+" "); err != nil {
 			t.Fatalf("take appointment by padded uid: %v", err)
 		}
 		if _, err := svc.TakeAppointmentByToken(ctx, " "+apnt.Token+" "); err != nil {
@@ -166,7 +166,7 @@ func TestAppointmentServiceDBFlows(t *testing.T) {
 			t.Fatalf("complete appointment: %v", err)
 		}
 
-		got, err := svc.TakeAppointmentByUID(ctx, user.ID, apnt.UID)
+		got, err := svc.TakeAppointmentByUIDAndUserID(ctx, user.ID, apnt.UID)
 		if err != nil {
 			t.Fatalf("take completed appointment: %v", err)
 		}
@@ -443,9 +443,9 @@ func TestTakeAppointmentByUIDRefusesMissingPatient(t *testing.T) {
 		t.Fatalf("create appointment: %v", err)
 	}
 
-	_, err := svc.TakeAppointmentByUID(t.Context(), user.ID, apnt.UID)
+	_, err := svc.TakeAppointmentByUIDAndUserID(t.Context(), user.ID, apnt.UID)
 	if !errors.Is(err, ErrAppointmentPatientMissing) {
-		t.Fatalf("TakeAppointmentByUID error = %v, want ErrAppointmentPatientMissing", err)
+		t.Fatalf("TakeAppointmentByUIDAndUserID error = %v, want ErrAppointmentPatientMissing", err)
 	}
 }
 
@@ -462,9 +462,9 @@ func TestTakeAppointmentByUIDLoadsSoftDeletedPatient(t *testing.T) {
 	}
 	execSQL(t, svc, "UPDATE patients SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", patient.ID)
 
-	got, err := svc.TakeAppointmentByUID(t.Context(), user.ID, apnt.UID)
+	got, err := svc.TakeAppointmentByUIDAndUserID(t.Context(), user.ID, apnt.UID)
 	if err != nil {
-		t.Fatalf("TakeAppointmentByUID with a soft-deleted patient: %v", err)
+		t.Fatalf("TakeAppointmentByUIDAndUserID with a soft-deleted patient: %v", err)
 	}
 	if got.Patient.ID != patient.ID || got.Patient.Name != patient.Name {
 		t.Fatalf("patient = %d %q, want %d %q", got.Patient.ID, got.Patient.Name, patient.ID, patient.Name)

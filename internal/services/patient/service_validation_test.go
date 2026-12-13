@@ -13,8 +13,8 @@ func TestServiceValidationGuards(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("id-required methods return ErrIDRequired on blank id", func(t *testing.T) {
-		if _, err := svc.TakePatientByID(ctx, 1, "   "); !errors.Is(err, ErrIDRequired) {
-			t.Fatalf("expected ErrIDRequired for TakePatientByID, got %v", err)
+		if _, err := svc.TakePatientByUIDAndUserID(ctx, 1, "   "); !errors.Is(err, ErrIDRequired) {
+			t.Fatalf("expected ErrIDRequired for TakePatientByUIDAndUserID, got %v", err)
 		}
 		if err := svc.UpdatePatientByID(ctx, 1, "", models.Patient{}); !errors.Is(err, ErrIDRequired) {
 			t.Fatalf("expected ErrIDRequired for UpdatePatientByID, got %v", err)
@@ -25,8 +25,8 @@ func TestServiceValidationGuards(t *testing.T) {
 		if err := svc.ClearPatientProfilePic(ctx, 1, ""); !errors.Is(err, ErrIDRequired) {
 			t.Fatalf("expected ErrIDRequired for ClearPatientProfilePic, got %v", err)
 		}
-		if _, err := svc.patientExistsByID(ctx, 1, ""); !errors.Is(err, ErrIDRequired) {
-			t.Fatalf("expected ErrIDRequired for patientExistsByID, got %v", err)
+		if _, err := svc.existsPatientByUIDAndUserID(ctx, 1, ""); !errors.Is(err, ErrIDRequired) {
+			t.Fatalf("expected ErrIDRequired for existsPatientByUIDAndUserID, got %v", err)
 		}
 	})
 }

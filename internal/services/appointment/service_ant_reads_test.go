@@ -31,13 +31,13 @@ func TestReadsAreScopedToTheOwnersLiveRows(t *testing.T) {
 	apnt := seedAppointment(t, svc, user, clinic, patient, "tok_reads", time.Now().Add(time.Hour))
 
 	t.Run("another user reads nothing", func(t *testing.T) {
-		if _, err := svc.TakeAppointmentByUID(ctx, stranger.UserID, apnt.UID); !errors.Is(err, ant.ErrNotFound) {
+		if _, err := svc.TakeAppointmentByUIDAndUserID(ctx, stranger.UserID, apnt.UID); !errors.Is(err, ant.ErrNotFound) {
 			t.Fatalf("take appointment = %v, want ant.ErrNotFound", err)
 		}
-		if _, err := svc.TakePatientByUID(ctx, stranger.UserID, patient.UID); !errors.Is(err, ant.ErrNotFound) {
+		if _, err := svc.TakePatientByUIDAndUserID(ctx, stranger.UserID, patient.UID); !errors.Is(err, ant.ErrNotFound) {
 			t.Fatalf("take patient = %v, want ant.ErrNotFound", err)
 		}
-		if _, err := svc.TakeClinicByUID(ctx, stranger.UserID, clinic.UID); !errors.Is(err, ant.ErrNotFound) {
+		if _, err := svc.TakeClinicByUIDAndUserID(ctx, stranger.UserID, clinic.UID); !errors.Is(err, ant.ErrNotFound) {
 			t.Fatalf("take clinic = %v, want ant.ErrNotFound", err)
 		}
 
@@ -89,7 +89,7 @@ func TestReadsAreScopedToTheOwnersLiveRows(t *testing.T) {
 	})
 
 	t.Run("deleted rows are left out", func(t *testing.T) {
-		loaded, err := svc.TakeAppointmentByUID(ctx, user.ID, apnt.UID)
+		loaded, err := svc.TakeAppointmentByUIDAndUserID(ctx, user.ID, apnt.UID)
 		if err != nil {
 			t.Fatalf("take appointment: %v", err)
 		}
@@ -186,11 +186,11 @@ func TestReminderQueriesRespectBoundariesStatusesAndOwners(t *testing.T) {
 		t.Fatalf("due appointments = %v, want only the one inside the window and the one at its end", got)
 	}
 
-	loaded, err := svc.takeAppointmentByUIDAnyUser(ctx, removed.UID)
+	loaded, err := svc.takeAppointmentByUID(ctx, removed.UID)
 	if !errors.Is(err, ant.ErrNotFound) {
 		t.Fatalf("take deleted appointment for a job = %+v, %v, want ant.ErrNotFound", loaded, err)
 	}
-	loaded, err = svc.takeAppointmentByUIDAnyUser(ctx, inside.UID)
+	loaded, err = svc.takeAppointmentByUID(ctx, inside.UID)
 	if err != nil || loaded.Patient.ID != patient.ID || loaded.Clinic.ID != clinic.ID {
 		t.Fatalf("take appointment for a job = %+v, %v, want patient and clinic loaded", loaded, err)
 	}

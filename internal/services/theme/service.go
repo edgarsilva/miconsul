@@ -25,8 +25,8 @@ func NewService(s *server.Server) (service, error) {
 	}, nil
 }
 
-// SaveUserTheme stores theme as the user's saved theme.
-func (s *service) SaveUserTheme(ctx context.Context, userID uint, theme string) error {
+// UpdateUserThemeByID stores theme as the user's saved theme.
+func (s *service) UpdateUserThemeByID(ctx context.Context, userID uint, theme string) error {
 	u := ant.Fields[models.User]()
 	_, err := s.DB.Ant.Users.Where(ant.Eq(&u.ID, userID)).Update(ctx, ant.Set(&u.Theme, theme))
 	if err != nil {

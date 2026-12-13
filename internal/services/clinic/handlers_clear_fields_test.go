@@ -35,7 +35,7 @@ func TestHandleUpdateSavesClearedFields(t *testing.T) {
 	if err := svc.CreateClinic(t.Context(), &seed); err != nil {
 		t.Fatalf("seed clinic: %v", err)
 	}
-	before, err := svc.TakeClinicByID(t.Context(), user.ID, seed.UID)
+	before, err := svc.TakeClinicByUIDAndUserID(t.Context(), user.ID, seed.UID)
 	if err != nil {
 		t.Fatalf("load seeded clinic: %v", err)
 	}
@@ -63,7 +63,7 @@ func TestHandleUpdateSavesClearedFields(t *testing.T) {
 		t.Errorf("fragment does not show the existing profile picture when none is uploaded")
 	}
 
-	saved, err := svc.TakeClinicByID(t.Context(), user.ID, seed.UID)
+	saved, err := svc.TakeClinicByUIDAndUserID(t.Context(), user.ID, seed.UID)
 	if err != nil {
 		t.Fatalf("reload clinic: %v", err)
 	}
@@ -126,7 +126,7 @@ func TestHandleUpdateRejectsBlankName(t *testing.T) {
 		t.Fatalf("expected ErrInvalidClinic, got %v", err)
 	}
 
-	saved, err := svc.TakeClinicByID(t.Context(), user.ID, seed.UID)
+	saved, err := svc.TakeClinicByUIDAndUserID(t.Context(), user.ID, seed.UID)
 	if err != nil {
 		t.Fatalf("reload clinic: %v", err)
 	}
@@ -205,7 +205,7 @@ func TestHandleUpdateRejectsAnUnsupportedPicture(t *testing.T) {
 		t.Errorf("body lost the submitted phone")
 	}
 
-	saved, err := svc.TakeClinicByID(t.Context(), user.ID, seed.UID)
+	saved, err := svc.TakeClinicByUIDAndUserID(t.Context(), user.ID, seed.UID)
 	if err != nil {
 		t.Fatalf("reload clinic: %v", err)
 	}

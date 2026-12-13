@@ -56,7 +56,7 @@ func New(s *server.Server) (*service, error) {
 	return svc, nil
 }
 
-func (s *service) TakePatientByUID(ctx context.Context, userID uint, patientUID string) (models.Patient, error) {
+func (s *service) TakePatientByUIDAndUserID(ctx context.Context, userID uint, patientUID string) (models.Patient, error) {
 	patientUID = strings.TrimSpace(patientUID)
 	if patientUID == "" {
 		return models.Patient{}, ErrIDRequired
@@ -73,7 +73,7 @@ func (s *service) TakePatientByUID(ctx context.Context, userID uint, patientUID 
 	return *patient, nil
 }
 
-func (s *service) TakeClinicByUID(ctx context.Context, userID uint, clinicUID string) (models.Clinic, error) {
+func (s *service) TakeClinicByUIDAndUserID(ctx context.Context, userID uint, clinicUID string) (models.Clinic, error) {
 	clinicUID = strings.TrimSpace(clinicUID)
 	if clinicUID == "" {
 		return models.Clinic{}, ErrIDRequired
@@ -118,7 +118,7 @@ func (s *service) CreateAppointment(ctx context.Context, appointment *models.App
 	return nil
 }
 
-func (s *service) TakeAppointmentByUID(ctx context.Context, userID uint, appointmentUID string) (models.Appointment, error) {
+func (s *service) TakeAppointmentByUIDAndUserID(ctx context.Context, userID uint, appointmentUID string) (models.Appointment, error) {
 	appointmentUID = strings.TrimSpace(appointmentUID)
 	if appointmentUID == "" {
 		return models.Appointment{}, ErrIDRequired
@@ -180,7 +180,7 @@ func (s *service) CompleteAppointmentByID(ctx context.Context, userID uint, appo
 	return nil
 }
 
-func (s *service) SaveAppointmentSessionByID(ctx context.Context, userID uint, appointmentID string, updates appointmentSessionUpdates) error {
+func (s *service) UpdateAppointmentSessionByID(ctx context.Context, userID uint, appointmentID string, updates appointmentSessionUpdates) error {
 	appointmentID = strings.TrimSpace(appointmentID)
 	if appointmentID == "" {
 		return ErrIDRequired
@@ -370,7 +370,7 @@ func (s *service) recordFeedEvent(ctx context.Context, userID uint, appointmentU
 		return
 	}
 
-	appointment, err := s.TakeAppointmentByUID(ctx, userID, appointmentUID)
+	appointment, err := s.TakeAppointmentByUIDAndUserID(ctx, userID, appointmentUID)
 	if errors.Is(err, ant.ErrNotFound) {
 		return
 	}
@@ -728,7 +728,7 @@ func (s *service) takePatientOrZero(ctx context.Context, userID uint, patientUID
 		return models.Patient{}, nil
 	}
 
-	return s.TakePatientByUID(ctx, userID, patientUID)
+	return s.TakePatientByUIDAndUserID(ctx, userID, patientUID)
 }
 
 // takeClinicOrZero returns the user's clinic with clinicUID, or a zero
@@ -739,5 +739,5 @@ func (s *service) takeClinicOrZero(ctx context.Context, userID uint, clinicUID s
 		return models.Clinic{}, nil
 	}
 
-	return s.TakeClinicByUID(ctx, userID, clinicUID)
+	return s.TakeClinicByUIDAndUserID(ctx, userID, clinicUID)
 }

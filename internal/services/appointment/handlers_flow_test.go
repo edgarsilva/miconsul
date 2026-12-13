@@ -696,7 +696,7 @@ func TestHandleUpdateStampsRescheduledAtOnlyWhenTheTimeMoves(t *testing.T) {
 		if err != nil || resp.StatusCode != fiber.StatusSeeOther {
 			t.Fatalf("update expected 303, got status=%d err=%v", resp.StatusCode, err)
 		}
-		saved, err := svc.TakeAppointmentByUID(t.Context(), user.ID, apnt.UID)
+		saved, err := svc.TakeAppointmentByUIDAndUserID(t.Context(), user.ID, apnt.UID)
 		if err != nil {
 			t.Fatalf("load appointment: %v", err)
 		}

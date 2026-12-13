@@ -208,7 +208,7 @@ func TestHandleUpdateClinicProfilePic(t *testing.T) {
 				t.Errorf("a saved form must not keep the selected picture file")
 			}
 
-			saved, err := svc.TakeClinicByID(t.Context(), user.ID, seed.UID)
+			saved, err := svc.TakeClinicByUIDAndUserID(t.Context(), user.ID, seed.UID)
 			if err != nil {
 				t.Fatalf("reload clinic: %v", err)
 			}
@@ -392,7 +392,7 @@ func TestAttachClinicProfilePicKeepsThePreviousAsset(t *testing.T) {
 	if got == "" || got == clinic.ProfilePic || !strings.HasPrefix(got, "/assets/clinics/") {
 		t.Fatalf("picture = %q, want a new /assets/clinics/ path", got)
 	}
-	saved, err := svc.TakeClinicByID(t.Context(), user.ID, clinic.UID)
+	saved, err := svc.TakeClinicByUIDAndUserID(t.Context(), user.ID, clinic.UID)
 	if err != nil || saved.ProfilePic != got {
 		t.Fatalf("saved ProfilePic = %q err=%v, want %q", saved.ProfilePic, err, got)
 	}
@@ -458,7 +458,7 @@ func TestHandleUpdateSavesTheRestWhenThePictureUploadFails(t *testing.T) {
 		t.Errorf("HX-Push-Url = %q, want the clinic page", got)
 	}
 
-	saved, err := svc.TakeClinicByID(t.Context(), user.ID, seed.UID)
+	saved, err := svc.TakeClinicByUIDAndUserID(t.Context(), user.ID, seed.UID)
 	if err != nil {
 		t.Fatalf("reload clinic: %v", err)
 	}

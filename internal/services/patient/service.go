@@ -36,8 +36,8 @@ func NewService(s *server.Server) (service, error) {
 	}, nil
 }
 
-// TakePatientByID returns the user's patient with uid patientID, or ant.ErrNotFound.
-func (s service) TakePatientByID(ctx context.Context, userID uint, patientID string) (models.Patient, error) {
+// TakePatientByUIDAndUserID returns the user's patient with uid patientID, or ant.ErrNotFound.
+func (s service) TakePatientByUIDAndUserID(ctx context.Context, userID uint, patientID string) (models.Patient, error) {
 	patientID = strings.TrimSpace(patientID)
 	if patientID == "" {
 		return models.Patient{}, ErrIDRequired
@@ -171,7 +171,7 @@ func (s service) UpdatePatientByID(ctx context.Context, userID uint, patientID s
 		return nil
 	}
 
-	exists, err := s.patientExistsByID(ctx, userID, patientID)
+	exists, err := s.existsPatientByUIDAndUserID(ctx, userID, patientID)
 	if err != nil {
 		return err
 	}
@@ -222,7 +222,7 @@ func (s service) ClearPatientProfilePic(ctx context.Context, userID uint, patien
 		return nil
 	}
 
-	exists, err := s.patientExistsByID(ctx, userID, patientID)
+	exists, err := s.existsPatientByUIDAndUserID(ctx, userID, patientID)
 	if err != nil {
 		return err
 	}
@@ -233,7 +233,7 @@ func (s service) ClearPatientProfilePic(ctx context.Context, userID uint, patien
 	return nil
 }
 
-func (s service) patientExistsByID(ctx context.Context, userID uint, patientID string) (bool, error) {
+func (s service) existsPatientByUIDAndUserID(ctx context.Context, userID uint, patientID string) (bool, error) {
 	patientID = strings.TrimSpace(patientID)
 	if patientID == "" {
 		return false, ErrIDRequired

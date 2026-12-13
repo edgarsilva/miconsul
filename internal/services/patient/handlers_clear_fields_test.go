@@ -43,7 +43,7 @@ func TestHandleUpdateSavesClearedFields(t *testing.T) {
 	if err := svc.CreatePatient(t.Context(), &seed); err != nil {
 		t.Fatalf("seed patient: %v", err)
 	}
-	before, err := svc.TakePatientByID(t.Context(), user.ID, seed.UID)
+	before, err := svc.TakePatientByUIDAndUserID(t.Context(), user.ID, seed.UID)
 	if err != nil {
 		t.Fatalf("load seeded patient: %v", err)
 	}
@@ -63,7 +63,7 @@ func TestHandleUpdateSavesClearedFields(t *testing.T) {
 		t.Fatalf("update patient expected 204, got status=%d err=%v", resp.StatusCode, err)
 	}
 
-	saved, err := svc.TakePatientByID(t.Context(), user.ID, seed.UID)
+	saved, err := svc.TakePatientByUIDAndUserID(t.Context(), user.ID, seed.UID)
 	if err != nil {
 		t.Fatalf("reload patient: %v", err)
 	}
@@ -171,7 +171,7 @@ func TestHandleUpdateProfilePic(t *testing.T) {
 				t.Fatalf("update patient expected %d, got status=%d err=%v", wantStatus, resp.StatusCode, err)
 			}
 
-			saved, err := svc.TakePatientByID(t.Context(), user.ID, seed.UID)
+			saved, err := svc.TakePatientByUIDAndUserID(t.Context(), user.ID, seed.UID)
 			if err != nil {
 				t.Fatalf("reload patient: %v", err)
 			}
@@ -211,7 +211,7 @@ func TestUpdatePatientByIDRejectsBlankRequiredFields(t *testing.T) {
 				t.Fatalf("expected ErrInvalidPatient, got %v", err)
 			}
 
-			saved, err := svc.TakePatientByID(t.Context(), user.ID, seed.UID)
+			saved, err := svc.TakePatientByUIDAndUserID(t.Context(), user.ID, seed.UID)
 			if err != nil {
 				t.Fatalf("reload patient: %v", err)
 			}
@@ -479,7 +479,7 @@ func TestHandleUpdateRejectsAnUnsupportedPicture(t *testing.T) {
 		t.Errorf("body lost the submitted phone")
 	}
 
-	saved, err := svc.TakePatientByID(t.Context(), user.ID, seed.UID)
+	saved, err := svc.TakePatientByUIDAndUserID(t.Context(), user.ID, seed.UID)
 	if err != nil {
 		t.Fatalf("reload patient: %v", err)
 	}

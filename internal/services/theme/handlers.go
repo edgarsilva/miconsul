@@ -32,7 +32,7 @@ func (s *service) HandleToggle(c fiber.Ctx) error {
 	c.Cookie(s.NewCookie("theme", theme, themeCookieTTL))
 
 	if cu := s.CurrentUser(c); cu.ID != 0 {
-		if err := s.SaveUserTheme(c.Context(), cu.ID, theme); err != nil {
+		if err := s.UpdateUserThemeByID(c.Context(), cu.ID, theme); err != nil {
 			trace.SpanFromContext(c.Context()).RecordError(err)
 		}
 	}

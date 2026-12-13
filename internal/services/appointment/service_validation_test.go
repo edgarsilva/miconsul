@@ -24,13 +24,13 @@ func TestServiceInputValidation(t *testing.T) {
 	})
 
 	t.Run("id-guarded queries fail fast on blank id", func(t *testing.T) {
-		if _, err := svc.TakePatientByUID(ctx, 1, "   "); !errors.Is(err, ErrIDRequired) {
+		if _, err := svc.TakePatientByUIDAndUserID(ctx, 1, "   "); !errors.Is(err, ErrIDRequired) {
 			t.Fatalf("expected ErrIDRequired for patient id, got %v", err)
 		}
-		if _, err := svc.TakeClinicByUID(ctx, 1, ""); !errors.Is(err, ErrIDRequired) {
+		if _, err := svc.TakeClinicByUIDAndUserID(ctx, 1, ""); !errors.Is(err, ErrIDRequired) {
 			t.Fatalf("expected ErrIDRequired for clinic id, got %v", err)
 		}
-		if _, err := svc.TakeAppointmentByUID(ctx, 1, ""); !errors.Is(err, ErrIDRequired) {
+		if _, err := svc.TakeAppointmentByUIDAndUserID(ctx, 1, ""); !errors.Is(err, ErrIDRequired) {
 			t.Fatalf("expected ErrIDRequired for appointment id, got %v", err)
 		}
 	})

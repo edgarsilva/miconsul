@@ -76,7 +76,7 @@ func (s *service) HandleEditPage(c fiber.Ctx) error {
 
 	vc := view.NewCtx(c)
 
-	patient, err := s.TakePatientByID(c.Context(), cu.ID, c.Params("id", ""))
+	patient, err := s.TakePatientByUIDAndUserID(c.Context(), cu.ID, c.Params("id", ""))
 	if errors.Is(err, ErrIDRequired) {
 		return s.RedirectWithToast(c, "/patients", "That patient does not exist", view.LevelWarning)
 	}
@@ -146,7 +146,7 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/patients/"+patientID, "Invalid patient input", view.LevelError)
 	}
 
-	existingPatient, findErr := s.TakePatientByID(c.Context(), cu.ID, patientID)
+	existingPatient, findErr := s.TakePatientByUIDAndUserID(c.Context(), cu.ID, patientID)
 	if errors.Is(findErr, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/patients", "Patient does not exist", view.LevelWarning)
 	}
@@ -209,7 +209,7 @@ func (s *service) HandleRemovePic(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/patients", "Can't remove profile picture without an id", view.LevelError)
 	}
 
-	patient, err := s.TakePatientByID(c.Context(), cu.ID, patientID)
+	patient, err := s.TakePatientByUIDAndUserID(c.Context(), cu.ID, patientID)
 	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/patients", "Patient does not exist", view.LevelWarning)
 	}

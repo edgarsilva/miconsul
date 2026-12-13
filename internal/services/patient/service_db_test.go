@@ -28,8 +28,8 @@ func TestPatientServiceDBFlows(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("id guards", func(t *testing.T) {
-		if _, err := svc.TakePatientByID(ctx, user.ID, " "); err != ErrIDRequired {
-			t.Fatalf("expected ErrIDRequired from TakePatientByID, got %v", err)
+		if _, err := svc.TakePatientByUIDAndUserID(ctx, user.ID, " "); err != ErrIDRequired {
+			t.Fatalf("expected ErrIDRequired from TakePatientByUIDAndUserID, got %v", err)
 		}
 		if err := svc.DeletePatientByID(ctx, user.ID, " "); err != ErrIDRequired {
 			t.Fatalf("expected ErrIDRequired from DeletePatientByID, got %v", err)
@@ -45,7 +45,7 @@ func TestPatientServiceDBFlows(t *testing.T) {
 	}
 
 	t.Run("take and list patients", func(t *testing.T) {
-		got, err := svc.TakePatientByID(ctx, user.ID, base.UID)
+		got, err := svc.TakePatientByUIDAndUserID(ctx, user.ID, base.UID)
 		if err != nil || got.UID != base.UID {
 			t.Fatalf("take patient = %+v, %v, want uid %q", got, err, base.UID)
 		}
@@ -75,7 +75,7 @@ func TestPatientServiceDBFlows(t *testing.T) {
 		if err := svc.ClearPatientProfilePic(ctx, user.ID, base.UID); err != nil {
 			t.Fatalf("clear profile pic: %v", err)
 		}
-		cleared, err := svc.TakePatientByID(ctx, user.ID, base.UID)
+		cleared, err := svc.TakePatientByUIDAndUserID(ctx, user.ID, base.UID)
 		if err != nil || cleared.ProfilePic != "" || cleared.Name != "Alpha Updated" {
 			t.Fatalf("patient after clear = %+v, %v, want the pic cleared and the name kept", cleared, err)
 		}
@@ -99,15 +99,15 @@ func TestPatientServiceDBFlows(t *testing.T) {
 			t.Fatalf("create patient for exists helper: %v", err)
 		}
 
-		exists, err := svc.patientExistsByID(ctx, user.ID, p.UID)
+		exists, err := svc.existsPatientByUIDAndUserID(ctx, user.ID, p.UID)
 		if err != nil || !exists {
 			t.Fatalf("exists = %v, %v, want true", exists, err)
 		}
-		exists, err = svc.patientExistsByID(ctx, user.ID, "missing")
+		exists, err = svc.existsPatientByUIDAndUserID(ctx, user.ID, "missing")
 		if err != nil || exists {
 			t.Fatalf("missing exists = %v, %v, want false", exists, err)
 		}
-		if _, err := svc.patientExistsByID(ctx, user.ID, " "); err != ErrIDRequired {
+		if _, err := svc.existsPatientByUIDAndUserID(ctx, user.ID, " "); err != ErrIDRequired {
 			t.Fatalf("expected ErrIDRequired for blank patient id, got %v", err)
 		}
 	})
@@ -162,7 +162,7 @@ func TestPatientQueriesStayWithinTheUsersOwnPatients(t *testing.T) {
 		}
 	}
 
-	if _, err := svc.TakePatientByID(ctx, user.ID, theirs.UID); !errors.Is(err, ant.ErrNotFound) {
+	if _, err := svc.TakePatientByUIDAndUserID(ctx, user.ID, theirs.UID); !errors.Is(err, ant.ErrNotFound) {
 		t.Fatalf("take another user's patient = %v, want ant.ErrNotFound", err)
 	}
 	if err := svc.UpdatePatientByID(ctx, user.ID, theirs.UID, models.Patient{Name: "Hijacked", Age: 30, Phone: "1"}); !errors.Is(err, ant.ErrNotFound) {
@@ -180,7 +180,7 @@ func TestPatientQueriesStayWithinTheUsersOwnPatients(t *testing.T) {
 		t.Fatalf("list = %v, %v, want only %q", found, err, mine.UID)
 	}
 
-	got, err := svc.TakePatientByID(ctx, other.ID, theirs.UID)
+	got, err := svc.TakePatientByUIDAndUserID(ctx, other.ID, theirs.UID)
 	if err != nil || got.Name != "Theirs" {
 		t.Fatalf("other user's patient = %+v, %v, want it untouched", got, err)
 	}
@@ -204,7 +204,7 @@ func TestDeletePatientKeepsTheRowAndHidesItFromEveryQuery(t *testing.T) {
 		t.Fatalf("stored patient = %+v, %v, want the row kept with deleted_at set", kept, err)
 	}
 
-	if _, err := svc.TakePatientByID(ctx, user.ID, patient.UID); !errors.Is(err, ant.ErrNotFound) {
+	if _, err := svc.TakePatientByUIDAndUserID(ctx, user.ID, patient.UID); !errors.Is(err, ant.ErrNotFound) {
 		t.Fatalf("take deleted patient = %v, want ant.ErrNotFound", err)
 	}
 	if err := svc.UpdatePatientByID(ctx, user.ID, patient.UID, models.Patient{Name: "Revived", Age: 30, Phone: "1"}); !errors.Is(err, ant.ErrNotFound) {

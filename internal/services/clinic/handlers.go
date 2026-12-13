@@ -47,7 +47,7 @@ func (s *service) HandleEditPage(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/clinics", "Failed to load clinic without ID", view.LevelError)
 	}
 
-	clinic, err := s.TakeClinicByID(c.Context(), cu.ID, id)
+	clinic, err := s.TakeClinicByUIDAndUserID(c.Context(), cu.ID, id)
 	if errors.Is(err, ErrIDRequired) {
 		return s.RedirectWithToast(c, "/clinics", "Failed to load clinic without ID", view.LevelError)
 	}
@@ -101,7 +101,7 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/clinics", "Can't update without an id", view.LevelError)
 	}
 
-	clinic, err := s.TakeClinicByID(c.Context(), cu.ID, clinicID)
+	clinic, err := s.TakeClinicByUIDAndUserID(c.Context(), cu.ID, clinicID)
 	if errors.Is(err, ErrIDRequired) {
 		return s.RedirectWithToast(c, "/clinics", "Can't update without an id", view.LevelError)
 	}
@@ -156,7 +156,7 @@ func (s *service) HandleDelete(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/clinics", "Can't delete without an id", view.LevelError)
 	}
 
-	_, err := s.TakeClinicByID(c.Context(), cu.ID, clinicID)
+	_, err := s.TakeClinicByUIDAndUserID(c.Context(), cu.ID, clinicID)
 	if errors.Is(err, ErrIDRequired) {
 		return s.RedirectWithToast(c, "/clinics", "Can't delete without an id", view.LevelError)
 	}

@@ -91,7 +91,7 @@ func (s *service) HandleNewPage(c fiber.Ctx) error {
 func (s *service) HandleEditPage(c fiber.Ctx) error {
 	cu := s.CurrentUser(c)
 
-	appointment, err := s.TakeAppointmentByUID(c.Context(), cu.ID, c.Params("id", ""))
+	appointment, err := s.TakeAppointmentByUIDAndUserID(c.Context(), cu.ID, c.Params("id", ""))
 	if errors.Is(err, ErrIDRequired) {
 		return s.RedirectWithToast(c, "/appointments", "Invalid appointment id", view.LevelError)
 	}
@@ -115,7 +115,7 @@ func (s *service) HandleOpenPage(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/appointments", "The appointment does not exist", view.LevelWarning)
 	}
 
-	appointment, err := s.TakeAppointmentByUID(c.Context(), cu.ID, appointmentID)
+	appointment, err := s.TakeAppointmentByUIDAndUserID(c.Context(), cu.ID, appointmentID)
 	if errors.Is(err, ErrIDRequired) {
 		return s.RedirectWithToast(c, "/appointments", "Invalid appointment id", view.LevelError)
 	}
@@ -216,7 +216,7 @@ func (s *service) HandleSaveSession(c fiber.Ctx) error {
 
 	updates := input.toAppointmentSessionUpdates()
 
-	err = s.SaveAppointmentSessionByID(c.Context(), cu.ID, appointmentID, updates)
+	err = s.UpdateAppointmentSessionByID(c.Context(), cu.ID, appointmentID, updates)
 	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/appointments", "The appointment does not exist", view.LevelWarning)
 	}
@@ -271,11 +271,11 @@ func (s *service) HandleCreate(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/appointments/new", "Invalid appointment input", view.LevelError)
 	}
 
-	clinic, err := s.TakeClinicByUID(c.Context(), cu.ID, input.ClinicUID)
+	clinic, err := s.TakeClinicByUIDAndUserID(c.Context(), cu.ID, input.ClinicUID)
 	if err != nil {
 		return s.RedirectWithToast(c, "/appointments/new", "Invalid clinic selected", view.LevelError)
 	}
-	patient, err := s.TakePatientByUID(c.Context(), cu.ID, input.PatientUID)
+	patient, err := s.TakePatientByUIDAndUserID(c.Context(), cu.ID, input.PatientUID)
 	if err != nil {
 		return s.RedirectWithToast(c, "/appointments/new", "Invalid patient selected", view.LevelError)
 	}
@@ -286,7 +286,7 @@ func (s *service) HandleCreate(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/appointments", "failed to create appointment", view.LevelError)
 	}
 
-	appointment, err = s.TakeAppointmentByUID(c.Context(), cu.ID, appointment.UID)
+	appointment, err = s.TakeAppointmentByUIDAndUserID(c.Context(), cu.ID, appointment.UID)
 	if err != nil {
 		return s.RedirectWithToast(c, "/appointments", "Appointment created, but failed to load related records", view.LevelWarning)
 	}
@@ -313,7 +313,7 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/appointments", "can't update without an id", view.LevelError)
 	}
 
-	existing, err := s.TakeAppointmentByUID(c.Context(), cu.ID, appointmentID)
+	existing, err := s.TakeAppointmentByUIDAndUserID(c.Context(), cu.ID, appointmentID)
 	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/appointments", "The appointment does not exist", view.LevelWarning)
 	}
@@ -327,11 +327,11 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/appointments/"+appointmentID, "Invalid appointment input", view.LevelError)
 	}
 
-	clinic, err := s.TakeClinicByUID(c.Context(), cu.ID, input.ClinicUID)
+	clinic, err := s.TakeClinicByUIDAndUserID(c.Context(), cu.ID, input.ClinicUID)
 	if err != nil {
 		return s.RedirectWithToast(c, "/appointments/"+appointmentID, "Invalid clinic selected", view.LevelError)
 	}
-	patient, err := s.TakePatientByUID(c.Context(), cu.ID, input.PatientUID)
+	patient, err := s.TakePatientByUIDAndUserID(c.Context(), cu.ID, input.PatientUID)
 	if err != nil {
 		return s.RedirectWithToast(c, "/appointments/"+appointmentID, "Invalid patient selected", view.LevelError)
 	}
@@ -515,7 +515,7 @@ func (s *service) HandlePriceFrg(c fiber.Ctx) error {
 		return c.SendStatus(fiber.StatusNotFound)
 	}
 
-	clinic, err := s.TakeClinicByUID(c.Context(), cu.ID, clinicID)
+	clinic, err := s.TakeClinicByUIDAndUserID(c.Context(), cu.ID, clinicID)
 	if errors.Is(err, ErrIDRequired) || errors.Is(err, ant.ErrNotFound) {
 		return c.SendStatus(fiber.StatusNotFound)
 	}
@@ -684,7 +684,7 @@ func (s *service) renderFormPage(c fiber.Ctx, appointment models.Appointment) er
 }
 
 func (s *service) dispatchRescheduledAlert(c fiber.Ctx, userID uint, appointmentID string) error {
-	appointment, err := s.TakeAppointmentByUID(c.Context(), userID, appointmentID)
+	appointment, err := s.TakeAppointmentByUIDAndUserID(c.Context(), userID, appointmentID)
 	if err != nil {
 		return fmt.Errorf("load appointment for rescheduled alert: %w", err)
 	}

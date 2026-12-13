@@ -135,7 +135,7 @@ func TestDeletePatientMissingIDGuardRoute(t *testing.T) {
 func TestTakePatientByIDNotFound(t *testing.T) {
 	svc, user := newPatientServiceForTests(t)
 
-	_, err := svc.TakePatientByID(t.Context(), user.ID, "missing")
+	_, err := svc.TakePatientByUIDAndUserID(t.Context(), user.ID, "missing")
 	if err == nil || !errors.Is(err, ant.ErrNotFound) {
 		t.Fatalf("expected ant not found for missing patient, got %v", err)
 	}
@@ -242,7 +242,7 @@ func TestHandleRemovePicKeepsTheAsset(t *testing.T) {
 	if err != nil || count != 1 {
 		t.Errorf("want the asset row kept, got %d err=%v", count, err)
 	}
-	saved, err := svc.TakePatientByID(t.Context(), user.ID, seed.UID)
+	saved, err := svc.TakePatientByUIDAndUserID(t.Context(), user.ID, seed.UID)
 	if err != nil {
 		t.Fatalf("reload patient: %v", err)
 	}

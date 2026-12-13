@@ -83,7 +83,7 @@ func TestAttachProfilePic(t *testing.T) {
 			}
 			_ = obj.Body.Close()
 
-			saved, err := svc.TakeClinicByID(c.Context(), user.ID, clinic.UID)
+			saved, err := svc.TakeClinicByUIDAndUserID(c.Context(), user.ID, clinic.UID)
 			if err != nil || saved.ProfilePic != path {
 				t.Fatalf("saved path = %q, %v, want %q", saved.ProfilePic, err, path)
 			}

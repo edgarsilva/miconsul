@@ -307,7 +307,7 @@ func TestAppointmentsToRemindCountsOnlyRemindersSinceReschedule(t *testing.T) {
 
 	var appointments []models.Appointment
 	for _, apnt := range []models.Appointment{neverMoved, movedAfterReminder, remindedAfterMove, neverReminded} {
-		loaded, err := svc.TakeAppointmentByUID(t.Context(), user.ID, apnt.UID)
+		loaded, err := svc.TakeAppointmentByUIDAndUserID(t.Context(), user.ID, apnt.UID)
 		if err != nil {
 			t.Fatalf("load %s: %v", apnt.Token, err)
 		}
@@ -470,7 +470,7 @@ func TestRescheduledAlertJobNotifiesOncePerReschedule(t *testing.T) {
 	}
 
 	time.Sleep(20 * time.Millisecond)
-	moved, err := svc.TakeAppointmentByUID(t.Context(), user.ID, apnt.UID)
+	moved, err := svc.TakeAppointmentByUIDAndUserID(t.Context(), user.ID, apnt.UID)
 	if err != nil {
 		t.Fatalf("reload appointment: %v", err)
 	}

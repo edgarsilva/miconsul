@@ -32,8 +32,8 @@ func NewService(s *server.Server) (service, error) {
 	}, nil
 }
 
-// TakeClinicByID returns the user's clinic with uid clinicID, or ant.ErrNotFound.
-func (s service) TakeClinicByID(ctx context.Context, userID uint, clinicID string) (models.Clinic, error) {
+// TakeClinicByUIDAndUserID returns the user's clinic with uid clinicID, or ant.ErrNotFound.
+func (s service) TakeClinicByUIDAndUserID(ctx context.Context, userID uint, clinicID string) (models.Clinic, error) {
 	clinicID = strings.TrimSpace(clinicID)
 	if clinicID == "" {
 		return models.Clinic{}, ErrIDRequired
@@ -122,7 +122,7 @@ func (s service) UpdateClinicByID(ctx context.Context, userID uint, clinicID str
 		return nil
 	}
 
-	exists, err := s.clinicExistsByID(ctx, userID, clinicID)
+	exists, err := s.existsClinicByUIDAndUserID(ctx, userID, clinicID)
 	if err != nil {
 		return err
 	}
@@ -155,7 +155,7 @@ func (s service) DeleteClinicByID(ctx context.Context, userID uint, clinicID str
 	return nil
 }
 
-func (s service) clinicExistsByID(ctx context.Context, userID uint, clinicID string) (bool, error) {
+func (s service) existsClinicByUIDAndUserID(ctx context.Context, userID uint, clinicID string) (bool, error) {
 	clinicID = strings.TrimSpace(clinicID)
 	if clinicID == "" {
 		return false, ErrIDRequired
