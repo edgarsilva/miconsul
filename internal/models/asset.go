@@ -3,8 +3,6 @@ package models
 import (
 	"errors"
 	"strings"
-
-	"gorm.io/gorm"
 )
 
 const (
@@ -16,28 +14,16 @@ const (
 // Asset describes a file kept in the object store: where it lives, what it is
 // and which record owns it.
 type Asset struct {
-	ID          uint   `gorm:"primaryKey"`
-	UID         string `gorm:"uniqueIndex;default:null;not null"`
-	Key         string `gorm:"uniqueIndex;default:null;not null"`
-	ContentType string `gorm:"default:null;not null"`
+	ID          uint
+	UID         string
+	Key         string
+	ContentType string
 	Size        int64
 	Width       int
 	Height      int
-	OwnerType   string `gorm:"index:idx_assets_owner;default:null;not null"`
-	OwnerID     uint   `gorm:"index:idx_assets_owner;default:null;not null"`
+	OwnerType   string
+	OwnerID     uint
 	ModelBase
-}
-
-func (a *Asset) BeforeCreate(tx *gorm.DB) error {
-	if a.Key == "" {
-		return errors.New("asset without key")
-	}
-
-	if a.UID == "" {
-		a.UID = NewUID()
-	}
-
-	return nil
 }
 
 // URL returns the path that serves the asset.

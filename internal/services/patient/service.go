@@ -12,7 +12,6 @@ import (
 	"miconsul/internal/server"
 
 	"github.com/skudra-go/ant"
-	"gorm.io/gorm"
 )
 
 type service struct {
@@ -46,7 +45,7 @@ func (s service) TakePatientByID(ctx context.Context, userID uint, patientID str
 
 	p := ant.Fields[models.Patient]()
 	patient, err := s.DB.Ant.Patients.
-		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID), ant.IsNull(&p.DeletedAt)).
+		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID)).
 		First(ctx)
 	if err != nil {
 		return models.Patient{}, fmt.Errorf("take patient: %w", err)
@@ -62,7 +61,7 @@ func (s service) FindPatientsBySearchTerm(ctx context.Context, cu models.User, s
 
 	p := ant.Fields[models.Patient]()
 	rows, err := s.DB.Ant.Patients.
-		Where(ant.Eq(&p.UserID, cu.ID), ant.IsNull(&p.DeletedAt)).
+		Where(ant.Eq(&p.UserID, cu.ID)).
 		Scope(p.Matching(searchTerm)).
 		When(searchTerm == "", func(q *ant.Query[models.Patient]) *ant.Query[models.Patient] {
 			return q.OrderByDesc(&p.CreatedAt)
@@ -111,7 +110,6 @@ func (s service) FindLastAppointmentsByPatient(ctx context.Context, userID uint,
 			ant.Eq(&a.UserID, userID),
 			ant.In(&a.PatientID, patientIDs...),
 			ant.Eq(&a.Status, models.AppointmentDone),
-			ant.IsNull(&a.DeletedAt),
 			latest,
 		).
 		All(ctx)
@@ -164,7 +162,7 @@ func (s service) UpdatePatientByID(ctx context.Context, userID uint, patientID s
 
 	p := ant.Fields[models.Patient]()
 	rowsAffected, err := s.DB.Ant.Patients.
-		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID), ant.IsNull(&p.DeletedAt)).
+		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID)).
 		Update(ctx, patientFormAssignments(patient)...)
 	if err != nil {
 		return fmt.Errorf("update patient: %w", err)
@@ -193,10 +191,9 @@ func (s service) DeletePatientByID(ctx context.Context, userID uint, patientID s
 	}
 
 	p := ant.Fields[models.Patient]()
-	deletedAt := gorm.DeletedAt{Time: time.Now().UTC(), Valid: true}
 	rowsAffected, err := s.DB.Ant.Patients.
-		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID), ant.IsNull(&p.DeletedAt)).
-		Update(ctx, ant.Set(&p.DeletedAt, deletedAt))
+		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID)).
+		Delete(ctx)
 	if err != nil {
 		return fmt.Errorf("delete patient: %w", err)
 	}
@@ -216,7 +213,7 @@ func (s service) ClearPatientProfilePic(ctx context.Context, userID uint, patien
 
 	p := ant.Fields[models.Patient]()
 	rowsAffected, err := s.DB.Ant.Patients.
-		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID), ant.IsNull(&p.DeletedAt)).
+		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID)).
 		Update(ctx, ant.Set(&p.ProfilePic, ""))
 	if err != nil {
 		return fmt.Errorf("clear patient profile pic: %w", err)
@@ -244,7 +241,7 @@ func (s service) patientExistsByID(ctx context.Context, userID uint, patientID s
 
 	p := ant.Fields[models.Patient]()
 	exists, err := s.DB.Ant.Patients.
-		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID), ant.IsNull(&p.DeletedAt)).
+		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID)).
 		Exists(ctx)
 	if err != nil {
 		return false, fmt.Errorf("check patient exists: %w", err)

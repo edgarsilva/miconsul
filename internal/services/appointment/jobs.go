@@ -208,7 +208,7 @@ func (s *service) handleRescheduledAlertJob(ctx context.Context, job jobs.Job) e
 func (s *service) takeAppointmentByUIDAnyUser(ctx context.Context, appointmentUID string) (models.Appointment, error) {
 	a := ant.Fields[models.Appointment]()
 	row, err := s.DB.Ant.Appointments.
-		Where(ant.Eq(&a.UID, appointmentUID), ant.IsNull(&a.DeletedAt)).
+		Where(ant.Eq(&a.UID, appointmentUID)).
 		First(ctx)
 	if err != nil {
 		return models.Appointment{}, fmt.Errorf("take appointment: %w", err)
@@ -325,7 +325,6 @@ func (s *service) findAppointmentsDueForReminder(ctx context.Context, now time.T
 			ant.Gt(&a.BookedAt, start),
 			ant.Lte(&a.BookedAt, end),
 			ant.In(&a.Status, models.AwaitingVisitStatuses...),
-			ant.IsNull(&a.DeletedAt),
 		).
 		All(ctx)
 	if err != nil {

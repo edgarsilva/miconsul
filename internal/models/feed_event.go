@@ -61,27 +61,27 @@ func NewFeedEvent(action EventAction, actorName, actorID, actorURL string, sourc
 }
 
 type FeedEvent struct {
-	ID                uint   `gorm:"primaryKey"`
-	UID               string `gorm:"uniqueIndex;default:null;not null"`
-	ExtID             string `gorm:"index;default:'';not null"`
-	Name              string `gorm:"index"`
+	ID                uint
+	UID               string
+	ExtID             string
+	Name              string
 	Subject           string
-	SubjectID         string `gorm:"index:fe_subject_idx"`
-	SubjectType       string `gorm:"index:fe_subject_idx"`
+	SubjectID         string
+	SubjectType       string
 	SubjectURL        string
-	Action            string `gorm:"index"`
-	Target            string `gorm:"index:fe_target_idx"`
-	TargetID          string `gorm:"index:fe_target_idx"`
+	Action            string
+	Target            string
+	TargetID          string
 	TargetType        string
 	TargetURL         string
 	Actor             string
 	ActorID           string
 	ActorURL          string
-	OcurredAt         time.Time `gorm:"index"`
+	OcurredAt         time.Time
 	Extra1            string
 	Extra2            string
 	Extra3            string
-	FeedEventableID   string `gorm:"index:fe_poly_idx"`
-	FeedEventableType string `gorm:"index:fe_poly_idx"`
+	FeedEventableID   string
+	FeedEventableType string
 	ModelBase
 }

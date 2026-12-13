@@ -165,7 +165,6 @@ func (s *service) doneAppointments(ctx context.Context, userID uint, start, end 
 			ant.Eq(&a.Status, models.AppointmentDone),
 			ant.Gte(&a.BookedAt, start.UTC()),
 			ant.Lt(&a.BookedAt, end.UTC()),
-			ant.IsNull(&a.DeletedAt),
 		).
 		Column(&a.BookedAt).
 		Column(&a.Price).
@@ -182,7 +181,7 @@ func (s *service) namePatients(ctx context.Context, userID uint, byPatient map[u
 	}
 
 	p := ant.Fields[models.Patient]()
-	patients, err := s.DB.Ant.Patients.
+	patients, err := s.DB.Ant.Patients.WithDeleted().
 		Where(ant.Eq(&p.UserID, userID), ant.In(&p.ID, ids...)).
 		Column(&p.ID).
 		Column(&p.UID).
@@ -214,7 +213,7 @@ func (s *service) nameClinics(ctx context.Context, userID uint, byClinic map[uin
 	}
 
 	c := ant.Fields[models.Clinic]()
-	clinics, err := s.DB.Ant.Clinics.
+	clinics, err := s.DB.Ant.Clinics.WithDeleted().
 		Where(ant.Eq(&c.UserID, userID), ant.In(&c.ID, ids...)).
 		Column(&c.ID).
 		Column(&c.Name).
