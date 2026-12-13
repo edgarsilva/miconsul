@@ -44,7 +44,7 @@ func (rt testAuthRuntime) SessionRotate(c fiber.Ctx, k string, v any) error {
 }
 
 func (rt testAuthRuntime) AppEnv() *appenv.Env    { return rt.env }
-func (rt testAuthRuntime) AntDB() *database.AppDB { return rt.db.Ant }
+func (rt testAuthRuntime) AppDB() *database.AppDB { return rt.db.Ant }
 
 func (rt testAuthRuntime) NewCookie(name, value string, validFor time.Duration) *fiber.Cookie {
 	return &fiber.Cookie{Name: name, Value: value, Expires: time.Now().Add(validFor)}

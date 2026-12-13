@@ -402,8 +402,8 @@ func WithObjectStore(store objstore.Store) ServerOption {
 	}
 }
 
-// AntDB returns the Ant handle of the server's database.
-func (s *Server) AntDB() *database.AppDB {
+// AppDB returns the typed handle of the server's database.
+func (s *Server) AppDB() *database.AppDB {
 	return s.DB.Ant
 }
 

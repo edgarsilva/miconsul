@@ -105,7 +105,7 @@ func (m mockRuntime) AppEnv() *appenv.Env {
 	return m.env
 }
 
-func (m mockRuntime) AntDB() *database.AppDB {
+func (m mockRuntime) AppDB() *database.AppDB {
 	return &database.AppDB{}
 }
 

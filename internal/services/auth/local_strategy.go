@@ -42,7 +42,7 @@ type LocalStrategy struct {
 }
 
 type LocalStrategyResource interface {
-	AntDB() *database.AppDB
+	AppDB() *database.AppDB
 	AppEnv() *appenv.Env
 	SessionRead(c fiber.Ctx, key string, defaultVal string) string
 	SessionWrite(c fiber.Ctx, k string, v any) error
@@ -101,7 +101,7 @@ func (s LocalStrategy) Metadata() AuthenticatorMeta {
 // takeUserByUID returns the user with the uid, or ant.ErrNotFound.
 func (s LocalStrategy) takeUserByUID(ctx context.Context, uid string) (models.User, error) {
 	u := ant.Fields[models.User]()
-	user, err := s.resource.AntDB().Users.Where(ant.Eq(&u.UID, uid)).First(ctx)
+	user, err := s.resource.AppDB().Users.Where(ant.Eq(&u.UID, uid)).First(ctx)
 	if err != nil {
 		return models.User{}, err
 	}
