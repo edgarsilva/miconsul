@@ -250,7 +250,7 @@ func setupDB(env *appenv.Env, telemetry telemetryRuntime) (*database.Database, e
 		return nil, err
 	}
 
-	if err := database.EnsureAdminUser(context.Background(), env, db.GormDB()); err != nil {
+	if err := database.EnsureAdminUser(context.Background(), env, db); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
