@@ -12,6 +12,7 @@ import (
 	"miconsul/internal/server"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/skudra-go/ant"
 )
 
 func TestNewService(t *testing.T) {
@@ -87,11 +88,8 @@ func TestHandleToggle(t *testing.T) {
 
 func TestHandleToggleSavesSignedInUserTheme(t *testing.T) {
 	appDB := dbtest.New(t)
-	db := appDB.GormDB()
 	user := models.User{UID: "usr_theme", Email: "theme@example.com", Role: models.UserRoleUser, Theme: "light"}
-	if err := db.Create(&user).Error; err != nil {
-		t.Fatalf("create user: %v", err)
-	}
+	dbtest.Insert(t, &appDB.Ant.Users, &user)
 
 	svc := service{Server: &server.Server{DB: appDB}}
 	app := fiber.New()
@@ -107,8 +105,9 @@ func TestHandleToggleSavesSignedInUserTheme(t *testing.T) {
 		t.Fatalf("request failed: %v", err)
 	}
 
-	var saved models.User
-	if err := db.First(&saved, user.ID).Error; err != nil {
+	u := ant.Fields[models.User]()
+	saved, err := appDB.Ant.Users.Where(ant.Eq(&u.ID, user.ID)).First(t.Context())
+	if err != nil {
 		t.Fatalf("load user: %v", err)
 	}
 	if saved.Theme != "dark" {

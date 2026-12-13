@@ -14,7 +14,6 @@ import (
 	"miconsul/internal/server"
 
 	"github.com/skudra-go/ant"
-	"gorm.io/gorm"
 )
 
 func TestAppointmentServiceDBFlows(t *testing.T) {
@@ -220,9 +219,7 @@ func TestAppointmentServiceDBFlows(t *testing.T) {
 		}
 	})
 	t.Run("search fails without the global_fts table", func(t *testing.T) {
-		if err := svc.DB.Exec("DROP TABLE global_fts").Error; err != nil {
-			t.Fatalf("drop global_fts: %v", err)
-		}
+		execSQL(t, svc, "DROP TABLE global_fts")
 
 		if _, err := svc.FindAppointmentsBy(ctx, user.ID, appointmentFilter{Timeframe: libtime.TimeframeWeek, SearchTerm: "patient"}); err == nil {
 			t.Fatalf("expected FTS-backed appointment search error without global_fts table")
@@ -238,7 +235,6 @@ func newAppointmentServiceForTests(t *testing.T) (*service, models.User, models.
 	t.Helper()
 
 	db := dbtest.New(t)
-	gdb := db.GormDB()
 
 	srv := &server.Server{
 		Env: &appenv.Env{AppName: "miconsul", JWTSecret: "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"},
@@ -250,19 +246,13 @@ func newAppointmentServiceForTests(t *testing.T) (*service, models.User, models.
 	}
 
 	u := models.User{Email: "appt@example.com", Password: "hash", Role: models.UserRoleUser}
-	if err := gorm.G[models.User](gdb).Create(context.Background(), &u); err != nil {
-		t.Fatalf("create user: %v", err)
-	}
+	dbtest.Insert(t, &db.Ant.Users, &u)
 
 	cl := models.Clinic{UserID: u.ID, Name: "Clinic", Email: "c@example.com", Phone: "123"}
-	if err := gorm.G[models.Clinic](gdb).Create(context.Background(), &cl); err != nil {
-		t.Fatalf("create clinic: %v", err)
-	}
+	dbtest.Insert(t, &db.Ant.Clinics, &cl)
 
 	pt := models.Patient{UserID: u.ID, Name: "Patient", Age: 30, Phone: "555", Email: "p@example.com"}
-	if err := gorm.G[models.Patient](gdb).Create(context.Background(), &pt); err != nil {
-		t.Fatalf("create patient: %v", err)
-	}
+	dbtest.Insert(t, &db.Ant.Patients, &pt)
 
 	return svc, u, cl, pt
 }
@@ -283,8 +273,9 @@ func TestPatientLinkActionsAreIdempotent(t *testing.T) {
 	}
 
 	countEvents := func(action models.EventAction) int64 {
-		var n int64
-		if err := svc.DB.GormDB().Model(&models.FeedEvent{}).Where("action = ? AND feed_eventable_id = ?", string(action), apnt.UID).Count(&n).Error; err != nil {
+		f := ant.Fields[models.FeedEvent]()
+		n, err := svc.DB.Ant.FeedEvents.Where(ant.Eq(&f.Action, string(action)), ant.Eq(&f.FeedEventableID, apnt.UID)).Count(ctx)
+		if err != nil {
 			t.Fatalf("count feed events: %v", err)
 		}
 		return n
@@ -352,8 +343,9 @@ func TestRequestDateChangeRecordsFeedEvent(t *testing.T) {
 		t.Fatalf("request date change: %v", err)
 	}
 
-	var n int64
-	if err := svc.DB.GormDB().Model(&models.FeedEvent{}).Where("action = ? AND feed_eventable_id = ?", string(models.EventActionChanged), apnt.UID).Count(&n).Error; err != nil {
+	f := ant.Fields[models.FeedEvent]()
+	n, err := svc.DB.Ant.FeedEvents.Where(ant.Eq(&f.Action, string(models.EventActionChanged)), ant.Eq(&f.FeedEventableID, apnt.UID)).Count(ctx)
+	if err != nil {
 		t.Fatalf("count feed events: %v", err)
 	}
 	if n != 1 {
@@ -380,7 +372,8 @@ func TestPatientActionRefusedAfterConcurrentChange(t *testing.T) {
 	if err != nil {
 		t.Fatalf("take: %v", err)
 	}
-	if err := svc.DB.GormDB().Model(&models.Appointment{}).Where("id = ?", apnt.ID).Update("status", models.AppointmentCanceled).Error; err != nil {
+	a := ant.Fields[models.Appointment]()
+	if _, err := svc.DB.Ant.Appointments.Where(ant.Eq(&a.ID, apnt.ID)).Update(ctx, ant.Set(&a.Status, models.AppointmentCanceled)); err != nil {
 		t.Fatalf("cancel underneath: %v", err)
 	}
 
@@ -467,9 +460,7 @@ func TestTakeAppointmentByUIDLoadsSoftDeletedPatient(t *testing.T) {
 	if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
 	}
-	if err := svc.DB.WithContext(t.Context()).Delete(&patient).Error; err != nil {
-		t.Fatalf("soft delete patient: %v", err)
-	}
+	execSQL(t, svc, "UPDATE patients SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", patient.ID)
 
 	got, err := svc.TakeAppointmentByUID(t.Context(), user.ID, apnt.UID)
 	if err != nil {
@@ -478,4 +469,42 @@ func TestTakeAppointmentByUIDLoadsSoftDeletedPatient(t *testing.T) {
 	if got.Patient.ID != patient.ID || got.Patient.Name != patient.Name {
 		t.Fatalf("patient = %d %q, want %d %q", got.Patient.ID, got.Patient.Name, patient.ID, patient.Name)
 	}
+}
+
+func execSQL(t testing.TB, svc *service, query string, args ...any) {
+	t.Helper()
+
+	sqlDB, err := svc.DB.SQLDB()
+	if err != nil {
+		t.Fatalf("sql db: %v", err)
+	}
+	if _, err := sqlDB.ExecContext(t.Context(), query, args...); err != nil {
+		t.Fatalf("exec %q: %v", query, err)
+	}
+}
+
+func queryString(t testing.TB, svc *service, query string, args ...any) string {
+	t.Helper()
+
+	sqlDB, err := svc.DB.SQLDB()
+	if err != nil {
+		t.Fatalf("sql db: %v", err)
+	}
+	var value string
+	if err := sqlDB.QueryRowContext(t.Context(), query, args...).Scan(&value); err != nil {
+		t.Fatalf("query %q: %v", query, err)
+	}
+
+	return value
+}
+
+func enableEmailNotifications(t testing.TB, svc *service, patient *models.Patient) {
+	t.Helper()
+
+	p := ant.Fields[models.Patient]()
+	if _, err := svc.DB.Ant.Patients.Where(ant.Eq(&p.ID, patient.ID)).Update(t.Context(), ant.Set(&p.EnableNotifications, true), ant.Set(&p.ViaEmail, true)); err != nil {
+		t.Fatalf("enable patient notifications: %v", err)
+	}
+	patient.EnableNotifications = true
+	patient.ViaEmail = true
 }

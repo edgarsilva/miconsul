@@ -17,20 +17,23 @@ import (
 
 func TestGlobalFTSKeepsPatientsAndClinicsApart(t *testing.T) {
 	adb := newMigratedDB(t)
-	db := adb.GormDB()
+	sqlDB, err := adb.SQLDB()
+	if err != nil {
+		t.Fatalf("resolve sql db: %v", err)
+	}
 
-	user := models.User{Email: "doc@example.com", Role: models.UserRoleUser}
-	if err := db.Create(&user).Error; err != nil {
+	user := models.User{UID: models.NewUID(), Email: "doc@example.com", Role: models.UserRoleUser}
+	if err := adb.Ant.Users.Insert(t.Context(), &user); err != nil {
 		t.Fatalf("create user: %v", err)
 	}
 
-	clinic := models.Clinic{UserID: user.ID, Name: "Clinica Norte", Phone: "5550001"}
-	if err := db.Create(&clinic).Error; err != nil {
+	clinic := models.Clinic{UID: models.NewUID(), UserID: user.ID, Name: "Clinica Norte", Phone: "5550001"}
+	if err := adb.Ant.Clinics.Insert(t.Context(), &clinic); err != nil {
 		t.Fatalf("create clinic: %v", err)
 	}
 
-	patient := models.Patient{UserID: user.ID, Name: "Alma Rivera", Age: 34, Phone: "5559876", Email: "alma@example.com", FamilyHistory: "diabetes"}
-	if err := db.Create(&patient).Error; err != nil {
+	patient := models.Patient{UID: models.NewUID(), UserID: user.ID, Name: "Alma Rivera", Age: 34, Phone: "5559876", Email: "alma@example.com", FamilyHistory: "diabetes"}
+	if err := adb.Ant.Patients.Insert(t.Context(), &patient); err != nil {
 		t.Fatalf("create patient: %v", err)
 	}
 
@@ -54,7 +57,7 @@ func TestGlobalFTSKeepsPatientsAndClinicsApart(t *testing.T) {
 	})
 
 	t.Run("empty email keeps phone searchable", func(t *testing.T) {
-		if err := db.Exec("UPDATE patients SET email = '' WHERE id = ?", patient.ID).Error; err != nil {
+		if _, err := sqlDB.ExecContext(t.Context(), "UPDATE patients SET email = '' WHERE id = ?", patient.ID); err != nil {
 			t.Fatalf("clear patient email: %v", err)
 		}
 		if got := searchPatientUIDs(t, adb, patient.Phone); !slices.Equal(got, []string{patient.UID}) {
@@ -75,7 +78,8 @@ func TestGlobalFTSKeepsPatientsAndClinicsApart(t *testing.T) {
 	})
 
 	t.Run("editing and deleting a clinic keeps the patient searchable", func(t *testing.T) {
-		if err := db.Model(&clinic).Update("name", "Clinica Sur").Error; err != nil {
+		c := ant.Fields[models.Clinic]()
+		if _, err := adb.Ant.Clinics.Where(ant.Eq(&c.ID, clinic.ID)).Update(t.Context(), ant.Set(&c.Name, "Clinica Sur")); err != nil {
 			t.Fatalf("update clinic: %v", err)
 		}
 		if got := searchClinicUIDs(t, adb, "sur"); !slices.Equal(got, []string{clinic.UID}) {
@@ -85,7 +89,7 @@ func TestGlobalFTSKeepsPatientsAndClinicsApart(t *testing.T) {
 			t.Fatalf("expected old clinic name to be gone, got %v", got)
 		}
 
-		if err := db.Unscoped().Delete(&clinic).Error; err != nil {
+		if _, err := sqlDB.ExecContext(t.Context(), "DELETE FROM clinics WHERE id = ?", clinic.ID); err != nil {
 			t.Fatalf("delete clinic: %v", err)
 		}
 		if got := searchClinicUIDs(t, adb, "sur"); len(got) != 0 {
@@ -97,7 +101,7 @@ func TestGlobalFTSKeepsPatientsAndClinicsApart(t *testing.T) {
 	})
 
 	t.Run("index matches its content table", func(t *testing.T) {
-		if err := db.Exec("INSERT INTO global_fts (global_fts, rank) VALUES ('integrity-check', 1)").Error; err != nil {
+		if _, err := sqlDB.ExecContext(t.Context(), "INSERT INTO global_fts (global_fts, rank) VALUES ('integrity-check', 1)"); err != nil {
 			t.Fatalf("global_fts integrity check: %v", err)
 		}
 	})
@@ -105,9 +109,8 @@ func TestGlobalFTSKeepsPatientsAndClinicsApart(t *testing.T) {
 
 func TestGlobalSearchDocsMigrationRollsBack(t *testing.T) {
 	adb := newMigratedDB(t)
-	db := adb.GormDB()
 
-	sqlDB, err := db.DB()
+	sqlDB, err := adb.SQLDB()
 	if err != nil {
 		t.Fatalf("resolve sql db: %v", err)
 	}
@@ -117,7 +120,7 @@ func TestGlobalSearchDocsMigrationRollsBack(t *testing.T) {
 	}
 
 	var tables int
-	if err := db.Raw("SELECT COUNT(*) FROM sqlite_master WHERE name = 'global_search_docs'").Scan(&tables).Error; err != nil {
+	if err := sqlDB.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM sqlite_master WHERE name = 'global_search_docs'").Scan(&tables); err != nil {
 		t.Fatalf("count global_search_docs: %v", err)
 	}
 	if tables != 0 {
@@ -125,7 +128,7 @@ func TestGlobalSearchDocsMigrationRollsBack(t *testing.T) {
 	}
 
 	var gidColumns int
-	if err := db.Raw("SELECT COUNT(*) FROM pragma_table_info('global_fts') WHERE name = 'gid'").Scan(&gidColumns).Error; err != nil {
+	if err := sqlDB.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM pragma_table_info('global_fts') WHERE name = 'gid'").Scan(&gidColumns); err != nil {
 		t.Fatalf("read global_fts columns: %v", err)
 	}
 	if gidColumns != 1 {

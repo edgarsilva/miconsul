@@ -16,6 +16,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/session"
+	"github.com/skudra-go/ant"
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -274,9 +275,7 @@ func newMiddlewareAuthRuntime(t *testing.T) (testAuthRuntime, models.User, strin
 
 	rt := testAuthRuntime{env: &appenv.Env{JWTSecret: "01234567890123456789012345678901"}, db: db}
 	user := models.User{UID: "usr_regular", Email: "regular@example.com", Role: models.UserRoleUser}
-	if err := db.GormDB().Create(&user).Error; err != nil {
-		t.Fatalf("create user: %v", err)
-	}
+	dbtest.Insert(t, &db.Ant.Users, &user)
 
 	token, err := auth.JWTCreateToken(rt.env, auth.NewAuthClaims(user, false))
 	if err != nil {
@@ -290,9 +289,7 @@ func newMiddlewareAdminRuntime(t *testing.T) (testAuthRuntime, models.User, stri
 	t.Helper()
 	rt, regular, regularToken := newMiddlewareAuthRuntime(t)
 	admin := models.User{UID: "usr_admin", Email: "admin@example.com", Role: models.UserRoleAdmin}
-	if err := rt.db.GormDB().Create(&admin).Error; err != nil {
-		t.Fatalf("create admin user: %v", err)
-	}
+	dbtest.Insert(t, &rt.db.Ant.Users, &admin)
 	adminToken, err := auth.JWTCreateToken(rt.env, auth.NewAuthClaims(admin, false))
 	if err != nil {
 		t.Fatalf("create admin token: %v", err)
@@ -303,7 +300,8 @@ func newMiddlewareAdminRuntime(t *testing.T) (testAuthRuntime, models.User, stri
 
 func TestAuthenticatedUserThemeFallback(t *testing.T) {
 	rt, user, token := newMiddlewareAuthRuntime(t)
-	if err := rt.db.GormDB().Model(&user).Update("theme", "dark").Error; err != nil {
+	f := ant.Fields[models.User]()
+	if _, err := rt.db.Ant.Users.Where(ant.Eq(&f.ID, user.ID)).Update(t.Context(), ant.Set(&f.Theme, "dark")); err != nil {
 		t.Fatalf("save user theme: %v", err)
 	}
 
@@ -342,7 +340,8 @@ func TestAuthenticatedUserThemeFallback(t *testing.T) {
 
 func TestAuthenticatedUserLocaleFallback(t *testing.T) {
 	rt, user, token := newMiddlewareAuthRuntime(t)
-	if err := rt.db.GormDB().Model(&user).Update("locale", "en-US").Error; err != nil {
+	f := ant.Fields[models.User]()
+	if _, err := rt.db.Ant.Users.Where(ant.Eq(&f.ID, user.ID)).Update(t.Context(), ant.Set(&f.Locale, "en-US")); err != nil {
 		t.Fatalf("save user locale: %v", err)
 	}
 

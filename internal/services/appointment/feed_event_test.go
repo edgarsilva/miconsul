@@ -22,10 +22,7 @@ func TestRecordFeedEventLogsFailures(t *testing.T) {
 		t.Fatalf("create appointment: %v", err)
 	}
 
-	err := svc.DB.GormDB().Exec(`CREATE TRIGGER test_force_feed_events_error BEFORE INSERT ON feed_events BEGIN SELECT RAISE(ABORT, 'forced feed event error'); END`).Error
-	if err != nil {
-		t.Fatalf("create feed events trigger: %v", err)
-	}
+	execSQL(t, svc, `CREATE TRIGGER test_force_feed_events_error BEFORE INSERT ON feed_events BEGIN SELECT RAISE(ABORT, 'forced feed event error'); END`)
 
 	var logs bytes.Buffer
 	log.SetOutput(&logs)

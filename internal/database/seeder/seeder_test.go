@@ -10,7 +10,7 @@ import (
 	"miconsul/internal/database/dbtest"
 	"miconsul/internal/models"
 
-	"gorm.io/gorm"
+	"github.com/skudra-go/ant"
 )
 
 func TestRunSeedsBaselineAndIsIdempotent(t *testing.T) {
@@ -106,17 +106,15 @@ func TestRunWithBaselineAndLargeBulk(t *testing.T) {
 		t.Fatalf("expected 45 feed events (first 20 appointments, 1-3 each), got %d", result.FeedEventsCreated)
 	}
 
-	assertBaselineClinicExists(t, db.GormDB())
-	assertBaselinePatientsExist(t, db.GormDB())
-	assertBaselineAppointmentsExist(t, db.GormDB())
+	assertBaselineClinicExists(t, db)
+	assertBaselinePatientsExist(t, db)
+	assertBaselineAppointmentsExist(t, db)
 }
 
 func TestCreateBulkAppointmentsGuards(t *testing.T) {
 	db := newSeederDB(t)
 	owner := models.User{Email: "owner-guard@example.com", Password: "hash", Role: models.UserRoleUser}
-	if err := db.GormDB().WithContext(t.Context()).Create(&owner).Error; err != nil {
-		t.Fatalf("create owner user: %v", err)
-	}
+	dbtest.Insert(t, &db.Ant.Users, &owner)
 
 	created, err := createBulkAppointments(t.Context(), db, owner, nil, 1, nil, nil, 5)
 	if err != nil {
@@ -143,32 +141,32 @@ func newSeederDB(t *testing.T) *database.Database {
 	return db
 }
 
-func assertBaselineClinicExists(t *testing.T, db *gorm.DB) {
+func assertBaselineClinicExists(t *testing.T, db *database.Database) {
 	t.Helper()
 
-	clinic := models.Clinic{}
-	if err := db.WithContext(t.Context()).Where("ext_id = ?", baselineClinicExtID).Take(&clinic).Error; err != nil {
+	c := ant.Fields[models.Clinic]()
+	if _, err := db.Ant.Clinics.Where(ant.Eq(&c.ExtID, baselineClinicExtID)).First(t.Context()); err != nil {
 		t.Fatalf("expected baseline clinic %q to exist: %v", baselineClinicExtID, err)
 	}
 }
 
-func assertBaselinePatientsExist(t *testing.T, db *gorm.DB) {
+func assertBaselinePatientsExist(t *testing.T, db *database.Database) {
 	t.Helper()
 
+	p := ant.Fields[models.Patient]()
 	for _, extID := range baselinePatientExtIDs {
-		patient := models.Patient{}
-		if err := db.WithContext(t.Context()).Where("ext_id = ?", extID).Take(&patient).Error; err != nil {
+		if _, err := db.Ant.Patients.Where(ant.Eq(&p.ExtID, extID)).First(t.Context()); err != nil {
 			t.Fatalf("expected baseline patient %q to exist: %v", extID, err)
 		}
 	}
 }
 
-func assertBaselineAppointmentsExist(t *testing.T, db *gorm.DB) {
+func assertBaselineAppointmentsExist(t *testing.T, db *database.Database) {
 	t.Helper()
 
+	a := ant.Fields[models.Appointment]()
 	for _, extID := range baselineAppointmentExtIDs {
-		appointment := models.Appointment{}
-		if err := db.WithContext(t.Context()).Where("ext_id = ?", extID).Take(&appointment).Error; err != nil {
+		if _, err := db.Ant.Appointments.Where(ant.Eq(&a.ExtID, extID)).First(t.Context()); err != nil {
 			t.Fatalf("expected baseline appointment %q to exist: %v", extID, err)
 		}
 	}
@@ -177,17 +175,11 @@ func assertBaselineAppointmentsExist(t *testing.T, db *gorm.DB) {
 func TestCreateBulkPastAppointments(t *testing.T) {
 	db := newSeederDB(t)
 	owner := models.User{Email: "owner-past@example.com", Password: "hash", Role: models.UserRoleUser}
-	if err := db.GormDB().WithContext(t.Context()).Create(&owner).Error; err != nil {
-		t.Fatalf("create owner user: %v", err)
-	}
+	dbtest.Insert(t, &db.Ant.Users, &owner)
 	clinic := models.Clinic{UserID: owner.ID, Name: "Past Clinic"}
 	patient := models.Patient{UserID: owner.ID, Name: "Past Patient", Age: 30, Phone: "555", Email: "past@example.com"}
-	if err := db.WithContext(t.Context()).Create(&clinic).Error; err != nil {
-		t.Fatalf("create clinic: %v", err)
-	}
-	if err := db.WithContext(t.Context()).Create(&patient).Error; err != nil {
-		t.Fatalf("create patient: %v", err)
-	}
+	dbtest.Insert(t, &db.Ant.Clinics, &clinic)
+	dbtest.Insert(t, &db.Ant.Patients, &patient)
 
 	mx, err := time.LoadLocation(models.DefaultTimezone)
 	if err != nil {
@@ -204,9 +196,14 @@ func TestCreateBulkPastAppointments(t *testing.T) {
 		t.Fatalf("created = %d, want 200", created)
 	}
 
-	var appointments []models.Appointment
-	if err := db.WithContext(t.Context()).Where("user_id = ?", owner.ID).Find(&appointments).Error; err != nil {
+	apnt := ant.Fields[models.Appointment]()
+	rows, err := db.Ant.Appointments.Where(ant.Eq(&apnt.UserID, owner.ID)).All(t.Context())
+	if err != nil {
 		t.Fatalf("load appointments: %v", err)
+	}
+	appointments := make([]models.Appointment, 0, len(rows))
+	for _, row := range rows {
+		appointments = append(appointments, *row)
 	}
 
 	start := time.Date(2026, time.February, 1, 0, 0, 0, 0, mx)
@@ -291,24 +288,31 @@ func TestBulkRowsHaveUIDsAndReferenceInsertedRows(t *testing.T) {
 func countRows(t *testing.T, db *database.Database, table, where string) int64 {
 	t.Helper()
 
-	var n int64
-	query := db.GormDB().Table(table)
+	query := "SELECT COUNT(*) FROM " + table
 	if where != "" {
-		query = query.Where(where)
-	}
-	if err := query.Count(&n).Error; err != nil {
-		t.Fatalf("count %s: %v", table, err)
+		query += " WHERE " + where
 	}
 
-	return n
+	return scanCount(t, db, query)
 }
 
 func countDistinctUIDs(t *testing.T, db *database.Database, table string) int64 {
 	t.Helper()
 
+	return scanCount(t, db, "SELECT COUNT(DISTINCT uid) FROM "+table)
+}
+
+func scanCount(t *testing.T, db *database.Database, query string) int64 {
+	t.Helper()
+
+	sqlDB, err := db.SQLDB()
+	if err != nil {
+		t.Fatalf("open sql db: %v", err)
+	}
+
 	var n int64
-	if err := db.GormDB().Table(table).Distinct("uid").Count(&n).Error; err != nil {
-		t.Fatalf("count distinct uids in %s: %v", table, err)
+	if err := sqlDB.QueryRowContext(t.Context(), query).Scan(&n); err != nil {
+		t.Fatalf("%s: %v", query, err)
 	}
 
 	return n

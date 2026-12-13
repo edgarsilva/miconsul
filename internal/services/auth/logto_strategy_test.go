@@ -21,6 +21,7 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/session"
 	"github.com/golang-jwt/jwt/v5"
 	logto "github.com/logto-io/go/client"
+	"github.com/skudra-go/ant"
 )
 
 func TestLogtoStrategyAuthenticate(t *testing.T) {
@@ -214,7 +215,8 @@ func newLogtoTestService(t *testing.T) (*service, models.User, *fakeLogto) {
 	svc := newAuthServiceForTests(t)
 	user := seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "logto@example.com", Password: "Password1!"})
 	user.ExtID = "logto_sub_1"
-	if err := svc.DB.Save(&user).Error; err != nil {
+	f := ant.Fields[models.User]()
+	if _, err := svc.DB.Ant.Users.Where(ant.Eq(&f.ID, user.ID)).Update(t.Context(), ant.Set(&f.ExtID, user.ExtID)); err != nil {
 		t.Fatalf("set user ext id: %v", err)
 	}
 
@@ -344,9 +346,7 @@ func TestLogtoStrategyAuthenticateCachesUser(t *testing.T) {
 		if _, err := authenticateLogto(t, svc, cookies); err != nil {
 			t.Fatalf("expected sign-in, got %v", err)
 		}
-		if err := svc.DB.Delete(&user).Error; err != nil {
-			t.Fatalf("delete user: %v", err)
-		}
+		hardDeleteUser(t, svc, user.ID)
 
 		authed, err := authenticateLogto(t, svc, cookies)
 		if err != nil {

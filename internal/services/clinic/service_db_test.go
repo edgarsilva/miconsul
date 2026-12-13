@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"miconsul/internal/database"
 	"miconsul/internal/database/dbtest"
 	"miconsul/internal/lib/appenv"
 	"miconsul/internal/lib/objstore"
@@ -14,7 +15,6 @@ import (
 	"miconsul/internal/server"
 
 	"github.com/skudra-go/ant"
-	"gorm.io/gorm"
 )
 
 func TestClinicServiceDBFlows(t *testing.T) {
@@ -93,9 +93,7 @@ func TestClinicServiceDBFlows(t *testing.T) {
 		}
 	})
 	t.Run("search fails without the global_fts table", func(t *testing.T) {
-		if err := svc.DB.Exec("DROP TABLE global_fts").Error; err != nil {
-			t.Fatalf("drop global_fts: %v", err)
-		}
+		execSQL(t, svc.DB, "DROP TABLE global_fts")
 
 		if _, err := svc.FindClinicsBySearchTerm(ctx, user, "alpha"); err == nil {
 			t.Fatalf("expected FTS-backed search error without global_fts table")
@@ -119,9 +117,7 @@ func newClinicServiceForTests(t *testing.T) (service, models.User) {
 	useDiskStore(t, svc, t.TempDir())
 
 	u := models.User{Email: "clinic@example.com", Password: "hash", Role: models.UserRoleUser}
-	if err := gorm.G[models.User](db.GormDB()).Create(context.Background(), &u); err != nil {
-		t.Fatalf("create user: %v", err)
-	}
+	dbtest.Insert(t, &db.Ant.Users, &u)
 
 	return svc, u
 }
@@ -152,9 +148,7 @@ func newOtherUser(t *testing.T, svc service) models.User {
 	t.Helper()
 
 	u := models.User{Email: "other-" + t.Name() + "@example.com", Password: "hash", Role: models.UserRoleUser}
-	if err := gorm.G[models.User](svc.DB.GormDB()).Create(context.Background(), &u); err != nil {
-		t.Fatalf("create other user: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Users, &u)
 
 	return u
 }
@@ -257,9 +251,7 @@ func TestFindClinicsBySearchTermRanksMatchesAndKeepsKindsApart(t *testing.T) {
 		}
 	}
 	patient := models.Patient{UserID: user.ID, Name: "Alma Rivera", Age: 34, Phone: "5559876", Email: "alma@example.com"}
-	if err := gorm.G[models.Patient](svc.DB.GormDB()).Create(ctx, &patient); err != nil {
-		t.Fatalf("create patient: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Patients, &patient)
 
 	found, err := svc.FindClinicsBySearchTerm(ctx, user, "alma")
 	if err != nil {
@@ -280,5 +272,17 @@ func TestFindClinicsBySearchTermRanksMatchesAndKeepsKindsApart(t *testing.T) {
 
 	if _, err := svc.FindClinicsBySearchTerm(ctx, user, `alma" OR "bruno`); err != nil {
 		t.Fatalf("search with quotes: %v", err)
+	}
+}
+
+func execSQL(t *testing.T, db *database.Database, query string, args ...any) {
+	t.Helper()
+
+	sqlDB, err := db.SQLDB()
+	if err != nil {
+		t.Fatalf("sql db: %v", err)
+	}
+	if _, err := sqlDB.ExecContext(context.Background(), query, args...); err != nil {
+		t.Fatalf("exec %q: %v", query, err)
 	}
 }

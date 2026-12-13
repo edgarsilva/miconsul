@@ -12,13 +12,14 @@ import (
 	"strings"
 	"testing"
 
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/lib/objstore"
 	"miconsul/internal/lib/objstore/objstoretest"
 	"miconsul/internal/models"
 	"miconsul/internal/server/servertest"
 
 	"github.com/gofiber/fiber/v3"
-	"gorm.io/gorm"
+	"github.com/skudra-go/ant"
 )
 
 func TestUserHandlerBranches(t *testing.T) {
@@ -62,9 +63,7 @@ func TestHandleEditPageSuccess(t *testing.T) {
 	svc, currentUser := newUserServiceForTests(t)
 
 	admin := models.User{Email: "admin@example.com", Password: "hash", Role: models.UserRoleAdmin}
-	if err := svc.DB.GormDB().Create(&admin).Error; err != nil {
-		t.Fatalf("seed admin: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Users, &admin)
 
 	app := fiber.New()
 	app.Get("/admin/users/:id", func(c fiber.Ctx) error {
@@ -106,7 +105,8 @@ func TestHandleAPIUsersOmitsSecrets(t *testing.T) {
 	svc, currentUser := newUserServiceForTests(t)
 	currentUser.ResetToken = "reset-token-secret"
 	currentUser.ConfirmEmailToken = "confirm-token-secret"
-	if err := svc.DB.GormDB().Save(&currentUser).Error; err != nil {
+	u := ant.Fields[models.User]()
+	if _, err := svc.DB.Ant.Users.Where(ant.Eq(&u.ID, currentUser.ID)).Update(t.Context(), ant.Set(&u.ResetToken, currentUser.ResetToken), ant.Set(&u.ConfirmEmailToken, currentUser.ConfirmEmailToken)); err != nil {
 		t.Fatalf("save user tokens: %v", err)
 	}
 
@@ -193,9 +193,7 @@ func TestHandleAdminUpdateUser(t *testing.T) {
 	svc, target := newUserServiceForTests(t)
 
 	admin := models.User{Email: "admin@example.com", Password: "hash", Name: "Admin", Phone: "5550000000", Role: models.UserRoleAdmin}
-	if err := svc.DB.GormDB().Create(&admin).Error; err != nil {
-		t.Fatalf("seed admin: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Users, &admin)
 
 	app := fiber.New()
 	app.Patch("/admin/users/:id", func(c fiber.Ctx) error {
@@ -256,9 +254,7 @@ func TestHandleEditPageFormTarget(t *testing.T) {
 	svc, target := newUserServiceForTests(t)
 
 	admin := models.User{Email: "admin@example.com", Password: "hash", Role: models.UserRoleAdmin}
-	if err := svc.DB.GormDB().Create(&admin).Error; err != nil {
-		t.Fatalf("seed admin: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Users, &admin)
 
 	tests := []struct {
 		name          string
@@ -305,10 +301,9 @@ func TestHandleAdminRemoveProfilePic(t *testing.T) {
 	svc, target := newUserServiceForTests(t)
 
 	admin := models.User{Email: "admin@example.com", Password: "hash", ProfilePic: "admin.png", Role: models.UserRoleAdmin}
-	if err := svc.DB.GormDB().Create(&admin).Error; err != nil {
-		t.Fatalf("seed admin: %v", err)
-	}
-	if err := svc.DB.GormDB().Model(&models.User{}).Where("uid = ?", target.UID).Update("profile_pic", "target.png").Error; err != nil {
+	dbtest.Insert(t, &svc.DB.Ant.Users, &admin)
+	u := ant.Fields[models.User]()
+	if _, err := svc.DB.Ant.Users.Where(ant.Eq(&u.UID, target.UID)).Update(t.Context(), ant.Set(&u.ProfilePic, "target.png")); err != nil {
 		t.Fatalf("seed target picture: %v", err)
 	}
 
@@ -344,7 +339,8 @@ func TestHandleAdminRemoveProfilePic(t *testing.T) {
 
 func TestHandleRemoveProfilePic(t *testing.T) {
 	svc, currentUser := newUserServiceForTests(t)
-	if err := svc.DB.GormDB().Model(&models.User{}).Where("uid = ?", currentUser.UID).Update("profile_pic", "me.png").Error; err != nil {
+	u := ant.Fields[models.User]()
+	if _, err := svc.DB.Ant.Users.Where(ant.Eq(&u.UID, currentUser.UID)).Update(t.Context(), ant.Set(&u.ProfilePic, "me.png")); err != nil {
 		t.Fatalf("seed picture: %v", err)
 	}
 
@@ -391,7 +387,8 @@ func TestHandleUpdateRejectsBlankName(t *testing.T) {
 	for _, rt := range routes {
 		t.Run(rt.name, func(t *testing.T) {
 			svc, target := newUserServiceForTests(t)
-			if err := svc.DB.GormDB().Model(&models.User{}).Where("uid = ?", target.UID).Update("name", "Kept Name").Error; err != nil {
+			u := ant.Fields[models.User]()
+			if _, err := svc.DB.Ant.Users.Where(ant.Eq(&u.UID, target.UID)).Update(t.Context(), ant.Set(&u.Name, "Kept Name")); err != nil {
 				t.Fatalf("seed name: %v", err)
 			}
 
@@ -480,7 +477,8 @@ func TestHandleUpdateProfileBlankNameKeepsTheAvatar(t *testing.T) {
 func TestHandleUpdateProfileSavesTheRestWhenTheUploadFails(t *testing.T) {
 	svc, user := newUserServiceForTests(t)
 	user.ProfilePic = "/assets/users/current.png"
-	if err := svc.DB.GormDB().Model(&user).Update("profile_pic", user.ProfilePic).Error; err != nil {
+	u := ant.Fields[models.User]()
+	if _, err := svc.DB.Ant.Users.Where(ant.Eq(&u.ID, user.ID)).Update(t.Context(), ant.Set(&u.ProfilePic, user.ProfilePic)); err != nil {
 		t.Fatalf("seed avatar: %v", err)
 	}
 	svc.ObjectStore = objstoretest.Failing{Err: errors.New("store down")}
@@ -572,9 +570,7 @@ func TestHandleRemoveProfilePicDeletesThePreviewAndKeepsTheAvatarAsset(t *testin
 	}
 	avatar.ContentType = "image/png"
 	putTestObject(t, svc, avatar.Key, "img")
-	if err := gorm.G[models.Asset](svc.DB.GormDB()).Create(t.Context(), &avatar); err != nil {
-		t.Fatalf("create asset: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Assets, &avatar)
 	putTestObject(t, svc, previewKey(currentUser.UID), "img")
 
 	app := fiber.New()
@@ -598,7 +594,8 @@ func TestHandleRemoveProfilePicDeletesThePreviewAndKeepsTheAvatarAsset(t *testin
 	}
 	_ = obj.Body.Close()
 
-	count, err := gorm.G[models.Asset](svc.DB.GormDB()).Where("key = ?", avatar.Key).Count(t.Context(), "*")
+	a := ant.Fields[models.Asset]()
+	count, err := svc.DB.Ant.Assets.Where(ant.Eq(&a.Key, avatar.Key)).Count(t.Context())
 	if err != nil || count != 1 {
 		t.Errorf("want the avatar asset row kept, got %d err=%v", count, err)
 	}

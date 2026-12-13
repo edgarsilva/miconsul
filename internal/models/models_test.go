@@ -8,23 +8,6 @@ import (
 	"time"
 )
 
-func isUUIDv7(uid string) bool {
-	id, err := parseUID(uid)
-	return err == nil && id[6]>>4 == 7
-}
-
-func TestEntityBeforeCreateHooksSetIDs(t *testing.T) {
-	logbook := &Logbook{}
-	if err := logbook.BeforeCreate(nil); err != nil || !isUUIDv7(logbook.UID) {
-		t.Fatalf("logbook before create failed: uid=%q err=%v", logbook.UID, err)
-	}
-
-	user := &User{}
-	if err := user.BeforeCreate(nil); err != nil || !isUUIDv7(user.UID) {
-		t.Fatalf("user before create failed: uid=%q err=%v", user.UID, err)
-	}
-}
-
 func TestAppointmentHelpers(t *testing.T) {
 	apnt := &Appointment{}
 
@@ -86,11 +69,8 @@ func TestClinicAndPatientValidationAndHelpers(t *testing.T) {
 	}
 
 	clinic = &Clinic{Name: "Clinic Name", Price: 2500, ProfilePic: "clinic.png"}
-	if err := clinic.BeforeCreate(nil); err != nil {
-		t.Fatalf("clinic before create should pass: %v", err)
-	}
-	if !isUUIDv7(clinic.UID) {
-		t.Fatalf("expected clinic uuidv7 uid, got %q", clinic.UID)
+	if err := clinic.IsValid(); err != nil {
+		t.Fatalf("clinic should be valid: %v", err)
 	}
 	if clinic.AvatarPic() != "clinic.png" {
 		t.Fatalf("unexpected clinic avatar")
@@ -105,8 +85,8 @@ func TestClinicAndPatientValidationAndHelpers(t *testing.T) {
 	}
 
 	patient = &Patient{Name: "Patient", Age: 20, Phone: "123", Email: "<script>alert(1)</script>a@b.com", ProfilePic: "patient.png"}
-	if err := patient.BeforeCreate(nil); err != nil {
-		t.Fatalf("patient before create should pass: %v", err)
+	if err := patient.IsValid(); err != nil {
+		t.Fatalf("patient should be valid: %v", err)
 	}
 	patient.Sanitize()
 	if strings.Contains(patient.Email, "<script") {

@@ -1,16 +1,17 @@
 package revenue
 
 import (
+	"context"
 	"fmt"
 	"testing"
 	"time"
 
+	"miconsul/internal/database"
 	"miconsul/internal/database/dbtest"
 	"miconsul/internal/models"
 	"miconsul/internal/server"
 
 	"go.opentelemetry.io/otel/trace/noop"
-	"gorm.io/gorm"
 )
 
 func TestReport(t *testing.T) {
@@ -24,24 +25,16 @@ func TestReport(t *testing.T) {
 	north := models.Clinic{UserID: 1, Name: "North"}
 	south := models.Clinic{UserID: 1, Name: "South"}
 	for _, clinic := range []*models.Clinic{&north, &south} {
-		if err := gorm.G[models.Clinic](svc.DB.GormDB()).Create(t.Context(), clinic); err != nil {
-			t.Fatalf("create clinic: %v", err)
-		}
+		dbtest.Insert(t, &svc.DB.Ant.Clinics, clinic)
 	}
-	if _, err := gorm.G[models.Clinic](svc.DB.GormDB()).Where("id = ?", south.ID).Delete(t.Context()); err != nil {
-		t.Fatalf("delete clinic: %v", err)
-	}
+	execSQL(t, svc.DB, "UPDATE clinics SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", south.ID)
 
 	alma := models.Patient{UserID: 1, Name: "Alma", Age: 30, Phone: "555", Email: "alma@example.com"}
 	bruno := models.Patient{UserID: 1, Name: "Bruno", Age: 40, Phone: "556", Email: "bruno@example.com"}
 	for _, patient := range []*models.Patient{&alma, &bruno} {
-		if err := gorm.G[models.Patient](svc.DB.GormDB()).Create(t.Context(), patient); err != nil {
-			t.Fatalf("create patient: %v", err)
-		}
+		dbtest.Insert(t, &svc.DB.Ant.Patients, patient)
 	}
-	if _, err := gorm.G[models.Patient](svc.DB.GormDB()).Where("id = ?", bruno.ID).Delete(t.Context()); err != nil {
-		t.Fatalf("delete patient: %v", err)
-	}
+	execSQL(t, svc.DB, "UPDATE patients SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", bruno.ID)
 
 	bookings := []struct {
 		name     string
@@ -71,11 +64,7 @@ func TestReport(t *testing.T) {
 			Price:     b.price,
 			Token:     fmt.Sprintf("tok_revenue_%d", i),
 		}
-		apnt.UID = models.NewUID()
-		apnt.BookedAt = apnt.BookedAt.UTC()
-		if err := gorm.G[models.Appointment](svc.DB.GormDB()).Create(t.Context(), &apnt); err != nil {
-			t.Fatalf("create appointment %d (%s): %v", i, b.name, err)
-		}
+		dbtest.Insert(t, &svc.DB.Ant.Appointments, &apnt)
 	}
 
 	removed := models.Appointment{
@@ -87,14 +76,8 @@ func TestReport(t *testing.T) {
 		Price:     77700,
 		Token:     "tok_revenue_removed",
 	}
-	removed.UID = models.NewUID()
-	removed.BookedAt = removed.BookedAt.UTC()
-	if err := gorm.G[models.Appointment](svc.DB.GormDB()).Create(t.Context(), &removed); err != nil {
-		t.Fatalf("create removed appointment: %v", err)
-	}
-	if _, err := gorm.G[models.Appointment](svc.DB.GormDB()).Where("id = ?", removed.ID).Delete(t.Context()); err != nil {
-		t.Fatalf("delete appointment: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Appointments, &removed)
+	execSQL(t, svc.DB, "UPDATE appointments SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", removed.ID)
 
 	t.Run("months", func(t *testing.T) {
 		report, err := svc.Report(t.Context(), 1, now, time.Time{})
@@ -202,9 +185,7 @@ func TestReportListsTheTenMostRecentPatients(t *testing.T) {
 
 	for day := 1; day <= 12; day++ {
 		patient := models.Patient{UserID: 1, Name: fmt.Sprintf("Patient %02d", day), Age: 30, Phone: "555", Email: fmt.Sprintf("p%d@example.com", day)}
-		if err := gorm.G[models.Patient](svc.DB.GormDB()).Create(t.Context(), &patient); err != nil {
-			t.Fatalf("create patient: %v", err)
-		}
+		dbtest.Insert(t, &svc.DB.Ant.Patients, &patient)
 		apnt := models.Appointment{
 			UserID:    1,
 			ClinicID:  1,
@@ -214,11 +195,7 @@ func TestReportListsTheTenMostRecentPatients(t *testing.T) {
 			Price:     10000,
 			Token:     fmt.Sprintf("tok_recent_%d", day),
 		}
-		apnt.UID = models.NewUID()
-		apnt.BookedAt = apnt.BookedAt.UTC()
-		if err := gorm.G[models.Appointment](svc.DB.GormDB()).Create(t.Context(), &apnt); err != nil {
-			t.Fatalf("create appointment: %v", err)
-		}
+		dbtest.Insert(t, &svc.DB.Ant.Appointments, &apnt)
 	}
 
 	report, err := svc.Report(t.Context(), 1, now, time.Time{})
@@ -269,4 +246,16 @@ func patientFor(clinicID, southID, almaID, brunoID uint) uint {
 	}
 
 	return almaID
+}
+
+func execSQL(t *testing.T, db *database.Database, query string, args ...any) {
+	t.Helper()
+
+	sqlDB, err := db.SQLDB()
+	if err != nil {
+		t.Fatalf("sql db: %v", err)
+	}
+	if _, err := sqlDB.ExecContext(context.Background(), query, args...); err != nil {
+		t.Fatalf("exec %q: %v", query, err)
+	}
 }

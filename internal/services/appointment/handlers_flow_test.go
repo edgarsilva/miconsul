@@ -11,10 +11,12 @@ import (
 	"testing"
 	"time"
 
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/models"
 	"miconsul/internal/server/servertest"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/skudra-go/ant"
 )
 
 func TestAppointmentHandlersFlows(t *testing.T) {
@@ -116,8 +118,9 @@ func TestAppointmentHandlersFlows(t *testing.T) {
 			t.Fatalf("create expected 303, got status=%d err=%v", resp2.StatusCode, err)
 		}
 
-		var created models.Appointment
-		if err := svc.DB.WithContext(t.Context()).Where("user_id = ? AND uid <> ?", user.ID, apnt.UID).Order("id desc").Take(&created).Error; err != nil {
+		a := ant.Fields[models.Appointment]()
+		created, err := svc.DB.Ant.Appointments.Where(ant.Eq(&a.UserID, user.ID), ant.Ne(&a.UID, apnt.UID)).OrderByDesc(&a.ID).First(t.Context())
+		if err != nil {
 			t.Fatalf("load created appointment: %v", err)
 		}
 		if created.Price != 10000 || created.Duration != 30 || created.BookedAt.IsZero() {
@@ -142,8 +145,8 @@ func TestAppointmentHandlersFlows(t *testing.T) {
 		if err != nil || resp3.StatusCode != fiber.StatusSeeOther {
 			t.Fatalf("update expected 303, got status=%d err=%v", resp3.StatusCode, err)
 		}
-		var updated models.Appointment
-		if err := svc.DB.WithContext(t.Context()).Where("uid = ?", apnt.UID).Take(&updated).Error; err != nil {
+		updated, err := svc.DB.Ant.Appointments.Where(ant.Eq(&a.UID, apnt.UID)).First(t.Context())
+		if err != nil {
 			t.Fatalf("load updated appointment: %v", err)
 		}
 		if updated.Price != 12000 || updated.Duration != 45 || updated.RescheduledAt.IsZero() {
@@ -335,9 +338,7 @@ func TestAppointmentHandlerGuardBranches(t *testing.T) {
 		t.Fatalf("delete blank id flash toast = %q %q, want can't find that appointment error", msg, level)
 	}
 
-	if err := svc.DB.Exec("DROP TABLE global_fts").Error; err != nil {
-		t.Fatalf("drop global_fts: %v", err)
-	}
+	execSQL(t, svc, "DROP TABLE global_fts")
 
 	searchReq := httptest.NewRequest(http.MethodPost, "/appointments/search/clinics", strings.NewReader(url.Values{"searchTerm": {"alpha"}}.Encode()))
 	searchReq.Header.Set("Content-Type", "application/x-www-form-urlencoded")
@@ -378,9 +379,7 @@ func TestHandleSearchClinicsKeepsSelection(t *testing.T) {
 	extra := make([]models.Clinic, 11)
 	for i := range extra {
 		extra[i] = models.Clinic{UserID: user.ID, Name: fmt.Sprintf("Clinic %d", i), Email: "c@example.com", Phone: "123"}
-		if err := svc.DB.GormDB().Create(&extra[i]).Error; err != nil {
-			t.Fatalf("create clinic: %v", err)
-		}
+		dbtest.Insert(t, &svc.DB.Ant.Clinics, &extra[i])
 	}
 	oldest := extra[0]
 
@@ -453,9 +452,7 @@ func TestHandleSearchPatientsKeepsSelection(t *testing.T) {
 	extra := make([]models.Patient, 11)
 	for i := range extra {
 		extra[i] = models.Patient{UserID: user.ID, Name: fmt.Sprintf("Patient %d", i), Age: 30, Phone: "555", Email: "p@example.com"}
-		if err := svc.DB.GormDB().Create(&extra[i]).Error; err != nil {
-			t.Fatalf("create patient: %v", err)
-		}
+		dbtest.Insert(t, &svc.DB.Ant.Patients, &extra[i])
 	}
 	oldest, newest := extra[0], extra[len(extra)-1]
 
@@ -502,9 +499,7 @@ func TestHandleSearchPatientsKeepsSelection(t *testing.T) {
 
 func TestPickerSearchToasts(t *testing.T) {
 	svc, user, _, _ := newAppointmentServiceForTests(t)
-	if err := svc.DB.Exec("DROP TABLE global_fts").Error; err != nil {
-		t.Fatalf("drop global_fts: %v", err)
-	}
+	execSQL(t, svc, "DROP TABLE global_fts")
 
 	app := fiber.New()
 	app.Post("/appointments/search/clinics", func(c fiber.Ctx) error {
@@ -574,9 +569,7 @@ func TestIndexSearchToasts(t *testing.T) {
 			svc, user, _, _ := newAppointmentServiceForTests(t)
 
 			if tt.wantStatus == fiber.StatusInternalServerError {
-				if err := svc.DB.Exec("DROP TABLE global_fts").Error; err != nil {
-					t.Fatalf("drop global_fts: %v", err)
-				}
+				execSQL(t, svc, "DROP TABLE global_fts")
 			}
 
 			app := fiber.New()
@@ -734,11 +727,7 @@ func TestHandleUpdateSendsRescheduleNoticeOutsideTheReminderWindow(t *testing.T)
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			svc, user, clinic, patient := newAppointmentServiceForTests(t)
-			patient.EnableNotifications = true
-			patient.ViaEmail = true
-			if err := svc.DB.GormDB().Save(&patient).Error; err != nil {
-				t.Fatalf("enable patient notifications: %v", err)
-			}
+			enableEmailNotifications(t, svc, &patient)
 
 			now := time.Now()
 			apnt := models.Appointment{

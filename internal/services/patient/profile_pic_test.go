@@ -13,7 +13,6 @@ import (
 	"miconsul/internal/models"
 
 	"github.com/gofiber/fiber/v3"
-	"gorm.io/gorm"
 )
 
 func TestAttachProfilePic(t *testing.T) {
@@ -65,7 +64,7 @@ func TestAttachProfilePicWithoutUploadKeepsTheCurrentPicture(t *testing.T) {
 		t.Fatalf("ProfilePic = %q, %v, want old.png and no error", got, err)
 	}
 
-	assets, err := gorm.G[models.Asset](svc.DB.GormDB()).Find(t.Context())
+	assets, err := svc.DB.Ant.Assets.Where().All(t.Context())
 	if err != nil || len(assets) != 0 {
 		t.Fatalf("assets = %d, %v, want none", len(assets), err)
 	}

@@ -7,20 +7,18 @@ import (
 	"testing"
 	"time"
 
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/lib/libtime"
 	"miconsul/internal/models"
 
 	"github.com/skudra-go/ant"
-	"gorm.io/gorm"
 )
 
 func seedBystander(t *testing.T, svc *service, user models.User, clinic models.Clinic, patient models.Patient) models.Appointment {
 	t.Helper()
 
 	other := models.User{Email: "bystander@example.com", Password: "hash", Role: models.UserRoleUser}
-	if err := gorm.G[models.User](svc.DB.GormDB()).Create(t.Context(), &other); err != nil {
-		t.Fatalf("create bystander user: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Users, &other)
 
 	bystander := models.Appointment{UserID: other.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(3 * time.Hour), Token: "tok_bystander"}
 	if err := svc.CreateAppointment(t.Context(), &bystander); err != nil {
@@ -103,8 +101,9 @@ func TestAppointmentWritesAreScopedToTheOwnersLiveRows(t *testing.T) {
 			t.Fatalf("take deleted appointment by token = %v, want ant.ErrNotFound", err)
 		}
 
-		var rows int64
-		if err := svc.DB.GormDB().Unscoped().Model(&models.Appointment{}).Where("uid = ? AND deleted_at IS NOT NULL", apnt.UID).Count(&rows).Error; err != nil || rows != 1 {
+		f := ant.Fields[models.Appointment]()
+		rows, err := svc.DB.Ant.Appointments.OnlyDeleted().Where(ant.Eq(&f.UID, apnt.UID)).Count(ctx)
+		if err != nil || rows != 1 {
 			t.Fatalf("deleted appointment rows = %d, %v, want the row kept with deleted_at set", rows, err)
 		}
 		if _, err := svc.TakeAppointmentByUID(ctx, bystander.UserID, bystander.UID); err != nil {
@@ -128,10 +127,7 @@ func TestAppointmentStoresBookedAtInUTC(t *testing.T) {
 		t.Fatalf("create appointment: %v", err)
 	}
 
-	var stored string
-	if err := svc.DB.GormDB().Raw("SELECT booked_at FROM appointments WHERE uid = ?", apnt.UID).Scan(&stored).Error; err != nil {
-		t.Fatalf("read booked_at: %v", err)
-	}
+	stored := queryString(t, svc, "SELECT booked_at FROM appointments WHERE uid = ?", apnt.UID)
 	if want := bookedAt.UTC().Format("2006-01-02T15:04:05"); !strings.HasPrefix(stored, want) {
 		t.Fatalf("created booked_at = %q, want UTC prefix %q", stored, want)
 	}
@@ -140,9 +136,7 @@ func TestAppointmentStoresBookedAtInUTC(t *testing.T) {
 	if err := svc.UpdateAppointmentByID(ctx, user.ID, apnt.UID, appointmentUpdates{BookedAt: rescheduled, ClinicID: clinic.ID, PatientID: patient.ID}); err != nil {
 		t.Fatalf("update appointment: %v", err)
 	}
-	if err := svc.DB.GormDB().Raw("SELECT booked_at FROM appointments WHERE uid = ?", apnt.UID).Scan(&stored).Error; err != nil {
-		t.Fatalf("read booked_at: %v", err)
-	}
+	stored = queryString(t, svc, "SELECT booked_at FROM appointments WHERE uid = ?", apnt.UID)
 	if want := rescheduled.UTC().Format("2006-01-02T15:04:05"); !strings.HasPrefix(stored, want) {
 		t.Fatalf("updated booked_at = %q, want UTC prefix %q", stored, want)
 	}
@@ -159,16 +153,11 @@ func TestAppointmentStoresBookedAtInUTC(t *testing.T) {
 func TestFindAppointmentsBySearchMatchesPatientOrClinic(t *testing.T) {
 	svc, user, clinic, patient := newAppointmentServiceForTests(t)
 	ctx := context.Background()
-	gdb := svc.DB.GormDB()
 
 	zebra := models.Patient{UserID: user.ID, Name: "Zebrina Quill", Age: 30, Phone: "556", Email: "z@example.com"}
-	if err := gorm.G[models.Patient](gdb).Create(ctx, &zebra); err != nil {
-		t.Fatalf("create patient: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Patients, &zebra)
 	quokka := models.Clinic{UserID: user.ID, Name: "Quokka Clinic", Email: "q@example.com", Phone: "124"}
-	if err := gorm.G[models.Clinic](gdb).Create(ctx, &quokka); err != nil {
-		t.Fatalf("create clinic: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Clinics, &quokka)
 
 	byPatient := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: zebra.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_by_patient"}
 	byClinic := models.Appointment{UserID: user.ID, ClinicID: quokka.ID, PatientID: patient.ID, BookedAt: time.Now().Add(2 * time.Hour), Token: "tok_by_clinic"}
@@ -198,9 +187,7 @@ func TestFindAppointmentsBySearchMatchesPatientOrClinic(t *testing.T) {
 	}
 
 	foreign := models.User{Email: "foreign-search@example.com", Password: "hash", Role: models.UserRoleUser}
-	if err := gorm.G[models.User](gdb).Create(ctx, &foreign); err != nil {
-		t.Fatalf("create foreign user: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Users, &foreign)
 	found, err = svc.FindAppointmentsBy(ctx, foreign.ID, appointmentFilter{Timeframe: libtime.TimeframeMonth, SearchTerm: "Zebrin"})
 	if err != nil || len(found) != 0 {
 		t.Fatalf("another user's search = %d, %v, want none", len(found), err)
@@ -221,10 +208,7 @@ func TestAppointmentRelationsHonourDeletedRows(t *testing.T) {
 		t.Fatalf("create appointment: %v", err)
 	}
 
-	gdb := svc.DB.GormDB()
-	if err := gdb.Delete(&patient).Error; err != nil {
-		t.Fatalf("delete patient: %v", err)
-	}
+	execSQL(t, svc, "UPDATE patients SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", patient.ID)
 
 	byUID, err := svc.TakeAppointmentByUID(ctx, user.ID, apnt.UID)
 	if err != nil || byUID.Patient.ID != patient.ID || byUID.Clinic.ID != clinic.ID {
@@ -236,9 +220,7 @@ func TestAppointmentRelationsHonourDeletedRows(t *testing.T) {
 		t.Fatalf("take by token with deleted patient = %+v, %v, want zero patient, clinic and user loaded", byToken, err)
 	}
 
-	if err := gdb.Delete(&clinic).Error; err != nil {
-		t.Fatalf("delete clinic: %v", err)
-	}
+	execSQL(t, svc, "UPDATE clinics SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", clinic.ID)
 	byUID, err = svc.TakeAppointmentByUID(ctx, user.ID, apnt.UID)
 	if err != nil || byUID.Clinic.ID != 0 {
 		t.Fatalf("take by uid with deleted clinic = %+v, %v, want zero clinic", byUID, err)
@@ -313,9 +295,9 @@ func TestPatientLinkStatusChangeRequiresTheLoadedStatus(t *testing.T) {
 		if _, err := act(ctx, loaded); err != nil {
 			t.Fatalf("%s: %v", column, err)
 		}
-		var stamp string
-		if err := svc.DB.GormDB().Raw("SELECT "+column+" FROM appointments WHERE uid = ?", target.UID).Scan(&stamp).Error; err != nil || stamp == "" || strings.HasPrefix(stamp, "0001") {
-			t.Fatalf("%s stamp = %q, %v, want it set", column, stamp, err)
+		stamp := queryString(t, svc, "SELECT "+column+" FROM appointments WHERE uid = ?", target.UID)
+		if stamp == "" || strings.HasPrefix(stamp, "0001") {
+			t.Fatalf("%s stamp = %q, want it set", column, stamp)
 		}
 	}
 }
@@ -397,9 +379,7 @@ func TestTakeAppointmentByTokenToleratesAMissingUser(t *testing.T) {
 	ctx := context.Background()
 
 	apnt := seedAppointment(t, svc, user, clinic, patient, "tok_no_user", time.Now().Add(time.Hour))
-	if err := svc.DB.GormDB().Exec("DELETE FROM users WHERE id = ?", user.ID).Error; err != nil {
-		t.Fatalf("delete user: %v", err)
-	}
+	execSQL(t, svc, "DELETE FROM users WHERE id = ?", user.ID)
 
 	got, err := svc.TakeAppointmentByToken(ctx, apnt.Token)
 	if err != nil || got.UID != apnt.UID || got.User.ID != 0 {

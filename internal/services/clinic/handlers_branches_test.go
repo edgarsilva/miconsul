@@ -12,14 +12,15 @@ import (
 	"strings"
 	"testing"
 
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/lib/objstore/objstoretest"
 	"miconsul/internal/models"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/skudra-go/ant"
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
-	"gorm.io/gorm"
 )
 
 func TestClinicHandlerBranches(t *testing.T) {
@@ -114,9 +115,7 @@ func TestIndexSearchToasts(t *testing.T) {
 			svc, user := newClinicServiceForTests(t)
 
 			if tt.wantStatus == fiber.StatusInternalServerError {
-				if err := svc.DB.Exec("DROP TABLE global_fts").Error; err != nil {
-					t.Fatalf("drop global_fts: %v", err)
-				}
+				execSQL(t, svc.DB, "DROP TABLE global_fts")
 			}
 
 			app := fiber.New()
@@ -357,9 +356,7 @@ func TestAttachClinicProfilePicKeepsThePreviousAsset(t *testing.T) {
 		t.Fatalf("write previous picture: %v", err)
 	}
 	previous.ContentType = "image/png"
-	if err := gorm.G[models.Asset](svc.DB.GormDB()).Create(t.Context(), &previous); err != nil {
-		t.Fatalf("seed previous asset: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Assets, &previous)
 	clinic.ProfilePic = previous.URL()
 
 	var got string
@@ -406,7 +403,8 @@ func TestAttachClinicProfilePicKeepsThePreviousAsset(t *testing.T) {
 	}
 	_ = obj.Body.Close()
 
-	assets, err := gorm.G[models.Asset](svc.DB.GormDB()).Order("id").Find(t.Context())
+	a := ant.Fields[models.Asset]()
+	assets, err := svc.DB.Ant.Assets.OrderBy(&a.ID).All(t.Context())
 	if err != nil {
 		t.Fatalf("find assets: %v", err)
 	}

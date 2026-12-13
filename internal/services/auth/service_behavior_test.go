@@ -4,17 +4,18 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/models"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/session"
 	"github.com/skudra-go/ant"
 	"golang.org/x/crypto/bcrypt"
-	"gorm.io/gorm"
 )
 
 func TestServiceTraceWithNilContext(t *testing.T) {
@@ -100,7 +101,8 @@ func TestSaveLogtoUserPaths(t *testing.T) {
 		u := seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "logto-existing@example.com", Password: "Password1!"})
 		u.ExtID = "logto_123"
 		u.Name = "Existing Name"
-		if err := svc.DB.Save(&u).Error; err != nil {
+		f := ant.Fields[models.User]()
+		if _, err := svc.DB.Ant.Users.Where(ant.Eq(&f.ID, u.ID)).Update(context.Background(), ant.Set(&f.ExtID, u.ExtID), ant.Set(&f.Name, u.Name)); err != nil {
 			t.Fatalf("update seed user: %v", err)
 		}
 
@@ -150,9 +152,7 @@ func TestSaveLogtoUserPaths(t *testing.T) {
 	t.Run("updates existing user ext id and fills missing password", func(t *testing.T) {
 		svc := newAuthServiceForTests(t)
 		u := models.User{Email: "logto-update@example.com", Password: "", Role: models.UserRoleUser}
-		if err := gorm.G[models.User](svc.DB.GormDB()).Create(context.Background(), &u); err != nil {
-			t.Fatalf("seed user with blank password: %v", err)
-		}
+		dbtest.Insert(t, &svc.DB.Ant.Users, &u)
 
 		err := svc.saveLogtoUser(context.Background(), LogtoUser{UID: "logto_updated", Email: "logto-update@example.com", Name: "Updated"})
 		if err != nil {
@@ -312,16 +312,30 @@ func forceUsersUpdateError(t *testing.T, svc *service) {
 func forceUsersTrigger(t *testing.T, svc *service, event string) {
 	t.Helper()
 	stmt := "CREATE TRIGGER force_users_" + strings.ToLower(event) + "_error BEFORE " + event + " ON users BEGIN SELECT RAISE(ABORT, 'forced users " + strings.ToLower(event) + " error'); END"
-	if err := svc.DB.GormDB().Exec(stmt).Error; err != nil {
-		t.Fatalf("create %s trigger: %v", event, err)
-	}
+	execOnPool(t, svc, stmt, "create "+event+" trigger")
 }
 
 func forceUsersQueryError(t *testing.T, svc *service) {
 	t.Helper()
-	if err := svc.DB.GormDB().Exec("ALTER TABLE users RENAME TO users_unreachable").Error; err != nil {
-		t.Fatalf("rename users table: %v", err)
+	execOnPool(t, svc, "ALTER TABLE users RENAME TO users_unreachable", "rename users table")
+}
+
+func execOnPool(t *testing.T, svc *service, stmt, what string) {
+	t.Helper()
+
+	sqlDB, err := svc.DB.SQLDB()
+	if err != nil {
+		t.Fatalf("get sql db handle: %v", err)
 	}
+	if _, err := sqlDB.ExecContext(t.Context(), stmt); err != nil {
+		t.Fatalf("%s: %v", what, err)
+	}
+}
+
+func hardDeleteUser(t *testing.T, svc *service, id uint) {
+	t.Helper()
+
+	execOnPool(t, svc, "DELETE FROM users WHERE id = "+strconv.FormatUint(uint64(id), 10), "delete user")
 }
 
 func TestAuthenticateCredentialsLookup(t *testing.T) {

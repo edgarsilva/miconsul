@@ -11,9 +11,9 @@ import (
 	"testing"
 
 	"miconsul/internal/models"
-	"miconsul/internal/server/servertest"
 
-	"gorm.io/gorm"
+	"github.com/skudra-go/ant"
+	"miconsul/internal/server/servertest"
 )
 
 func TestUserHandlers(t *testing.T) {
@@ -66,7 +66,7 @@ func TestUserHandlers(t *testing.T) {
 			t.Fatalf("expected 200 for htmx profile update, got %d", resp.StatusCode)
 		}
 
-		updated, err := gorm.G[models.User](h.db.GormDB()).Where("id = ?", regular.ID).Take(t.Context())
+		updated, err := h.db.Ant.Users.Where(ant.Eq(&ant.Fields[models.User]().ID, regular.ID)).First(t.Context())
 		if err != nil {
 			t.Fatalf("load updated user: %v", err)
 		}
@@ -76,7 +76,7 @@ func TestUserHandlers(t *testing.T) {
 	})
 
 	t.Run("profile removepic htmx redirects back to profile", func(t *testing.T) {
-		if _, err := gorm.G[models.User](h.db.GormDB()).Where("id = ?", regular.ID).Updates(t.Context(), models.User{ProfilePic: "/public/images/profile.png"}); err != nil {
+		if _, err := h.db.Ant.Users.Where(ant.Eq(&ant.Fields[models.User]().ID, regular.ID)).Update(t.Context(), ant.Set(&ant.Fields[models.User]().ProfilePic, "/public/images/profile.png")); err != nil {
 			t.Fatalf("seed profile pic: %v", err)
 		}
 
@@ -97,7 +97,7 @@ func TestUserHandlers(t *testing.T) {
 			t.Fatalf("flash toast = %q %q, want the removed message", msg, level)
 		}
 
-		updated, err := gorm.G[models.User](h.db.GormDB()).Where("id = ?", regular.ID).Take(t.Context())
+		updated, err := h.db.Ant.Users.Where(ant.Eq(&ant.Fields[models.User]().ID, regular.ID)).First(t.Context())
 		if err != nil {
 			t.Fatalf("load updated user: %v", err)
 		}
@@ -183,7 +183,7 @@ func TestProfileUpdateRefreshesSignedInUser(t *testing.T) {
 	h := newTestHarness(t)
 	user := h.createAuthUser("", "Password1!", models.UserRoleUser)
 	profilePic := "/public/images/before.png"
-	if _, err := gorm.G[models.User](h.db.GormDB()).Where("id = ?", user.ID).Updates(t.Context(), models.User{ProfilePic: profilePic}); err != nil {
+	if _, err := h.db.Ant.Users.Where(ant.Eq(&ant.Fields[models.User]().ID, user.ID)).Update(t.Context(), ant.Set(&ant.Fields[models.User]().ProfilePic, profilePic)); err != nil {
 		t.Fatalf("seed profile pic: %v", err)
 	}
 

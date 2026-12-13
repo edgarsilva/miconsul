@@ -8,18 +8,16 @@ import (
 	"testing"
 	"time"
 
-	"miconsul/internal/database"
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/lib/appenv"
 
 	fiberhealthcheck "github.com/gofiber/fiber/v3/middleware/healthcheck"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 func TestSetupSessionStoreAndFiberApp(t *testing.T) {
 	setWorkingDirToRepoRoot(t)
 
-	appDB := openTestDB(t)
+	appDB := dbtest.New(t)
 	tmpDir := t.TempDir()
 
 	s := &Server{
@@ -29,7 +27,7 @@ func TestSetupSessionStoreAndFiberApp(t *testing.T) {
 			CookieSecret:  "0123456789abcdef0123456789abcdef",
 			SessionDBPath: filepath.Join(tmpDir, "session.sqlite3"),
 		},
-		DB:                &database.Database{DB: appDB},
+		DB:                appDB,
 		StartedAt:         time.Now().Add(-3 * time.Second),
 		ReadyAt:           time.Now().Add(-2 * time.Second),
 		BootstrapDuration: time.Second,
@@ -113,17 +111,6 @@ func findRepoRoot(start string) (string, error) {
 
 		dir = parent
 	}
-}
-
-func openTestDB(t *testing.T) *gorm.DB {
-	t.Helper()
-
-	db, err := gorm.Open(sqlite.Open("file:server_setup?mode=memory&cache=shared"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open in-memory sqlite: %v", err)
-	}
-
-	return db
 }
 
 func assertStatus(t *testing.T, s *Server, method, path string, wantStatus int) {

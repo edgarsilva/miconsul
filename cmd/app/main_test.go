@@ -172,7 +172,7 @@ func TestSetupDB(t *testing.T) {
 		}
 
 		var tableCount int
-		if err := db.Raw("SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'goose_db_version'").Scan(&tableCount).Error; err != nil {
+		if err := sqlDB.QueryRowContext(t.Context(), "SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name = 'goose_db_version'").Scan(&tableCount); err != nil {
 			t.Fatalf("setupDB() verify goose table failed: %v", err)
 		}
 		if tableCount != 1 {

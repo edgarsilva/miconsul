@@ -88,9 +88,7 @@ func TestHandleAppointmentsSection(t *testing.T) {
 
 	t.Run("adds an error toast when appointments fail to load", func(t *testing.T) {
 		svc, _ := newStatsServiceForTests(t)
-		if err := svc.DB.Migrator().DropTable(&models.Appointment{}); err != nil {
-			t.Fatalf("drop appointments: %v", err)
-		}
+		execSQL(t, svc.DB, "DROP TABLE appointments")
 		body := getAppointmentsSection(t, svc)
 
 		if !strings.Contains(body, `id="appointments_section"`) {

@@ -4,13 +4,6 @@ import (
 	"testing"
 )
 
-func TestAssetBeforeCreateRequiresKey(t *testing.T) {
-	asset := Asset{}
-	if err := asset.BeforeCreate(nil); err == nil {
-		t.Fatal("expected an asset without a key to fail")
-	}
-}
-
 func TestNewProfilePicAssetKeyComesFromTheAssetUID(t *testing.T) {
 	cases := []struct {
 		name   string
@@ -49,12 +42,5 @@ func TestNewProfilePicAssetRejectsBadInput(t *testing.T) {
 	}
 	if _, err := newOwnedAsset("alien", 1, ".png"); err == nil {
 		t.Error("expected an unknown owner type to fail")
-	}
-}
-
-func TestAssetBeforeCreateKeepsTheUIDItHas(t *testing.T) {
-	asset := Asset{UID: "abc", Key: "clinics/abc.png"}
-	if err := asset.BeforeCreate(nil); err != nil || asset.UID != "abc" {
-		t.Fatalf("UID = %q err=%v, want abc", asset.UID, err)
 	}
 }

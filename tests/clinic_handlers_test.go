@@ -6,10 +6,11 @@ import (
 	"strings"
 	"testing"
 
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/models"
-	"miconsul/internal/server/servertest"
 
-	"gorm.io/gorm"
+	"github.com/skudra-go/ant"
+	"miconsul/internal/server/servertest"
 )
 
 func TestClinicHandlers(t *testing.T) {
@@ -19,9 +20,7 @@ func TestClinicHandlers(t *testing.T) {
 
 	t.Run("list rows link to the clinic and its email", func(t *testing.T) {
 		clinic := models.Clinic{Name: "Clinic Links", Email: "links@clinic.example", UserID: u.ID}
-		if err := gorm.G[models.Clinic](h.db.GormDB()).Create(t.Context(), &clinic); err != nil {
-			t.Fatalf("create clinic: %v", err)
-		}
+		dbtest.Insert(t, &h.db.Ant.Clinics, &clinic)
 
 		_, body := h.doRequest(requestOptions{path: "/clinics", authToken: token})
 		if !strings.Contains(body, `href="/clinics/`+clinic.UID+`">Clinic Links</a>`) {
@@ -109,7 +108,7 @@ func TestClinicHandlers(t *testing.T) {
 			t.Fatalf("expected updated clinic name in response body")
 		}
 
-		updated, err := gorm.G[models.Clinic](h.db.GormDB()).Where("id = ?", clinic.ID).Take(t.Context())
+		updated, err := h.db.Ant.Clinics.Where(ant.Eq(&ant.Fields[models.Clinic]().ID, clinic.ID)).First(t.Context())
 		if err != nil {
 			t.Fatalf("load updated clinic: %v", err)
 		}
@@ -199,7 +198,7 @@ func TestClinicHandlers(t *testing.T) {
 			t.Fatalf("expected success toast after clinic delete, got %q (%s)", msg, level)
 		}
 
-		_, err := gorm.G[models.Clinic](h.db.GormDB()).Where("id = ?", clinic.ID).Take(t.Context())
+		_, err := h.db.Ant.Clinics.Where(ant.Eq(&ant.Fields[models.Clinic]().ID, clinic.ID)).First(t.Context())
 		if err == nil {
 			t.Fatalf("expected deleted clinic to be missing")
 		}
@@ -267,7 +266,7 @@ func TestClinicHandlers(t *testing.T) {
 			t.Fatalf("expected 404 for cross-user clinic delete, got %d", resp.StatusCode)
 		}
 
-		unchanged, err := gorm.G[models.Clinic](h.db.GormDB()).Where("id = ?", ownerClinic.ID).Take(t.Context())
+		unchanged, err := h.db.Ant.Clinics.Where(ant.Eq(&ant.Fields[models.Clinic]().ID, ownerClinic.ID)).First(t.Context())
 		if err != nil {
 			t.Fatalf("load owner clinic after cross-user attempts: %v", err)
 		}
