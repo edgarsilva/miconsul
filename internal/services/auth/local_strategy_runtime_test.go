@@ -348,6 +348,11 @@ func TestRuntimeAuthenticateAndTakeUserByExtID(t *testing.T) {
 		if err := svc.DB.Save(&u).Error; err != nil {
 			t.Fatalf("update user ext id: %v", err)
 		}
+		other := seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "ext-other@example.com", Password: "Password1!"})
+		other.ExtID = "logto_456"
+		if err := svc.DB.Save(&other).Error; err != nil {
+			t.Fatalf("update other user ext id: %v", err)
+		}
 
 		got, err := TakeUserByExtID(context.Background(), svc, "logto_123")
 		if err != nil {
@@ -355,6 +360,11 @@ func TestRuntimeAuthenticateAndTakeUserByExtID(t *testing.T) {
 		}
 		if got.UID != u.UID {
 			t.Fatalf("expected user uid %q, got %q", u.UID, got.UID)
+		}
+
+		gotOther, err := TakeUserByExtID(context.Background(), svc, "logto_456")
+		if err != nil || gotOther.UID != other.UID {
+			t.Fatalf("expected the other user %q, got %q (err %v)", other.UID, gotOther.UID, err)
 		}
 	})
 

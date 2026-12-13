@@ -10,9 +10,9 @@ Seed data from `scripts/stack.sh up`: the admin `admin@seed.local` / `Admin123!`
 |---|---|---|
 | Sign in | "Sign in" on the landing page or in the navbar; fill the email and password, press "Sign in" | Lands on the dashboard and the navbar now says "Sign out". Tests: `TestAuthHandlers`, `TestAuthHandlersSigninAndAPI` |
 | Sign out | "Sign out" in the navbar | Back on the sign-in page; the old session no longer opens `/dashboard`. Tests: `TestAuthHandlersLogoutAndSessionEndpoints` |
-| Sign up and confirm email | "Sign up" on the landing page or "Create an account" on the sign-in page; the confirmation link is `/signup/confirm/<token>` | A user row exists with a `confirm_email_token`; opening the link redirects to the sign-in page with "Email confirmed, you should be able to signin now", and the user can sign in. Tests: `TestAuthHandlersSignupPaths`, `TestAuthHandlersSignupConfirmEmailPaths` |
-| Reset password | "Forgot password?" on the sign-in page, "Reset my password"; the link is `/resetpassword/change/<token>`, then "Change password" | The reset token appears on the user row; after "Change password" the new password signs in. Tests: `TestAuthHandlersResetPasswordPaths` |
-| Sign in through Logto | With Logto configured, "Sign in" goes to the provider and sign-up and reset go there too | Local sign-up and reset routes hand off to Logto. Tests: `TestLocalAuthDisabledWithLogto` |
+| Sign up and confirm email | "Sign up" on the landing page or "Create an account" on the sign-in page; the confirmation link is `/signup/confirm/<token>` | A user row exists with a `confirm_email_token`; opening the link redirects to the sign-in page with "Email confirmed, you should be able to signin now", and the user can sign in. Tests: `TestAuthHandlersSignupPaths`, `TestAuthHandlersSignupConfirmEmailPaths`, `TestSignupAndCreateFailurePaths`, `TestConfirmTokenLifecycle` |
+| Reset password | "Forgot password?" on the sign-in page, "Reset my password"; the link is `/resetpassword/change/<token>`, then "Change password" | The reset token appears on the user row; after "Change password" the new password signs in. Tests: `TestAuthHandlersResetPasswordPaths`, `TestUpdateUserPasswordHonorsTheResetToken`, `TestResetPasswordVerifyToken` |
+| Sign in through Logto | With Logto configured, "Sign in" goes to the provider and sign-up and reset go there too | Local sign-up and reset routes hand off to Logto. Tests: `TestLocalAuthDisabledWithLogto`, `TestSaveLogtoUserPaths` |
 
 ## Dashboard
 

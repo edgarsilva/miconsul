@@ -9,13 +9,13 @@ import (
 	"testing"
 	"time"
 
+	"miconsul/internal/database"
 	"miconsul/internal/lib/appenv"
 	"miconsul/internal/server"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/session"
 	"go.opentelemetry.io/otel/trace"
-	"gorm.io/gorm"
 )
 
 type testAuthRuntime struct {
@@ -38,8 +38,8 @@ func (rt testAuthRuntime) SessionRotate(c fiber.Ctx, k string, v any) error {
 	return nil
 }
 
-func (rt testAuthRuntime) AppEnv() *appenv.Env { return rt.env }
-func (rt testAuthRuntime) GormDB() *gorm.DB    { return nil }
+func (rt testAuthRuntime) AppEnv() *appenv.Env    { return rt.env }
+func (rt testAuthRuntime) AppDB() *database.AppDB { return &database.AppDB{} }
 
 func (rt testAuthRuntime) NewCookie(name, value string, validFor time.Duration) *fiber.Cookie {
 	return &fiber.Cookie{Name: name, Value: value, Expires: time.Now().Add(validFor)}

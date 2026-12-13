@@ -16,12 +16,12 @@ import (
 	"miconsul/internal/models"
 	"miconsul/internal/server"
 
+	"github.com/skudra-go/ant"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	otellog "go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/trace"
 	"golang.org/x/crypto/bcrypt"
-	"gorm.io/gorm"
 )
 
 type service struct {
@@ -125,6 +125,7 @@ func (s *service) validatePassword(pwd string) error {
 // createUser creates a new row in the users table
 func (s *service) createUser(ctx context.Context, email, password, token string) (models.User, error) {
 	user := models.User{
+		UID:                   models.NewUID(),
 		Email:                 email,
 		Password:              password,
 		ConfirmEmailToken:     token,
@@ -132,8 +133,7 @@ func (s *service) createUser(ctx context.Context, email, password, token string)
 		Role:                  models.UserRoleUser,
 	}
 
-	err := gorm.G[models.User](s.DB.GormDB()).Create(ctx, &user)
-	if err != nil {
+	if err := s.DB.Ant.Users.Insert(ctx, &user); err != nil {
 		err := errors.New("faild to save email or password, try again")
 		return models.User{}, err
 	}
@@ -153,7 +153,7 @@ const (
 // unconfirmed signup, or belongs to a confirmed user.
 func (s *service) classifySignupEmail(ctx context.Context, email string) (signupEmailStatus, error) {
 	user, err := s.takeUserByEmail(ctx, email)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return signupEmailAvailable, nil
 	}
 	if err != nil {
@@ -167,17 +167,18 @@ func (s *service) classifySignupEmail(ctx context.Context, email string) (signup
 }
 
 // takeUserByEmail returns the user with the email, or an error wrapping
-// gorm.ErrRecordNotFound when there is none.
+// ant.ErrNotFound when there is none.
 func (s *service) takeUserByEmail(ctx context.Context, email string) (models.User, error) {
 	ctx, span := s.Trace(ctx, "auth/services:takeUserByEmail")
 	defer span.End()
 
-	user, err := gorm.G[models.User](s.DB.GormDB()).Where("email = ?", email).Take(ctx)
+	u := ant.Fields[models.User]()
+	user, err := s.DB.Ant.Users.Where(ant.Eq(&u.Email, email)).First(ctx)
 	if err != nil {
 		return models.User{}, fmt.Errorf("take user by email: %w", err)
 	}
 
-	return user, nil
+	return *user, nil
 }
 
 // LogtoEnabled reports whether Logto handles sign-in; local auth is off then.
@@ -187,7 +188,7 @@ func (s *service) LogtoEnabled() bool {
 
 func (s *service) authenticateCredentials(ctx context.Context, email, password string) (models.User, error) {
 	user, err := s.takeUserByEmail(ctx, email)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		return models.User{}, errAuthInvalidCredentials
 	}
 	if err != nil {
@@ -217,11 +218,18 @@ func (s *service) updateUserPassword(ctx context.Context, email, password, token
 		Password: string(pwd),
 	}
 
-	rowsAffected, err := gorm.G[models.User](s.DB.GormDB()).
-		Select("password", "reset_token", "reset_token_expires_at").
-		Where("email = ? AND reset_token = ? AND reset_token_expires_at > ?", email, token, time.Now().UTC()).
-		Limit(1).
-		Updates(ctx, user)
+	u := ant.Fields[models.User]()
+	rowsAffected, err := s.DB.Ant.Users.
+		Where(
+			ant.Eq(&u.Email, email),
+			ant.Eq(&u.ResetToken, token),
+			ant.SQLCond("reset_token_expires_at > ?", time.Now().UTC()),
+		).
+		Update(ctx,
+			ant.Set(&u.Password, user.Password),
+			ant.Set(&u.ResetToken, ""),
+			ant.Set(&u.ResetTokenExpiresAt, time.Time{}),
+		)
 	if err != nil || rowsAffected != 1 {
 		return models.User{}, errors.New("update password")
 	}
@@ -230,15 +238,13 @@ func (s *service) updateUserPassword(ctx context.Context, email, password, token
 }
 
 func (s *service) updateUserConfirmToken(ctx context.Context, email, token string) error {
-	user := models.User{
-		ConfirmEmailToken:     token,
-		ConfirmEmailExpiresAt: time.Now().UTC().Add(time.Hour * 24),
-	}
-	rowsAffected, err := gorm.G[models.User](s.DB.GormDB()).
-		Select("confirm_email_token", "confirm_email_expires_at").
-		Where("email = ?", email).
-		Limit(1).
-		Updates(ctx, user)
+	u := ant.Fields[models.User]()
+	rowsAffected, err := s.DB.Ant.Users.
+		Where(ant.Eq(&u.Email, email)).
+		Update(ctx,
+			ant.Set(&u.ConfirmEmailToken, token),
+			ant.Set(&u.ConfirmEmailExpiresAt, time.Now().UTC().Add(time.Hour*24)),
+		)
 	if err != nil || rowsAffected != 1 {
 		return errors.New("update confirm token")
 	}
@@ -249,19 +255,18 @@ func (s *service) updateUserConfirmToken(ctx context.Context, email, token strin
 // updateUserResetToken saves a password reset token for the user. The token
 // expires in one hour.
 func (s *service) updateUserResetToken(ctx context.Context, userID uint, token string) error {
-	user := models.User{
-		ResetToken:          token,
-		ResetTokenExpiresAt: time.Now().UTC().Add(time.Hour * 1),
-	}
-	rowsAffected, err := gorm.G[models.User](s.DB.GormDB()).
-		Select("reset_token", "reset_token_expires_at").
-		Where("id = ?", userID).
-		Updates(ctx, user)
+	u := ant.Fields[models.User]()
+	rowsAffected, err := s.DB.Ant.Users.
+		Where(ant.Eq(&u.ID, userID)).
+		Update(ctx,
+			ant.Set(&u.ResetToken, token),
+			ant.Set(&u.ResetTokenExpiresAt, time.Now().UTC().Add(time.Hour*1)),
+		)
 	if err != nil {
 		return fmt.Errorf("update reset token: %w", err)
 	}
 	if rowsAffected != 1 {
-		return fmt.Errorf("update reset token: %w", gorm.ErrRecordNotFound)
+		return fmt.Errorf("update reset token: %w", ant.ErrNotFound)
 	}
 
 	return nil
@@ -270,24 +275,33 @@ func (s *service) updateUserResetToken(ctx context.Context, userID uint, token s
 // takeUserByConfirmToken returns the user that holds the unexpired email
 // confirmation token.
 func (s *service) takeUserByConfirmToken(ctx context.Context, token string) (models.User, error) {
-	user, err := gorm.G[models.User](s.DB.GormDB()).
-		Select("uid, email, confirm_email_token").
-		Where("confirm_email_token = ? AND confirm_email_expires_at > ?", token, time.Now().UTC()).
-		Take(ctx)
+	u := ant.Fields[models.User]()
+	user, err := s.DB.Ant.Users.
+		Where(
+			ant.Eq(&u.ConfirmEmailToken, token),
+			ant.SQLCond("confirm_email_expires_at > ?", time.Now().UTC()),
+		).
+		First(ctx)
 	if err != nil {
 		return models.User{}, fmt.Errorf("take user by confirm token: %w", err)
 	}
 
-	return user, nil
+	return *user, nil
 }
 
 // clearUserConfirmToken clears the unexpired email confirmation token, which
 // marks the email as confirmed.
 func (s *service) clearUserConfirmToken(ctx context.Context, token string) error {
-	_, err := gorm.G[models.User](s.DB.GormDB()).
-		Select("confirm_email_token", "confirm_email_expires_at").
-		Where("confirm_email_token = ? AND confirm_email_expires_at > ?", token, time.Now().UTC()).
-		Updates(ctx, models.User{})
+	u := ant.Fields[models.User]()
+	_, err := s.DB.Ant.Users.
+		Where(
+			ant.Eq(&u.ConfirmEmailToken, token),
+			ant.SQLCond("confirm_email_expires_at > ?", time.Now().UTC()),
+		).
+		Update(ctx,
+			ant.Set(&u.ConfirmEmailToken, ""),
+			ant.Set(&u.ConfirmEmailExpiresAt, time.Time{}),
+		)
 	if err != nil {
 		return fmt.Errorf("clear confirm token: %w", err)
 	}
@@ -296,10 +310,13 @@ func (s *service) clearUserConfirmToken(ctx context.Context, token string) error
 }
 
 func (s *service) resetPasswordVerifyToken(ctx context.Context, token string) (email string, err error) {
-	user, err := gorm.G[models.User](s.DB.GormDB()).
-		Select("id, email").
-		Where("reset_token != '' AND reset_token IS NOT null AND reset_token = ? AND reset_token_expires_at > ?", token, time.Now().UTC()).
-		Take(ctx)
+	u := ant.Fields[models.User]()
+	user, err := s.DB.Ant.Users.
+		Where(
+			ant.Eq(&u.ResetToken, token),
+			ant.SQLCond("reset_token != '' AND reset_token_expires_at > ?", time.Now().UTC()),
+		).
+		First(ctx)
 	if err != nil {
 		return "", errors.New("password reset token not found or expired")
 	}
@@ -311,9 +328,9 @@ func (s *service) saveLogtoUser(ctx context.Context, logtoUser LogtoUser) error 
 	ctx, span := s.Trace(ctx, "auth/logto:saveLogtoUser")
 	defer span.End()
 
-	user, err := gorm.G[models.User](s.DB.GormDB()).Where("email = ?", logtoUser.Email).Take(ctx)
-	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
-		return fmt.Errorf("load user from logto claims, GORM error: %w", err)
+	user, err := s.takeUserByEmail(ctx, logtoUser.Email)
+	if err != nil && !errors.Is(err, ant.ErrNotFound) {
+		return fmt.Errorf("load user from logto claims: %w", err)
 	}
 
 	userExists := user.ID != 0
@@ -342,8 +359,29 @@ func (s *service) saveLogtoUser(ctx context.Context, logtoUser LogtoUser) error 
 		user.Role = models.UserRoleUser
 	}
 
-	if result := s.DB.WithContext(ctx).Save(&user); result.Error != nil {
-		return fmt.Errorf("create or update user from logto claims, GORM error: %w", result.Error)
+	if !userExists {
+		user.UID = models.NewUID()
+		if err := s.DB.Ant.Users.Insert(ctx, &user); err != nil {
+			return fmt.Errorf("create user from logto claims: %w", err)
+		}
+
+		return nil
+	}
+
+	u := ant.Fields[models.User]()
+	_, err = s.DB.Ant.Users.
+		Where(ant.Eq(&u.ID, user.ID)).
+		Update(ctx,
+			ant.Set(&u.Password, user.Password),
+			ant.Set(&u.Name, user.Name),
+			ant.Set(&u.ExtID, user.ExtID),
+			ant.Set(&u.Email, user.Email),
+			ant.Set(&u.ProfilePic, user.ProfilePic),
+			ant.Set(&u.Phone, user.Phone),
+			ant.Set(&u.Role, user.Role),
+		)
+	if err != nil {
+		return fmt.Errorf("update user from logto claims: %w", err)
 	}
 
 	return nil

@@ -3,13 +3,13 @@ package middleware
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
 	"time"
 
 	"miconsul/internal/database"
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/lib/appenv"
 	"miconsul/internal/models"
 	"miconsul/internal/services/auth"
@@ -20,13 +20,11 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	"go.opentelemetry.io/otel/trace"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 type testAuthRuntime struct {
 	env *appenv.Env
-	db  *gorm.DB
+	db  *database.Database
 }
 
 func (rt testAuthRuntime) Session(c fiber.Ctx) (*session.Session, error) {
@@ -45,8 +43,8 @@ func (rt testAuthRuntime) SessionRotate(c fiber.Ctx, k string, v any) error {
 	return nil
 }
 
-func (rt testAuthRuntime) AppEnv() *appenv.Env { return rt.env }
-func (rt testAuthRuntime) GormDB() *gorm.DB    { return rt.db }
+func (rt testAuthRuntime) AppEnv() *appenv.Env    { return rt.env }
+func (rt testAuthRuntime) AppDB() *database.AppDB { return rt.db.Ant }
 
 func (rt testAuthRuntime) NewCookie(name, value string, validFor time.Duration) *fiber.Cookie {
 	return &fiber.Cookie{Name: name, Value: value, Expires: time.Now().Add(validFor)}
@@ -272,18 +270,11 @@ func TestMaybeAuthenticate(t *testing.T) {
 
 func newMiddlewareAuthRuntime(t *testing.T) (testAuthRuntime, models.User, string) {
 	t.Helper()
-	dsn := fmt.Sprintf("file:middleware_auth_%d?mode=memory&cache=shared", time.Now().UnixNano())
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	if err := database.ApplyMigrationsSilent(&database.Database{DB: db}); err != nil {
-		t.Fatalf("apply migrations: %v", err)
-	}
+	db := dbtest.New(t)
 
 	rt := testAuthRuntime{env: &appenv.Env{JWTSecret: "01234567890123456789012345678901"}, db: db}
 	user := models.User{UID: "usr_regular", Email: "regular@example.com", Role: models.UserRoleUser}
-	if err := db.Create(&user).Error; err != nil {
+	if err := db.GormDB().Create(&user).Error; err != nil {
 		t.Fatalf("create user: %v", err)
 	}
 
@@ -299,7 +290,7 @@ func newMiddlewareAdminRuntime(t *testing.T) (testAuthRuntime, models.User, stri
 	t.Helper()
 	rt, regular, regularToken := newMiddlewareAuthRuntime(t)
 	admin := models.User{UID: "usr_admin", Email: "admin@example.com", Role: models.UserRoleAdmin}
-	if err := rt.db.Create(&admin).Error; err != nil {
+	if err := rt.db.GormDB().Create(&admin).Error; err != nil {
 		t.Fatalf("create admin user: %v", err)
 	}
 	adminToken, err := auth.JWTCreateToken(rt.env, auth.NewAuthClaims(admin, false))
@@ -312,7 +303,7 @@ func newMiddlewareAdminRuntime(t *testing.T) (testAuthRuntime, models.User, stri
 
 func TestAuthenticatedUserThemeFallback(t *testing.T) {
 	rt, user, token := newMiddlewareAuthRuntime(t)
-	if err := rt.db.Model(&user).Update("theme", "dark").Error; err != nil {
+	if err := rt.db.GormDB().Model(&user).Update("theme", "dark").Error; err != nil {
 		t.Fatalf("save user theme: %v", err)
 	}
 
@@ -351,7 +342,7 @@ func TestAuthenticatedUserThemeFallback(t *testing.T) {
 
 func TestAuthenticatedUserLocaleFallback(t *testing.T) {
 	rt, user, token := newMiddlewareAuthRuntime(t)
-	if err := rt.db.Model(&user).Update("locale", "en-US").Error; err != nil {
+	if err := rt.db.GormDB().Model(&user).Update("locale", "en-US").Error; err != nil {
 		t.Fatalf("save user locale: %v", err)
 	}
 

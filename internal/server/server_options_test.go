@@ -109,7 +109,7 @@ func TestServerHelperPassthroughs(t *testing.T) {
 	if got := s.AppEnv(); got != env {
 		t.Fatalf("expected AppEnv passthrough")
 	}
-	if got := s.GormDB(); got == nil {
-		t.Fatalf("expected gorm db passthrough")
+	if got := s.AppDB(); got != s.DB.Ant {
+		t.Fatalf("expected the ant handle of the database")
 	}
 }

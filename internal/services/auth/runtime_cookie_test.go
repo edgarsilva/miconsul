@@ -7,12 +7,12 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"miconsul/internal/database"
 	"miconsul/internal/lib/appenv"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/session"
 	"go.opentelemetry.io/otel/trace"
-	"gorm.io/gorm"
 )
 
 func TestSelectAuthenticator(t *testing.T) {
@@ -105,8 +105,8 @@ func (m mockRuntime) AppEnv() *appenv.Env {
 	return m.env
 }
 
-func (m mockRuntime) GormDB() *gorm.DB {
-	return nil
+func (m mockRuntime) AppDB() *database.AppDB {
+	return &database.AppDB{}
 }
 
 func (m mockRuntime) Trace(ctx context.Context, spanName string, opts ...trace.SpanStartOption) (context.Context, trace.Span) {

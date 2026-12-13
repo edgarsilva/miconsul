@@ -9,9 +9,9 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/log"
+	"github.com/skudra-go/ant"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
-	"gorm.io/gorm"
 )
 
 // HandleSigninPage returns the signin page html. With a sign-in provider
@@ -236,7 +236,7 @@ func (s *service) HandleResetPassword(c fiber.Ctx) error {
 	}
 
 	user, err := s.takeUserByEmail(c.Context(), email)
-	if errors.Is(err, gorm.ErrRecordNotFound) {
+	if errors.Is(err, ant.ErrNotFound) {
 		errView := errors.New("user not found with that email")
 		return view.Render(c, view.AuthResetPasswordPage(vc, email, "", errView))
 	}

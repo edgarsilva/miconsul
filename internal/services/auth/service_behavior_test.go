@@ -6,11 +6,14 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"miconsul/internal/models"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/session"
+	"github.com/skudra-go/ant"
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
@@ -34,6 +37,25 @@ func TestSignupAndCreateFailurePaths(t *testing.T) {
 		_, err := svc.createUser(context.Background(), "createfail@example.com", "Password1!", "token")
 		if err == nil {
 			t.Fatalf("expected createUser error")
+		}
+	})
+
+	t.Run("createUser gives each user their own UID", func(t *testing.T) {
+		svc := newAuthServiceForTests(t)
+
+		first, err := svc.createUser(context.Background(), "first@example.com", "Password1!", "token-1")
+		if err != nil {
+			t.Fatalf("create first user: %v", err)
+		}
+		second, err := svc.createUser(context.Background(), "second@example.com", "Password1!", "token-2")
+		if err != nil {
+			t.Fatalf("create second user: %v", err)
+		}
+		if first.UID == "" || second.UID == "" || first.UID == second.UID {
+			t.Fatalf("UIDs = %q and %q, want two distinct non-empty values", first.UID, second.UID)
+		}
+		if first.ID == 0 || first.ID == second.ID {
+			t.Fatalf("IDs = %d and %d, want two distinct non-zero values", first.ID, second.ID)
 		}
 	})
 
@@ -158,8 +180,59 @@ func TestSaveLogtoUserPaths(t *testing.T) {
 		if err == nil {
 			t.Fatalf("expected save error")
 		}
-		if !strings.Contains(err.Error(), "create or update user from logto claims") {
+		if !strings.Contains(err.Error(), "update user from logto claims") {
 			t.Fatalf("expected wrapped saveLogtoUser error, got %v", err)
+		}
+	})
+
+	t.Run("returns wrapped error when the insert fails", func(t *testing.T) {
+		svc := newAuthServiceForTests(t)
+		forceUsersCreateError(t, svc)
+
+		err := svc.saveLogtoUser(context.Background(), LogtoUser{UID: "logto_new", Email: "logto-insert-error@example.com"})
+		if err == nil {
+			t.Fatalf("expected insert error")
+		}
+		if !strings.Contains(err.Error(), "create user from logto claims") {
+			t.Fatalf("expected wrapped saveLogtoUser error, got %v", err)
+		}
+	})
+
+	t.Run("a new user gets a UID and a signup keeps their own", func(t *testing.T) {
+		svc := newAuthServiceForTests(t)
+		for _, email := range []string{"logto-a@example.com", "logto-b@example.com"} {
+			if err := svc.saveLogtoUser(context.Background(), LogtoUser{UID: "ext_" + email, Email: email}); err != nil {
+				t.Fatalf("saveLogtoUser: %v", err)
+			}
+		}
+
+		a, err := svc.takeUserByEmail(context.Background(), "logto-a@example.com")
+		if err != nil {
+			t.Fatalf("take a: %v", err)
+		}
+		b, err := svc.takeUserByEmail(context.Background(), "logto-b@example.com")
+		if err != nil {
+			t.Fatalf("take b: %v", err)
+		}
+		if a.UID == "" || b.UID == "" || a.UID == b.UID {
+			t.Fatalf("UIDs = %q and %q, want two distinct non-empty values", a.UID, b.UID)
+		}
+	})
+
+	t.Run("an existing user keeps the password and UID", func(t *testing.T) {
+		svc := newAuthServiceForTests(t)
+		seeded := seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "logto-keep@example.com", Password: "Password1!"})
+
+		if err := svc.saveLogtoUser(context.Background(), LogtoUser{UID: "ext_keep", Email: "logto-keep@example.com", Name: "Kept"}); err != nil {
+			t.Fatalf("saveLogtoUser: %v", err)
+		}
+
+		got, err := svc.takeUserByEmail(context.Background(), "logto-keep@example.com")
+		if err != nil {
+			t.Fatalf("take user: %v", err)
+		}
+		if got.Password != seeded.Password || got.UID != seeded.UID || got.ExtID != "ext_keep" || got.Name != "Kept" {
+			t.Fatalf("got password kept=%t uid kept=%t ext=%q name=%q", got.Password == seeded.Password, got.UID == seeded.UID, got.ExtID, got.Name)
 		}
 	})
 }
@@ -228,37 +301,26 @@ func TestProviderSigninRedirectBranches(t *testing.T) {
 
 func forceUsersCreateError(t *testing.T, svc *service) {
 	t.Helper()
-	name := "test_force_users_create_error_" + strings.ReplaceAll(t.Name(), "/", "_")
-	if err := svc.DB.GormDB().Callback().Create().Before("gorm:create").Register(name, func(db *gorm.DB) {
-		if db.Statement != nil && db.Statement.Table == "users" {
-			db.AddError(errors.New("forced users create error"))
-		}
-	}); err != nil {
-		t.Fatalf("register create callback: %v", err)
-	}
+	forceUsersTrigger(t, svc, "INSERT")
 }
 
 func forceUsersUpdateError(t *testing.T, svc *service) {
 	t.Helper()
-	name := "test_force_users_update_error_" + strings.ReplaceAll(t.Name(), "/", "_")
-	if err := svc.DB.GormDB().Callback().Update().Before("gorm:update").Register(name, func(db *gorm.DB) {
-		if db.Statement != nil && db.Statement.Table == "users" {
-			db.AddError(errors.New("forced users update error"))
-		}
-	}); err != nil {
-		t.Fatalf("register update callback: %v", err)
+	forceUsersTrigger(t, svc, "UPDATE")
+}
+
+func forceUsersTrigger(t *testing.T, svc *service, event string) {
+	t.Helper()
+	stmt := "CREATE TRIGGER force_users_" + strings.ToLower(event) + "_error BEFORE " + event + " ON users BEGIN SELECT RAISE(ABORT, 'forced users " + strings.ToLower(event) + " error'); END"
+	if err := svc.DB.GormDB().Exec(stmt).Error; err != nil {
+		t.Fatalf("create %s trigger: %v", event, err)
 	}
 }
 
 func forceUsersQueryError(t *testing.T, svc *service) {
 	t.Helper()
-	name := "test_force_users_query_error_" + strings.ReplaceAll(t.Name(), "/", "_")
-	if err := svc.DB.GormDB().Callback().Query().Before("gorm:query").Register(name, func(db *gorm.DB) {
-		if db.Statement != nil && db.Statement.Table == "users" {
-			db.AddError(errors.New("forced users query error"))
-		}
-	}); err != nil {
-		t.Fatalf("register query callback: %v", err)
+	if err := svc.DB.GormDB().Exec("ALTER TABLE users RENAME TO users_unreachable").Error; err != nil {
+		t.Fatalf("rename users table: %v", err)
 	}
 }
 
@@ -317,6 +379,229 @@ func TestClassifySignupEmail(t *testing.T) {
 
 		if _, err := svc.classifySignupEmail(context.Background(), "ana@example.com"); err == nil {
 			t.Fatalf("expected the database error")
+		}
+	})
+}
+
+func TestUpdateUserPasswordHonorsTheResetToken(t *testing.T) {
+	seed := func(t *testing.T, expiresIn time.Duration) *service {
+		t.Helper()
+		svc := newAuthServiceForTests(t)
+		seedAuthUserWithOptions(t, svc, authUserSeedOptions{
+			Email:               "ana@example.com",
+			Password:            "OldPassword1!",
+			ResetToken:          "reset-token",
+			ResetTokenExpiresAt: time.Now().UTC().Add(expiresIn),
+		})
+		return svc
+	}
+	stored := func(t *testing.T, svc *service) models.User {
+		t.Helper()
+		user, err := svc.takeUserByEmail(context.Background(), "ana@example.com")
+		if err != nil {
+			t.Fatalf("take user: %v", err)
+		}
+		return user
+	}
+
+	t.Run("a valid token sets the password and spends the token", func(t *testing.T) {
+		svc := seed(t, time.Hour)
+
+		if _, err := svc.updateUserPassword(context.Background(), "ana@example.com", "NewPassword1!", "reset-token"); err != nil {
+			t.Fatalf("updateUserPassword: %v", err)
+		}
+
+		user := stored(t, svc)
+		if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte("NewPassword1!")); err != nil {
+			t.Fatalf("stored password is not the new one: %v", err)
+		}
+		if user.ResetToken != "" || !user.ResetTokenExpiresAt.IsZero() {
+			t.Fatalf("reset token = %q expires %v, want both cleared", user.ResetToken, user.ResetTokenExpiresAt)
+		}
+		if _, err := svc.updateUserPassword(context.Background(), "ana@example.com", "OtherPassword1!", "reset-token"); err == nil {
+			t.Fatalf("expected the spent token to be refused")
+		}
+	})
+
+	t.Run("an expired token is refused and nothing changes", func(t *testing.T) {
+		svc := seed(t, -time.Minute)
+
+		if _, err := svc.updateUserPassword(context.Background(), "ana@example.com", "NewPassword1!", "reset-token"); err == nil {
+			t.Fatalf("expected an expired token to be refused")
+		}
+		if err := bcrypt.CompareHashAndPassword([]byte(stored(t, svc).Password), []byte("OldPassword1!")); err != nil {
+			t.Fatalf("password changed under an expired token: %v", err)
+		}
+	})
+
+	t.Run("a wrong token or another email is refused", func(t *testing.T) {
+		svc := seed(t, time.Hour)
+
+		if _, err := svc.updateUserPassword(context.Background(), "ana@example.com", "NewPassword1!", "other-token"); err == nil {
+			t.Fatalf("expected a wrong token to be refused")
+		}
+		if _, err := svc.updateUserPassword(context.Background(), "bob@example.com", "NewPassword1!", "reset-token"); err == nil {
+			t.Fatalf("expected another email to be refused")
+		}
+		if err := bcrypt.CompareHashAndPassword([]byte(stored(t, svc).Password), []byte("OldPassword1!")); err != nil {
+			t.Fatalf("password changed: %v", err)
+		}
+	})
+}
+
+func TestResetPasswordVerifyToken(t *testing.T) {
+	t.Run("a valid token returns the email", func(t *testing.T) {
+		svc := newAuthServiceForTests(t)
+		seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "ana@example.com", Password: "Password1!", ResetToken: "reset-token", ResetTokenExpiresAt: time.Now().UTC().Add(time.Hour)})
+
+		email, err := svc.resetPasswordVerifyToken(context.Background(), "reset-token")
+		if err != nil || email != "ana@example.com" {
+			t.Fatalf("email = %q, err = %v, want ana@example.com", email, err)
+		}
+	})
+
+	t.Run("an expired token is refused", func(t *testing.T) {
+		svc := newAuthServiceForTests(t)
+		seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "ana@example.com", Password: "Password1!", ResetToken: "reset-token", ResetTokenExpiresAt: time.Now().UTC().Add(-time.Minute)})
+
+		if _, err := svc.resetPasswordVerifyToken(context.Background(), "reset-token"); err == nil {
+			t.Fatalf("expected an expired token to be refused")
+		}
+	})
+
+	t.Run("a blank token never matches a user without one", func(t *testing.T) {
+		svc := newAuthServiceForTests(t)
+		seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "ana@example.com", Password: "Password1!", ResetTokenExpiresAt: time.Now().UTC().Add(time.Hour)})
+
+		if _, err := svc.resetPasswordVerifyToken(context.Background(), ""); err == nil {
+			t.Fatalf("expected a blank token to be refused")
+		}
+	})
+}
+
+func TestConfirmTokenLifecycle(t *testing.T) {
+	t.Run("a valid token finds the user and clearing it confirms the email", func(t *testing.T) {
+		svc := newAuthServiceForTests(t)
+		seeded := seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "ana@example.com", Password: "Password1!", ConfirmToken: "confirm-token"})
+
+		got, err := svc.takeUserByConfirmToken(context.Background(), "confirm-token")
+		if err != nil || got.UID != seeded.UID || got.Email != "ana@example.com" {
+			t.Fatalf("user = %q %q, err = %v, want %q ana@example.com", got.UID, got.Email, err, seeded.UID)
+		}
+		if err := svc.clearUserConfirmToken(context.Background(), "confirm-token"); err != nil {
+			t.Fatalf("clearUserConfirmToken: %v", err)
+		}
+
+		user, err := svc.takeUserByEmail(context.Background(), "ana@example.com")
+		if err != nil {
+			t.Fatalf("take user: %v", err)
+		}
+		if user.ConfirmEmailToken != "" || !user.ConfirmEmailExpiresAt.IsZero() {
+			t.Fatalf("confirm token = %q expires %v, want both cleared", user.ConfirmEmailToken, user.ConfirmEmailExpiresAt)
+		}
+	})
+
+	t.Run("an expired token finds nobody and is not cleared", func(t *testing.T) {
+		svc := newAuthServiceForTests(t)
+		seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "ana@example.com", Password: "Password1!", ConfirmToken: "confirm-token", ConfirmTokenExpiresAt: time.Now().UTC().Add(-time.Minute)})
+
+		if _, err := svc.takeUserByConfirmToken(context.Background(), "confirm-token"); !errors.Is(err, ant.ErrNotFound) {
+			t.Fatalf("err = %v, want ant.ErrNotFound", err)
+		}
+		if err := svc.clearUserConfirmToken(context.Background(), "confirm-token"); err != nil {
+			t.Fatalf("clearUserConfirmToken: %v", err)
+		}
+
+		user, err := svc.takeUserByEmail(context.Background(), "ana@example.com")
+		if err != nil {
+			t.Fatalf("take user: %v", err)
+		}
+		if user.ConfirmEmailToken != "confirm-token" {
+			t.Fatalf("confirm token = %q, want it kept after an expired clear", user.ConfirmEmailToken)
+		}
+	})
+}
+
+func TestSaveLogtoUserGivesAnExistingUserWithoutARoleTheUserRole(t *testing.T) {
+	svc := newAuthServiceForTests(t)
+	roleless := models.User{UID: models.NewUID(), Email: "roleless@example.com", Password: "hash"}
+	if err := svc.DB.Ant.Users.Insert(context.Background(), &roleless); err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+
+	if err := svc.saveLogtoUser(context.Background(), LogtoUser{UID: "ext_roleless", Email: "roleless@example.com"}); err != nil {
+		t.Fatalf("saveLogtoUser: %v", err)
+	}
+
+	got, err := svc.takeUserByEmail(context.Background(), "roleless@example.com")
+	if err != nil {
+		t.Fatalf("take user: %v", err)
+	}
+	if got.Role != models.UserRoleUser {
+		t.Fatalf("role = %q, want %q", got.Role, models.UserRoleUser)
+	}
+}
+
+func TestUserWritesLeaveOtherUsersUntouched(t *testing.T) {
+	setup := func(t *testing.T) (*service, models.User, models.User) {
+		t.Helper()
+		svc := newAuthServiceForTests(t)
+		ana := seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "ana@example.com", Password: "Password1!"})
+		bob := seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "bob@example.com", Password: "Password1!"})
+		return svc, ana, bob
+	}
+	take := func(t *testing.T, svc *service, email string) models.User {
+		t.Helper()
+		user, err := svc.takeUserByEmail(context.Background(), email)
+		if err != nil {
+			t.Fatalf("take %s: %v", email, err)
+		}
+		return user
+	}
+
+	t.Run("saving a reset token only touches that user", func(t *testing.T) {
+		svc, ana, _ := setup(t)
+
+		if err := svc.updateUserResetToken(context.Background(), ana.ID, "ana-reset"); err != nil {
+			t.Fatalf("updateUserResetToken: %v", err)
+		}
+
+		if got := take(t, svc, "ana@example.com"); got.ResetToken != "ana-reset" {
+			t.Fatalf("ana reset token = %q, want ana-reset", got.ResetToken)
+		}
+		if got := take(t, svc, "bob@example.com"); got.ResetToken != "" || !got.ResetTokenExpiresAt.IsZero() {
+			t.Fatalf("bob reset token = %q expires %v, want untouched", got.ResetToken, got.ResetTokenExpiresAt)
+		}
+	})
+
+	t.Run("saving a confirm token only touches that user", func(t *testing.T) {
+		svc, _, _ := setup(t)
+
+		if err := svc.updateUserConfirmToken(context.Background(), "ana@example.com", "ana-confirm"); err != nil {
+			t.Fatalf("updateUserConfirmToken: %v", err)
+		}
+
+		if got := take(t, svc, "ana@example.com"); got.ConfirmEmailToken != "ana-confirm" {
+			t.Fatalf("ana confirm token = %q, want ana-confirm", got.ConfirmEmailToken)
+		}
+		if got := take(t, svc, "bob@example.com"); got.ConfirmEmailToken != "" {
+			t.Fatalf("bob confirm token = %q, want untouched", got.ConfirmEmailToken)
+		}
+	})
+
+	t.Run("a Logto sign-in only updates that user", func(t *testing.T) {
+		svc, _, bob := setup(t)
+
+		if err := svc.saveLogtoUser(context.Background(), LogtoUser{UID: "ext_ana", Email: "ana@example.com", Name: "Ana"}); err != nil {
+			t.Fatalf("saveLogtoUser: %v", err)
+		}
+
+		if got := take(t, svc, "ana@example.com"); got.ExtID != "ext_ana" || got.Name != "Ana" {
+			t.Fatalf("ana ext id = %q name = %q, want ext_ana Ana", got.ExtID, got.Name)
+		}
+		got := take(t, svc, "bob@example.com")
+		if got.ExtID != "" || got.Name != "" || got.Password != bob.Password {
+			t.Fatalf("bob ext id = %q name = %q password kept = %t, want untouched", got.ExtID, got.Name, got.Password == bob.Password)
 		}
 	})
 }

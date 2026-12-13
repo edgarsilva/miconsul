@@ -36,7 +36,6 @@ import (
 	otellog "go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
-	"gorm.io/gorm"
 )
 
 type Cache interface {
@@ -403,13 +402,9 @@ func WithObjectStore(store objstore.Store) ServerOption {
 	}
 }
 
-// GormDB returns the active gorm DB handle when available.
-func (s *Server) GormDB() *gorm.DB {
-	if s.DB == nil {
-		return nil
-	}
-
-	return s.DB.GormDB()
+// AppDB returns the typed handle of the server's database.
+func (s *Server) AppDB() *database.AppDB {
+	return s.DB.Ant
 }
 
 // AppEnv returns the active application environment configuration.
