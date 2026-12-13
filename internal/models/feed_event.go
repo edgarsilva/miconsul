@@ -2,8 +2,6 @@ package models
 
 import (
 	"time"
-
-	"gorm.io/gorm"
 )
 
 type EventAction string
@@ -86,9 +84,4 @@ type FeedEvent struct {
 	FeedEventableID   string `gorm:"index:fe_poly_idx"`
 	FeedEventableType string `gorm:"index:fe_poly_idx"`
 	ModelBase
-}
-
-func (fe *FeedEvent) BeforeCreate(tx *gorm.DB) (err error) {
-	fe.UID = NewUID()
-	return nil
 }

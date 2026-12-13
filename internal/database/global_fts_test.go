@@ -10,13 +10,14 @@ import (
 	"miconsul/internal/models"
 
 	"github.com/pressly/goose/v3"
+	"github.com/skudra-go/ant"
 	lognoop "go.opentelemetry.io/otel/log/noop"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
-	"gorm.io/gorm"
 )
 
 func TestGlobalFTSKeepsPatientsAndClinicsApart(t *testing.T) {
-	db := newMigratedDB(t)
+	adb := newMigratedDB(t)
+	db := adb.GormDB()
 
 	user := models.User{Email: "doc@example.com", Role: models.UserRoleUser}
 	if err := db.Create(&user).Error; err != nil {
@@ -38,42 +39,16 @@ func TestGlobalFTSKeepsPatientsAndClinicsApart(t *testing.T) {
 	}
 
 	t.Run("clinic search skips a patient with the same id", func(t *testing.T) {
-		if got := searchClinicUIDs(t, db, "alma"); len(got) != 0 {
+		if got := searchClinicUIDs(t, adb, "alma"); len(got) != 0 {
 			t.Fatalf("expected no clinics for a patient name, got %v", got)
 		}
-		if got := searchPatientUIDs(t, db, "alma"); !slices.Equal(got, []string{patient.UID}) {
+		if got := searchPatientUIDs(t, adb, "alma"); !slices.Equal(got, []string{patient.UID}) {
 			t.Fatalf("expected patient %q, got %v", patient.UID, got)
 		}
 	})
 
-	t.Run("user association search keeps kinds apart", func(t *testing.T) {
-		var clinics []models.Clinic
-		err := db.Model(&user).
-			Scopes(models.GlobalFTS("alma")).
-			Association("Clinics").
-			Find(&clinics)
-		if err != nil {
-			t.Fatalf("search user clinics: %v", err)
-		}
-		if len(clinics) != 0 {
-			t.Fatalf("expected no clinics for a patient name, got %d", len(clinics))
-		}
-
-		var patients []models.Patient
-		err = db.Model(&user).
-			Scopes(models.GlobalFTS("alma")).
-			Association("Patients").
-			Find(&patients)
-		if err != nil {
-			t.Fatalf("search user patients: %v", err)
-		}
-		if len(patients) != 1 || patients[0].UID != patient.UID {
-			t.Fatalf("expected patient %q, got %v", patient.UID, patients)
-		}
-	})
-
 	t.Run("family history prefix matches", func(t *testing.T) {
-		if got := searchPatientUIDs(t, db, "diab"); !slices.Equal(got, []string{patient.UID}) {
+		if got := searchPatientUIDs(t, adb, "diab"); !slices.Equal(got, []string{patient.UID}) {
 			t.Fatalf("expected patient %q, got %v", patient.UID, got)
 		}
 	})
@@ -82,19 +57,19 @@ func TestGlobalFTSKeepsPatientsAndClinicsApart(t *testing.T) {
 		if err := db.Exec("UPDATE patients SET email = '' WHERE id = ?", patient.ID).Error; err != nil {
 			t.Fatalf("clear patient email: %v", err)
 		}
-		if got := searchPatientUIDs(t, db, patient.Phone); !slices.Equal(got, []string{patient.UID}) {
+		if got := searchPatientUIDs(t, adb, patient.Phone); !slices.Equal(got, []string{patient.UID}) {
 			t.Fatalf("expected patient %q, got %v", patient.UID, got)
 		}
 	})
 
 	t.Run("uid is not searchable", func(t *testing.T) {
-		if got := searchPatientUIDs(t, db, patient.UID); len(got) != 0 {
+		if got := searchPatientUIDs(t, adb, patient.UID); len(got) != 0 {
 			t.Fatalf("expected no patients for a uid, got %v", got)
 		}
 	})
 
 	t.Run("quotes in the term are literal", func(t *testing.T) {
-		if got := searchPatientUIDs(t, db, `alma"`); !slices.Equal(got, []string{patient.UID}) {
+		if got := searchPatientUIDs(t, adb, `alma"`); !slices.Equal(got, []string{patient.UID}) {
 			t.Fatalf("expected patient %q, got %v", patient.UID, got)
 		}
 	})
@@ -103,20 +78,20 @@ func TestGlobalFTSKeepsPatientsAndClinicsApart(t *testing.T) {
 		if err := db.Model(&clinic).Update("name", "Clinica Sur").Error; err != nil {
 			t.Fatalf("update clinic: %v", err)
 		}
-		if got := searchClinicUIDs(t, db, "sur"); !slices.Equal(got, []string{clinic.UID}) {
+		if got := searchClinicUIDs(t, adb, "sur"); !slices.Equal(got, []string{clinic.UID}) {
 			t.Fatalf("expected renamed clinic %q, got %v", clinic.UID, got)
 		}
-		if got := searchClinicUIDs(t, db, "norte"); len(got) != 0 {
+		if got := searchClinicUIDs(t, adb, "norte"); len(got) != 0 {
 			t.Fatalf("expected old clinic name to be gone, got %v", got)
 		}
 
 		if err := db.Unscoped().Delete(&clinic).Error; err != nil {
 			t.Fatalf("delete clinic: %v", err)
 		}
-		if got := searchClinicUIDs(t, db, "sur"); len(got) != 0 {
+		if got := searchClinicUIDs(t, adb, "sur"); len(got) != 0 {
 			t.Fatalf("expected deleted clinic to be gone, got %v", got)
 		}
-		if got := searchPatientUIDs(t, db, "alma"); !slices.Equal(got, []string{patient.UID}) {
+		if got := searchPatientUIDs(t, adb, "alma"); !slices.Equal(got, []string{patient.UID}) {
 			t.Fatalf("expected patient %q, got %v", patient.UID, got)
 		}
 	})
@@ -129,7 +104,8 @@ func TestGlobalFTSKeepsPatientsAndClinicsApart(t *testing.T) {
 }
 
 func TestGlobalSearchDocsMigrationRollsBack(t *testing.T) {
-	db := newMigratedDB(t)
+	adb := newMigratedDB(t)
+	db := adb.GormDB()
 
 	sqlDB, err := db.DB()
 	if err != nil {
@@ -161,7 +137,7 @@ func TestGlobalSearchDocsMigrationRollsBack(t *testing.T) {
 	}
 }
 
-func newMigratedDB(t *testing.T) *gorm.DB {
+func newMigratedDB(t *testing.T) *Database {
 	t.Helper()
 
 	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "fts.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
@@ -177,34 +153,42 @@ func newMigratedDB(t *testing.T) *gorm.DB {
 		t.Fatalf("apply migrations: %v", err)
 	}
 
-	return db.GormDB()
+	return db
 }
 
-func searchPatientUIDs(t *testing.T, db *gorm.DB, term string) []string {
+func searchPatientUIDs(t *testing.T, db *Database, term string) []string {
 	t.Helper()
 
-	var uids []string
-	err := db.Model(&models.Patient{}).
-		Scopes(models.GlobalFTS(term)).
-		Pluck("patients.uid", &uids).
-		Error
+	p := ant.Fields[models.Patient]()
+	rows, err := db.Ant.Patients.Scope(p.Matching(term)).When(term == "", func(q *ant.Query[models.Patient]) *ant.Query[models.Patient] {
+		return q.OrderByDesc(&p.CreatedAt)
+	}).All(t.Context())
 	if err != nil {
 		t.Fatalf("search patients for %q: %v", term, err)
+	}
+
+	uids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		uids = append(uids, row.UID)
 	}
 
 	return uids
 }
 
-func searchClinicUIDs(t *testing.T, db *gorm.DB, term string) []string {
+func searchClinicUIDs(t *testing.T, db *Database, term string) []string {
 	t.Helper()
 
-	var uids []string
-	err := db.Model(&models.Clinic{}).
-		Scopes(models.GlobalFTS(term)).
-		Pluck("clinics.uid", &uids).
-		Error
+	c := ant.Fields[models.Clinic]()
+	rows, err := db.Ant.Clinics.Scope(c.Matching(term)).When(term == "", func(q *ant.Query[models.Clinic]) *ant.Query[models.Clinic] {
+		return q.OrderByDesc(&c.CreatedAt)
+	}).All(t.Context())
 	if err != nil {
 		t.Fatalf("search clinics for %q: %v", term, err)
+	}
+
+	uids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		uids = append(uids, row.UID)
 	}
 
 	return uids

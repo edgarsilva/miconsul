@@ -215,6 +215,7 @@ func (h *testHarness) createAppointment(userID, patientID, clinicID uint) models
 	h.t.Helper()
 
 	a := models.Appointment{
+		UID:         models.NewUID(),
 		UserID:      userID,
 		PatientID:   patientID,
 		ClinicID:    clinicID,

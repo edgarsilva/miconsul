@@ -776,14 +776,7 @@ func TestHandleUpdateSendsRescheduleNoticeOutsideTheReminderWindow(t *testing.T)
 			}
 
 			notices := func() int64 {
-				var n int64
-				err := svc.DB.GormDB().Model(&models.Notification{}).
-					Scopes(models.NotificationsOf(apnt)).
-					Where("name = ?", "appointment_rescheduled").
-					Count(&n).Error
-				if err != nil {
-					t.Fatalf("count notices: %v", err)
-				}
+				n := countNotifications(t, svc, apnt, "appointment_rescheduled")
 				return n
 			}
 

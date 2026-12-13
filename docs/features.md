@@ -25,11 +25,11 @@ Seed data from `scripts/stack.sh up`: the admin `admin@seed.local` / `Admin123!`
 
 | Feature | How the user reaches it | Proof |
 |---|---|---|
-| List and filter | "Appointments" in the navbar; the tabs and pills; type in "Search appointments" | The list narrows to the chosen timeframe, status and search; the address bar keeps the filters. Tests: `TestAppointmentHandlersFlows`, `TestIndexSectionFilterLinks` |
+| List and filter | "Appointments" in the navbar; the tabs and pills; type in "Search appointments" | The list narrows to the chosen timeframe, status and search; the address bar keeps the filters. Tests: `TestAppointmentHandlersFlows`, `TestIndexSectionFilterLinks`, `TestFindAppointmentsBySearchMatchesPatientOrClinic`, `TestReadsAreScopedToTheOwnersLiveRows` |
 | Create | "Add new" on Appointments: Step 1 select the clinic, Step 2 select the patient, Step 3 "Booked at", "Duration", "Price", then "Save" | The appointment appears in the list. Tests: `TestAppointmentHandlersFlows` |
 | Pick the clinic and patient | "Search clinics" and "Search patients" inside the form; choosing a clinic fills the price | The picker lists matches and keeps the selection. Tests: `TestHandleSearchClinicsKeepsSelection`, `TestHandleSearchPatientsKeepsSelection` |
 | Edit and reschedule | "Change" on a row, edit, "Save" | The list shows the new details; moving the time marks the appointment rescheduled. Tests: `TestAppointmentEditPageSelectsItsClinicAndPatient`, `TestHandleUpdateStampsRescheduledAtOnlyWhenTheTimeMoves` |
-| Run a session | "Open" on a row: "Start session", "Pause session", "Save" the notes, "End session" | Start and pause swap the button; "End session" returns to the list with the appointment "done" and the notes stored. Tests: `TestAppointmentStartEndSessionPostsComplete` |
+| Run a session | "Open" on a row: "Start session", "Pause session", "Save" the notes, "End session" | Start and pause swap the button; "End session" returns to the list with the appointment "done" and the notes stored. Tests: `TestAppointmentStartEndSessionPostsComplete`, `TestPatientForStartPageLoadsTheLastDoneAppointment`, `TestAppointmentWritesAreScopedToTheOwnersLiveRows` |
 
 ## Clinics
 
@@ -58,7 +58,7 @@ Seed data from `scripts/stack.sh up`: the admin `admin@seed.local` / `Admin123!`
 
 | Feature | How the user reaches it | Proof |
 |---|---|---|
-| Confirm or cancel from the email | The patient opens `/p/a/<token>/confirm` from the email, no sign-in: "Confirm my appointment", or "Need changes?" then "Cancel my appointment" | "Your appointment has been confirmed." or "Your appointment has been canceled."; the status changes in the database; an expired or unknown link shows "Appointment not found!". Tests: `TestPatientLinksWorkWithoutLogin`, `TestPatientLinkExpiry`, `TestPatientLinkStatusRules` |
+| Confirm or cancel from the email | The patient opens `/p/a/<token>/confirm` from the email, no sign-in: "Confirm my appointment", or "Need changes?" then "Cancel my appointment" | "Your appointment has been confirmed." or "Your appointment has been canceled."; the status changes in the database; an expired or unknown link shows "Appointment not found!". Tests: `TestPatientLinksWorkWithoutLogin`, `TestPatientLinkExpiry`, `TestPatientLinkStatusRules`, `TestPatientLinkStatusChangeRequiresTheLoadedStatus` |
 | Reschedule email | When a booked appointment's time moves, the patient gets an email once per reschedule | The email carries the new time and the subject "Your appointment has been rescheduled". Tests: `TestAppointmentRescheduledEmailRenders`, `TestRescheduledEmailStringsAreLocalized`, `TestRescheduledAlertJobNotifiesOncePerReschedule` |
 
 ## Admin

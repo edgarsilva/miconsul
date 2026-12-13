@@ -381,6 +381,8 @@ func TestFindLastAppointmentsByPatient(t *testing.T) {
 	}
 	for i := range appointments {
 		appointments[i].ClinicID = clinic.ID
+		appointments[i].UID = models.NewUID()
+		appointments[i].BookedAt = appointments[i].BookedAt.UTC()
 		if err := gorm.G[models.Appointment](gdb).Create(ctx, &appointments[i]); err != nil {
 			t.Fatalf("create appointment %d: %v", i, err)
 		}

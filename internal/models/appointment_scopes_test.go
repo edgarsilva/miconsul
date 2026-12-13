@@ -10,6 +10,7 @@ import (
 	"miconsul/internal/lib/libtime"
 	"miconsul/internal/models"
 
+	"github.com/skudra-go/ant"
 	"gorm.io/gorm"
 )
 
@@ -78,11 +79,73 @@ func TestAppointmentWithStatus(t *testing.T) {
 func createAppointment(t *testing.T, db *gorm.DB, appointment models.Appointment) {
 	t.Helper()
 
+	appointment.UID = models.NewUID()
 	appointment.UserID, appointment.ClinicID, appointment.PatientID = 1, 1, 1
 	if appointment.BookedAt.IsZero() {
 		appointment.BookedAt = time.Now()
 	}
+	appointment.BookedAt = appointment.BookedAt.UTC()
 	if err := gorm.G[models.Appointment](db).Create(t.Context(), &appointment); err != nil {
 		t.Fatalf("create appointment: %v", err)
 	}
+}
+
+func TestAppointmentBookedThisPeriodScopes(t *testing.T) {
+	db := dbtest.New(t)
+
+	bounds := func(timeframe libtime.Timeframe) (time.Time, time.Time) {
+		return libtime.TimeframeBounds(time.Now(), models.DefaultTimezone, timeframe)
+	}
+	dayStart, dayEnd := bounds(libtime.TimeframeDay)
+	weekStart, weekEnd := bounds(libtime.TimeframeWeek)
+	monthStart, monthEnd := bounds(libtime.TimeframeMonth)
+
+	bookings := map[string]time.Time{
+		"today":       dayStart,
+		"week start":  weekStart,
+		"week end":    weekEnd.Add(-time.Second),
+		"after week":  weekEnd,
+		"month start": monthStart,
+		"month end":   monthEnd.Add(-time.Second),
+		"after month": monthEnd,
+		"before day":  dayStart.Add(-time.Second),
+	}
+	for name, bookedAt := range bookings {
+		createAppointment(t, db.DB, models.Appointment{BookedAt: bookedAt, Token: name})
+	}
+
+	cases := map[string]struct {
+		scope func(*ant.Query[models.Appointment]) *ant.Query[models.Appointment]
+		want  []string
+	}{
+		"today": {models.Appointment{}.BookedToday(), tokensIn(bookings, dayStart, dayEnd)},
+		"week":  {models.Appointment{}.BookedThisWeek(), tokensIn(bookings, weekStart, weekEnd)},
+		"month": {models.Appointment{}.BookedThisMonth(), tokensIn(bookings, monthStart, monthEnd)},
+	}
+	for name, tc := range cases {
+		rows, err := db.Ant.Appointments.Scope(tc.scope).All(t.Context())
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		got := []string{}
+		for _, row := range rows {
+			got = append(got, row.Token)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, tc.want) {
+			t.Fatalf("booked %s = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+func tokensIn(bookings map[string]time.Time, start, end time.Time) []string {
+	tokens := []string{}
+	for token, bookedAt := range bookings {
+		if !bookedAt.Before(start) && bookedAt.Before(end) {
+			tokens = append(tokens, token)
+		}
+	}
+	slices.Sort(tokens)
+
+	return tokens
 }

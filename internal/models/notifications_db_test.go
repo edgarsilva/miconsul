@@ -3,21 +3,14 @@ package models_test
 import (
 	"testing"
 
-	"miconsul/internal/database"
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/models"
 
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
+	"github.com/skudra-go/ant"
 )
 
-func TestNotificationsOfScopes(t *testing.T) {
-	db, err := gorm.Open(sqlite.Open("file:"+t.Name()+"?mode=memory"), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open db: %v", err)
-	}
-	if err := database.ApplyMigrationsSilent(&database.Database{DB: db}); err != nil {
-		t.Fatalf("apply migrations: %v", err)
-	}
+func TestNotificationOfScope(t *testing.T) {
+	db := dbtest.New(t)
 
 	first := models.Appointment{ID: 1}
 	second := models.Appointment{ID: 2}
@@ -28,30 +21,20 @@ func TestNotificationsOfScopes(t *testing.T) {
 		{Medium: models.NotificationMediumEmail, Name: "reminder", NotifiableID: "1", NotifiableType: "patients"},
 	}
 	for i := range seed {
-		if err := db.Create(&seed[i]).Error; err != nil {
+		seed[i].UID = models.NewUID()
+		if err := db.Ant.Notifications.Insert(t.Context(), &seed[i]); err != nil {
 			t.Fatalf("create notification %d: %v", i, err)
 		}
 	}
-	want := seed[0].UID
 
-	var classic []models.Notification
-	if err := db.Model(&models.Notification{}).Scopes(models.NotificationsOf(first)).Where("name = ?", "reminder").Find(&classic).Error; err != nil {
-		t.Fatalf("classic scope: %v", err)
-	}
-	if len(classic) != 1 || classic[0].UID != want {
-		t.Errorf("classic scope = %d rows, want only %s", len(classic), want)
+	n := ant.Fields[models.Notification]()
+	owned, err := db.Ant.Notifications.Scope(n.Of(first)).Where(ant.Eq(&n.Name, "reminder")).All(t.Context())
+	if err != nil || len(owned) != 1 || owned[0].UID != seed[0].UID {
+		t.Errorf("first appointment's reminders = %d rows, err=%v, want only %s", len(owned), err, seed[0].UID)
 	}
 
-	generic, err := gorm.G[models.Notification](db).Scopes(models.NotificationsOfStatement(first)).Where("name = ?", "reminder").Find(t.Context())
-	if err != nil {
-		t.Fatalf("generic scope: %v", err)
-	}
-	if len(generic) != 1 || generic[0].UID != want {
-		t.Errorf("generic scope = %d rows, want only %s", len(generic), want)
-	}
-
-	other, err := gorm.G[models.Notification](db).Scopes(models.NotificationsOfStatement(second)).Find(t.Context())
+	other, err := db.Ant.Notifications.Scope(n.Of(second)).All(t.Context())
 	if err != nil || len(other) != 1 || other[0].NotifiableID != "2" {
-		t.Errorf("second appointment = %d rows err=%v, want its one notification", len(other), err)
+		t.Errorf("second appointment = %d rows, err=%v, want its one notification", len(other), err)
 	}
 }

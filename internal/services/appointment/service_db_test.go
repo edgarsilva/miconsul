@@ -13,6 +13,7 @@ import (
 	"miconsul/internal/models"
 	"miconsul/internal/server"
 
+	"github.com/skudra-go/ant"
 	"gorm.io/gorm"
 )
 
@@ -207,14 +208,14 @@ func TestAppointmentServiceDBFlows(t *testing.T) {
 			t.Fatalf("update appointment by id: %v", err)
 		}
 
-		if err := svc.UpdateAppointmentByID(ctx, user.ID, "missing", patch); err != gorm.ErrRecordNotFound {
+		if err := svc.UpdateAppointmentByID(ctx, user.ID, "missing", patch); !errors.Is(err, ant.ErrNotFound) {
 			t.Fatalf("expected record not found for missing update, got %v", err)
 		}
 
 		if err := svc.DeleteAppointmentByID(ctx, user.ID, apnt.UID); err != nil {
 			t.Fatalf("delete appointment by id: %v", err)
 		}
-		if err := svc.DeleteAppointmentByID(ctx, user.ID, apnt.UID); err != gorm.ErrRecordNotFound {
+		if err := svc.DeleteAppointmentByID(ctx, user.ID, apnt.UID); !errors.Is(err, ant.ErrNotFound) {
 			t.Fatalf("expected record not found for repeated delete, got %v", err)
 		}
 	})

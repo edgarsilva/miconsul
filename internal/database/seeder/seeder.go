@@ -330,6 +330,7 @@ func ensureBaselineAppointments(ctx context.Context, db *gorm.DB, owner models.U
 		err := db.WithContext(ctx).Where("ext_id = ?", extID).Take(&apnt).Error
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			candidate := models.Appointment{
+				UID:       models.NewUID(),
 				ExtID:     extID,
 				UserID:    owner.ID,
 				ClinicID:  clinic.ID,
@@ -413,6 +414,7 @@ func seedFeedEvents(ctx context.Context, db *gorm.DB, owner models.User) (int, e
 				actorURL = "/users/" + owner.UID
 			}
 			event := models.NewFeedEvent(action, actorName, owner.UID, actorURL, apntCopy)
+			event.UID = models.NewUID()
 			event.OcurredAt = now.Add(-offset)
 			if err := db.WithContext(ctx).Create(&event).Error; err != nil {
 				return 0, fmt.Errorf("create feed event for appointment %s: %w", apnt.UID, err)

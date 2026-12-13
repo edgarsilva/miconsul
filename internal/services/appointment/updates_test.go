@@ -1,16 +1,14 @@
 package appointment
 
 import (
-	"slices"
 	"testing"
 	"time"
 )
 
-func TestAppointmentUpdatesColumns(t *testing.T) {
-	if slices.Contains(appointmentUpdates{}.columns(), "RescheduledAt") {
-		t.Fatalf("RescheduledAt must not be written when zero")
-	}
-	if !slices.Contains(appointmentUpdates{RescheduledAt: time.Now()}.columns(), "RescheduledAt") {
-		t.Fatalf("RescheduledAt must be written when set")
+func TestAppointmentUpdatesAssignments(t *testing.T) {
+	without := len(appointmentUpdates{}.assignments())
+	with := len(appointmentUpdates{RescheduledAt: time.Now()}.assignments())
+	if with != without+1 {
+		t.Fatalf("RescheduledAt must be written only when set: %d assignments without, %d with", without, with)
 	}
 }

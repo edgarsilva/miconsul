@@ -1,7 +1,6 @@
 package models
 
 import (
-	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -83,30 +82,6 @@ type Appointment struct {
 	NotificationFlags
 }
 
-func (a *Appointment) BeforeCreate(tx *gorm.DB) error {
-	a.UID = NewUID()
-	if a.Status == "" {
-		a.Status = AppointmentPending
-	}
-
-	return nil
-}
-
-// BeforeSave stores BookedAt in UTC and validates the status.
-func (a *Appointment) BeforeSave(tx *gorm.DB) error {
-	a.BookedAt = a.BookedAt.UTC()
-
-	if a.Status == "" {
-		return nil
-	}
-
-	if !a.Status.IsValid() {
-		return errors.New("invalid appointment status")
-	}
-
-	return nil
-}
-
 func (a *Appointment) PriceInputValue() string {
 	return amount.InputValue(a.Price)
 }
@@ -170,46 +145,6 @@ func (a Appointment) NotifiableType() string {
 	return "appointments"
 }
 
-func AppointmentBookedToday(db *gorm.DB) *gorm.DB {
-	return db.Scopes(AppointmentBookedIn(libtime.TimeframeDay))
-}
-
-func AppointmentBookedThisWeek(db *gorm.DB) *gorm.DB {
-	return db.Scopes(AppointmentBookedIn(libtime.TimeframeWeek))
-}
-
-func AppointmentBookedThisMonth(db *gorm.DB) *gorm.DB {
-	return db.Scopes(AppointmentBookedIn(libtime.TimeframeMonth))
-}
-
-// AppointmentBookedIn scopes appointments to those booked in the current
-// timeframe; any other timeframe means today.
-func AppointmentBookedIn(timeframe libtime.Timeframe) func(*gorm.DB) *gorm.DB {
-	return appointmentBookedInAt(timeframe, time.Now())
-}
-
-// appointmentBookedInAt scopes appointments to those booked in the timeframe
-// that contains t.
-func appointmentBookedInAt(timeframe libtime.Timeframe, t time.Time) func(*gorm.DB) *gorm.DB {
-	return func(db *gorm.DB) *gorm.DB {
-		start, end := libtime.TimeframeBounds(t, DefaultTimezone, timeframe)
-
-		return db.Where("booked_at >= ?", start.UTC()).Where("booked_at < ?", end.UTC())
-	}
-}
-
-// AppointmentWithStatus scopes appointments to statuses; with none it adds no
-// condition.
-func AppointmentWithStatus(statuses ...AppointmentStatus) func(*gorm.DB) *gorm.DB {
-	return func(db *gorm.DB) *gorm.DB {
-		if len(statuses) == 0 {
-			return db
-		}
-
-		return db.Where("appointments.status IN ?", statuses)
-	}
-}
-
 // BookedIn limits an appointment query to those booked in the timeframe that
 // contains now. It does not read its receiver; call it on any Appointment, such
 // as the probe from ant.Fields.
@@ -220,6 +155,27 @@ func (Appointment) BookedIn(timeframe libtime.Timeframe) func(*ant.Query[Appoint
 
 		return q.Where(ant.Gte(&a.BookedAt, start.UTC()), ant.Lt(&a.BookedAt, end.UTC()))
 	}
+}
+
+// BookedToday limits an appointment query to those booked today. It does not
+// read its receiver; call it on any Appointment, such as the probe from
+// ant.Fields.
+func (a Appointment) BookedToday() func(*ant.Query[Appointment]) *ant.Query[Appointment] {
+	return a.BookedIn(libtime.TimeframeDay)
+}
+
+// BookedThisWeek limits an appointment query to those booked this week. It does
+// not read its receiver; call it on any Appointment, such as the probe from
+// ant.Fields.
+func (a Appointment) BookedThisWeek() func(*ant.Query[Appointment]) *ant.Query[Appointment] {
+	return a.BookedIn(libtime.TimeframeWeek)
+}
+
+// BookedThisMonth limits an appointment query to those booked this month. It
+// does not read its receiver; call it on any Appointment, such as the probe
+// from ant.Fields.
+func (a Appointment) BookedThisMonth() func(*ant.Query[Appointment]) *ant.Query[Appointment] {
+	return a.BookedIn(libtime.TimeframeMonth)
 }
 
 // WithStatus limits an appointment query to statuses; with none it adds no

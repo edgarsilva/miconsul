@@ -43,11 +43,11 @@ func TestAntReadsEveryModelTable(t *testing.T) {
 	f := newShapesFixture(t)
 	ctx := context.Background()
 
-	notification := models.Notification{Medium: models.NotificationMediumEmail, Name: "reminder", NotifiableID: "1", NotifiableType: "appointments"}
+	notification := models.Notification{UID: models.NewUID(), Medium: models.NotificationMediumEmail, Name: "reminder", NotifiableID: "1", NotifiableType: "appointments"}
 	if err := f.gorm.Create(&notification).Error; err != nil {
 		t.Fatalf("create notification: %v", err)
 	}
-	event := models.FeedEvent{Action: string(models.EventActionCreated), FeedEventableID: "1", FeedEventableType: "appointments", OcurredAt: time.Now().UTC()}
+	event := models.FeedEvent{UID: models.NewUID(), Action: string(models.EventActionCreated), FeedEventableID: "1", FeedEventableType: "appointments", OcurredAt: time.Now().UTC()}
 	if err := f.gorm.Create(&event).Error; err != nil {
 		t.Fatalf("create feed event: %v", err)
 	}
@@ -93,7 +93,7 @@ func TestAntReadsRowsGORMWrote(t *testing.T) {
 		t.Fatalf("create patient: %v", err)
 	}
 	booked := time.Date(2026, 12, 20, 15, 30, 0, 0, time.UTC)
-	appointment := models.Appointment{UserID: f.user.ID, ClinicID: f.clinic.ID, PatientID: patient.ID, BookedAt: booked}
+	appointment := models.Appointment{UID: models.NewUID(), UserID: f.user.ID, ClinicID: f.clinic.ID, PatientID: patient.ID, BookedAt: booked}
 	if err := f.gorm.Create(&appointment).Error; err != nil {
 		t.Fatalf("create appointment: %v", err)
 	}
