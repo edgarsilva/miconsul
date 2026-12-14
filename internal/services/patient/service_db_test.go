@@ -68,8 +68,8 @@ func TestPatientServiceDBFlows(t *testing.T) {
 			t.Fatalf("expected normalization error on long email")
 		}
 
-		p := ant.Fields[models.Patient]()
-		if _, err := svc.DB.Ant.Patients.Where(ant.Eq(&p.UID, base.UID)).Update(ctx, ant.Set(&p.ProfilePic, "avatar.png")); err != nil {
+		p := models.Patients
+		if _, err := svc.DB.Patients.Where(ant.Eq(&p.UID, base.UID)).Update(ctx, ant.Set(&p.ProfilePic, "avatar.png")); err != nil {
 			t.Fatalf("seed profile pic: %v", err)
 		}
 		if err := svc.ClearPatientProfilePic(ctx, user.ID, base.UID); err != nil {
@@ -143,7 +143,7 @@ func TestCreatePatientSetsTheUIDAndRequiresAUserAndTheRequiredFields(t *testing.
 		}
 	}
 
-	n, err := svc.DB.Ant.Patients.Where().Count(ctx)
+	n, err := svc.DB.Patients.Where().Count(ctx)
 	if err != nil || n != 1 {
 		t.Fatalf("patients stored = %d, %v, want only the valid one", n, err)
 	}
@@ -198,8 +198,7 @@ func TestDeletePatientKeepsTheRowAndHidesItFromEveryQuery(t *testing.T) {
 		t.Fatalf("delete patient: %v", err)
 	}
 
-	p := ant.Fields[models.Patient]()
-	kept, err := svc.DB.Ant.Patients.WithDeleted().Where(ant.Eq(&p.UID, patient.UID)).First(ctx)
+	kept, err := svc.DB.Patients.WithDeleted().Where(ant.Eq(&models.Patients.UID, patient.UID)).First(ctx)
 	if err != nil || !kept.DeletedAt.Valid {
 		t.Fatalf("stored patient = %+v, %v, want the row kept with deleted_at set", kept, err)
 	}
@@ -233,7 +232,7 @@ func TestFindPatientsBySearchTermRanksMatchesLimitsAndKeepsKindsApart(t *testing
 		}
 	}
 	clinic := models.Clinic{UserID: user.ID, Name: "Alma Clinic"}
-	dbtest.Insert(t, &svc.DB.Ant.Clinics, &clinic)
+	dbtest.Insert(t, &svc.DB.Clinics, &clinic)
 
 	found, err := svc.FindPatientsBySearchTerm(ctx, user, "alma", 10)
 	if err != nil {
@@ -309,7 +308,7 @@ func TestAttachProfilePicRollsBackTheAssetWhenThePatientIsMissingOrDeleted(t *te
 			if !errors.Is(attachErr, ant.ErrNotFound) {
 				t.Fatalf("attachProfilePic = %v, want ant.ErrNotFound", attachErr)
 			}
-			assets, err := svc.DB.Ant.Assets.Where().All(t.Context())
+			assets, err := svc.DB.Assets.Where().All(t.Context())
 			if err != nil || len(assets) != 0 {
 				t.Fatalf("assets = %d, %v, want none after the rollback", len(assets), err)
 			}
@@ -333,7 +332,7 @@ func newPatientServiceForTests(t *testing.T) (service, models.User) {
 	useDiskStore(t, svc, t.TempDir())
 
 	u := models.User{Email: "patient@example.com", Password: "hash", Role: models.UserRoleUser}
-	dbtest.Insert(t, &db.Ant.Users, &u)
+	dbtest.Insert(t, &db.Users, &u)
 
 	return svc, u
 }
@@ -343,10 +342,10 @@ func TestFindLastAppointmentsByPatient(t *testing.T) {
 	ctx := context.Background()
 
 	other := models.User{Email: "other@example.com", Password: "hash", Role: models.UserRoleUser}
-	dbtest.Insert(t, &svc.DB.Ant.Users, &other)
+	dbtest.Insert(t, &svc.DB.Users, &other)
 
 	clinic := models.Clinic{UserID: user.ID, Name: "Clinic"}
-	dbtest.Insert(t, &svc.DB.Ant.Clinics, &clinic)
+	dbtest.Insert(t, &svc.DB.Clinics, &clinic)
 
 	seen := models.Patient{UserID: user.ID, Name: "Seen", Age: 30, Phone: "111", Email: "seen@example.com"}
 	unseen := models.Patient{UserID: user.ID, Name: "Unseen", Age: 30, Phone: "222", Email: "unseen@example.com"}
@@ -370,7 +369,7 @@ func TestFindLastAppointmentsByPatient(t *testing.T) {
 	}
 	for i := range appointments {
 		appointments[i].ClinicID = clinic.ID
-		dbtest.Insert(t, &svc.DB.Ant.Appointments, &appointments[i])
+		dbtest.Insert(t, &svc.DB.Appointments, &appointments[i])
 	}
 	deletedUID := appointments[len(appointments)-1].UID
 	execSQL(t, svc.DB, "UPDATE appointments SET deleted_at = CURRENT_TIMESTAMP WHERE uid = ?", deletedUID)
@@ -419,7 +418,7 @@ func newOtherUser(t *testing.T, svc service) models.User {
 	t.Helper()
 
 	u := models.User{Email: "other-" + t.Name() + "@example.com", Password: "hash", Role: models.UserRoleUser}
-	dbtest.Insert(t, &svc.DB.Ant.Users, &u)
+	dbtest.Insert(t, &svc.DB.Users, &u)
 
 	return u
 }

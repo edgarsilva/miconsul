@@ -166,7 +166,7 @@ func TestFindFeedEventsByUserID(t *testing.T) {
 	mine := models.Appointment{UserID: 1, ClinicID: 1, PatientID: 1, BookedAt: now, Token: "tok_feed_mine"}
 	theirs := models.Appointment{UserID: 2, ClinicID: 1, PatientID: 1, BookedAt: now, Token: "tok_feed_theirs"}
 	for _, apnt := range []*models.Appointment{&mine, &theirs} {
-		dbtest.Insert(t, &svc.DB.Ant.Appointments, apnt)
+		dbtest.Insert(t, &svc.DB.Appointments, apnt)
 	}
 
 	newEvent := func(apnt models.Appointment, ocurredAt time.Time) *models.FeedEvent {
@@ -186,7 +186,7 @@ func TestFindFeedEventsByUserID(t *testing.T) {
 		events = append(events, newEvent(mine, now.AddDate(0, 0, -day)))
 	}
 	for _, event := range events {
-		dbtest.Insert(t, &svc.DB.Ant.FeedEvents, event)
+		dbtest.Insert(t, &svc.DB.FeedEvents, event)
 	}
 
 	got, err := svc.FindFeedEventsByUserID(t.Context(), 1, 10)
@@ -262,11 +262,11 @@ func TestCalcMonthRevenue(t *testing.T) {
 			Price:     b.price,
 			Token:     fmt.Sprintf("tok_revenue_%d", i),
 		}
-		dbtest.Insert(t, &svc.DB.Ant.Appointments, &apnt)
+		dbtest.Insert(t, &svc.DB.Appointments, &apnt)
 	}
 
 	hidden := models.Appointment{UserID: 1, ClinicID: 1, PatientID: 1, BookedAt: time.Date(2026, time.March, 15, 9, 0, 0, 0, mx), Status: models.AppointmentDone, Price: 77700, Token: "tok_revenue_deleted"}
-	dbtest.Insert(t, &svc.DB.Ant.Appointments, &hidden)
+	dbtest.Insert(t, &svc.DB.Appointments, &hidden)
 	execSQL(t, svc.DB, "UPDATE appointments SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", hidden.ID)
 
 	got, err := svc.CalcMonthRevenue(t.Context(), user, now)
@@ -285,7 +285,7 @@ func TestFavoriteClinic(t *testing.T) {
 
 	create := func(clinic models.Clinic) models.Clinic {
 		t.Helper()
-		dbtest.Insert(t, &svc.DB.Ant.Clinics, &clinic)
+		dbtest.Insert(t, &svc.DB.Clinics, &clinic)
 		return clinic
 	}
 	create(models.Clinic{UserID: 1, Name: "Older"})
@@ -338,12 +338,12 @@ func TestFindAppointmentsBy(t *testing.T) {
 	clinic := models.Clinic{UserID: 1, Name: "North"}
 	gone := models.Clinic{UserID: 1, Name: "Closed"}
 	for _, c := range []*models.Clinic{&clinic, &gone} {
-		dbtest.Insert(t, &svc.DB.Ant.Clinics, c)
+		dbtest.Insert(t, &svc.DB.Clinics, c)
 	}
 	alma := models.Patient{UserID: 1, Name: "Alma", Age: 30, Phone: "555", Email: "alma@example.com"}
 	bruno := models.Patient{UserID: 1, Name: "Bruno", Age: 40, Phone: "556", Email: "bruno@example.com"}
 	for _, p := range []*models.Patient{&alma, &bruno} {
-		dbtest.Insert(t, &svc.DB.Ant.Patients, p)
+		dbtest.Insert(t, &svc.DB.Patients, p)
 	}
 	execSQL(t, svc.DB, "UPDATE patients SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", bruno.ID)
 	execSQL(t, svc.DB, "UPDATE clinics SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", gone.ID)
@@ -351,7 +351,7 @@ func TestFindAppointmentsBy(t *testing.T) {
 	create := func(token string, userID uint, c models.Clinic, p models.Patient, bookedAt time.Time, status models.AppointmentStatus) models.Appointment {
 		t.Helper()
 		apnt := models.Appointment{UserID: userID, ClinicID: c.ID, PatientID: p.ID, BookedAt: bookedAt, Status: status, Token: token}
-		dbtest.Insert(t, &svc.DB.Ant.Appointments, &apnt)
+		dbtest.Insert(t, &svc.DB.Appointments, &apnt)
 		return apnt
 	}
 	confirmed := create("tok_confirmed", 1, clinic, alma, time.Now(), models.AppointmentConfirmed)
@@ -415,7 +415,7 @@ func TestCalcPatientAndAppointmentStats(t *testing.T) {
 		t.Helper()
 		patient := models.Patient{UserID: userID, Name: name, Age: 30, Phone: "555", Email: name + "@example.com",
 			CreatedAt: createdAt}
-		dbtest.Insert(t, &svc.DB.Ant.Patients, &patient)
+		dbtest.Insert(t, &svc.DB.Patients, &patient)
 		return patient
 	}
 	create(1, "old", lastMonth)
@@ -437,7 +437,7 @@ func TestCalcPatientAndAppointmentStats(t *testing.T) {
 		t.Helper()
 		apnt := models.Appointment{UserID: userID, ClinicID: 1, PatientID: 1, BookedAt: time.Now(), Token: token,
 			CreatedAt: createdAt}
-		dbtest.Insert(t, &svc.DB.Ant.Appointments, &apnt)
+		dbtest.Insert(t, &svc.DB.Appointments, &apnt)
 		return apnt
 	}
 	createAppointment(1, "tok_stat_old", lastMonth)

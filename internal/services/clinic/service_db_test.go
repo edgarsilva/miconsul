@@ -117,7 +117,7 @@ func newClinicServiceForTests(t *testing.T) (service, models.User) {
 	useDiskStore(t, svc, t.TempDir())
 
 	u := models.User{Email: "clinic@example.com", Password: "hash", Role: models.UserRoleUser}
-	dbtest.Insert(t, &db.Ant.Users, &u)
+	dbtest.Insert(t, &db.Users, &u)
 
 	return svc, u
 }
@@ -148,7 +148,7 @@ func newOtherUser(t *testing.T, svc service) models.User {
 	t.Helper()
 
 	u := models.User{Email: "other-" + t.Name() + "@example.com", Password: "hash", Role: models.UserRoleUser}
-	dbtest.Insert(t, &svc.DB.Ant.Users, &u)
+	dbtest.Insert(t, &svc.DB.Users, &u)
 
 	return u
 }
@@ -219,8 +219,7 @@ func TestDeleteClinicKeepsTheRowAndHidesItFromEveryQuery(t *testing.T) {
 		t.Fatalf("delete clinic: %v", err)
 	}
 
-	c := ant.Fields[models.Clinic]()
-	kept, err := svc.DB.Ant.Clinics.WithDeleted().Where(ant.Eq(&c.UID, clinic.UID)).First(ctx)
+	kept, err := svc.DB.Clinics.WithDeleted().Where(ant.Eq(&models.Clinics.UID, clinic.UID)).First(ctx)
 	if err != nil || !kept.DeletedAt.Valid {
 		t.Fatalf("stored clinic = %+v, %v, want the row kept with deleted_at set", kept, err)
 	}
@@ -251,7 +250,7 @@ func TestFindClinicsBySearchTermRanksMatchesAndKeepsKindsApart(t *testing.T) {
 		}
 	}
 	patient := models.Patient{UserID: user.ID, Name: "Alma Rivera", Age: 34, Phone: "5559876", Email: "alma@example.com"}
-	dbtest.Insert(t, &svc.DB.Ant.Patients, &patient)
+	dbtest.Insert(t, &svc.DB.Patients, &patient)
 
 	found, err := svc.FindClinicsBySearchTerm(ctx, user, "alma")
 	if err != nil {

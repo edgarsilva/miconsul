@@ -32,8 +32,7 @@ func NewService(s *server.Server) (service, error) {
 }
 
 func (s service) FindRecentUsers(ctx context.Context, limit int) ([]models.User, error) {
-	u := ant.Fields[models.User]()
-	rows, err := s.DB.Ant.Users.OrderByDesc(&u.ID).Limit(limit).All(ctx)
+	rows, err := s.DB.Users.OrderByDesc(&models.Users.ID).Limit(limit).All(ctx)
 	if err != nil {
 		return []models.User{}, fmt.Errorf("find recent users: %w", err)
 	}
@@ -45,10 +44,9 @@ func (s service) FindRecentUsers(ctx context.Context, limit int) ([]models.User,
 // term, newest first.
 func (s service) FindUsersBySearchTerm(ctx context.Context, term string, limit int) ([]models.User, error) {
 	pattern := "%" + likeEscaper.Replace(strings.TrimSpace(term)) + "%"
-	u := ant.Fields[models.User]()
-	rows, err := s.DB.Ant.Users.
+	rows, err := s.DB.Users.
 		Where(ant.SQLCond(`(name LIKE ? ESCAPE '\' OR email LIKE ? ESCAPE '\')`, pattern, pattern)).
-		OrderByDesc(&u.ID).
+		OrderByDesc(&models.Users.ID).
 		Limit(limit).
 		All(ctx)
 	if err != nil {
@@ -65,8 +63,7 @@ func (s service) TakeUserByUID(ctx context.Context, UID string) (models.User, er
 		return models.User{}, ErrIDRequired
 	}
 
-	u := ant.Fields[models.User]()
-	user, err := s.DB.Ant.Users.Where(ant.Eq(&u.UID, UID)).First(ctx)
+	user, err := s.DB.Users.Where(ant.Eq(&models.Users.UID, UID)).First(ctx)
 	if err != nil {
 		return models.User{}, fmt.Errorf("take user: %w", err)
 	}
@@ -89,9 +86,8 @@ func (s service) UpdateUserProfileByUID(ctx context.Context, userUID string, upd
 		return models.User{}, err
 	}
 
-	u := ant.Fields[models.User]()
-	rowsAffected, err := s.DB.Ant.Users.
-		Where(ant.Eq(&u.UID, userUID)).
+	rowsAffected, err := s.DB.Users.
+		Where(ant.Eq(&models.Users.UID, userUID)).
 		Update(ctx, userProfileAssignments(updates)...)
 	if err != nil {
 		return models.User{}, fmt.Errorf("update user profile: %w", err)
@@ -111,8 +107,8 @@ func (s service) RemoveProfilePicByUID(ctx context.Context, userUID string) (mod
 		return models.User{}, ErrIDRequired
 	}
 
-	u := ant.Fields[models.User]()
-	rowsAffected, err := s.DB.Ant.Users.
+	u := models.Users
+	rowsAffected, err := s.DB.Users.
 		Where(ant.Eq(&u.UID, userUID)).
 		Update(ctx, ant.Set(&u.ProfilePic, ""))
 	if err != nil {
@@ -129,7 +125,7 @@ func (s service) RemoveProfilePicByUID(ctx context.Context, userUID string) (mod
 // and phone are always written, and phone can be cleared. Email is the login
 // identity and unique, so an empty one is left alone, as is an unsent locale.
 func userProfileAssignments(updates models.User) []ant.Assignment {
-	u := ant.Fields[models.User]()
+	u := models.Users
 	assignments := []ant.Assignment{ant.Set(&u.Name, updates.Name), ant.Set(&u.Phone, updates.Phone)}
 	if updates.Email != "" {
 		assignments = append(assignments, ant.Set(&u.Email, updates.Email))

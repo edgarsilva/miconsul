@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"time"
+
+	"github.com/skudra-go/ant"
+)
 
 type UserRole string
 
@@ -35,6 +39,9 @@ type User struct {
 	Patients     []Patient     `ant:"-"`
 	Appointments []Appointment `ant:"-"`
 }
+
+// Users is the field probe of User: its field addresses name the columns of User.
+var Users = ant.Fields[User]()
 
 func (u User) IsLoggedIn() bool {
 	return u.UID != ""

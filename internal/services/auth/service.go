@@ -133,7 +133,7 @@ func (s *service) createUser(ctx context.Context, email, password, token string)
 		Role:                  models.UserRoleUser,
 	}
 
-	if err := s.DB.Ant.Users.Insert(ctx, &user); err != nil {
+	if err := s.DB.Users.Insert(ctx, &user); err != nil {
 		err := errors.New("faild to save email or password, try again")
 		return models.User{}, err
 	}
@@ -172,8 +172,7 @@ func (s *service) takeUserByEmail(ctx context.Context, email string) (models.Use
 	ctx, span := s.Trace(ctx, "auth/services:takeUserByEmail")
 	defer span.End()
 
-	u := ant.Fields[models.User]()
-	user, err := s.DB.Ant.Users.Where(ant.Eq(&u.Email, email)).First(ctx)
+	user, err := s.DB.Users.Where(ant.Eq(&models.Users.Email, email)).First(ctx)
 	if err != nil {
 		return models.User{}, fmt.Errorf("take user by email: %w", err)
 	}
@@ -218,8 +217,8 @@ func (s *service) updateUserPassword(ctx context.Context, email, password, token
 		Password: string(pwd),
 	}
 
-	u := ant.Fields[models.User]()
-	rowsAffected, err := s.DB.Ant.Users.
+	u := models.Users
+	rowsAffected, err := s.DB.Users.
 		Where(
 			ant.Eq(&u.Email, email),
 			ant.Eq(&u.ResetToken, token),
@@ -238,8 +237,8 @@ func (s *service) updateUserPassword(ctx context.Context, email, password, token
 }
 
 func (s *service) updateUserConfirmToken(ctx context.Context, email, token string) error {
-	u := ant.Fields[models.User]()
-	rowsAffected, err := s.DB.Ant.Users.
+	u := models.Users
+	rowsAffected, err := s.DB.Users.
 		Where(ant.Eq(&u.Email, email)).
 		Update(ctx,
 			ant.Set(&u.ConfirmEmailToken, token),
@@ -255,8 +254,8 @@ func (s *service) updateUserConfirmToken(ctx context.Context, email, token strin
 // updateUserResetToken saves a password reset token for the user. The token
 // expires in one hour.
 func (s *service) updateUserResetToken(ctx context.Context, userID uint, token string) error {
-	u := ant.Fields[models.User]()
-	rowsAffected, err := s.DB.Ant.Users.
+	u := models.Users
+	rowsAffected, err := s.DB.Users.
 		Where(ant.Eq(&u.ID, userID)).
 		Update(ctx,
 			ant.Set(&u.ResetToken, token),
@@ -275,10 +274,9 @@ func (s *service) updateUserResetToken(ctx context.Context, userID uint, token s
 // takeUserByConfirmToken returns the user that holds the unexpired email
 // confirmation token.
 func (s *service) takeUserByConfirmToken(ctx context.Context, token string) (models.User, error) {
-	u := ant.Fields[models.User]()
-	user, err := s.DB.Ant.Users.
+	user, err := s.DB.Users.
 		Where(
-			ant.Eq(&u.ConfirmEmailToken, token),
+			ant.Eq(&models.Users.ConfirmEmailToken, token),
 			ant.SQLCond("confirm_email_expires_at > ?", time.Now().UTC()),
 		).
 		First(ctx)
@@ -292,8 +290,8 @@ func (s *service) takeUserByConfirmToken(ctx context.Context, token string) (mod
 // clearUserConfirmToken clears the unexpired email confirmation token, which
 // marks the email as confirmed.
 func (s *service) clearUserConfirmToken(ctx context.Context, token string) error {
-	u := ant.Fields[models.User]()
-	_, err := s.DB.Ant.Users.
+	u := models.Users
+	_, err := s.DB.Users.
 		Where(
 			ant.Eq(&u.ConfirmEmailToken, token),
 			ant.SQLCond("confirm_email_expires_at > ?", time.Now().UTC()),
@@ -310,10 +308,9 @@ func (s *service) clearUserConfirmToken(ctx context.Context, token string) error
 }
 
 func (s *service) resetPasswordVerifyToken(ctx context.Context, token string) (email string, err error) {
-	u := ant.Fields[models.User]()
-	user, err := s.DB.Ant.Users.
+	user, err := s.DB.Users.
 		Where(
-			ant.Eq(&u.ResetToken, token),
+			ant.Eq(&models.Users.ResetToken, token),
 			ant.SQLCond("reset_token != '' AND reset_token_expires_at > ?", time.Now().UTC()),
 		).
 		First(ctx)
@@ -361,15 +358,15 @@ func (s *service) saveLogtoUser(ctx context.Context, logtoUser LogtoUser) error 
 
 	if !userExists {
 		user.UID = models.NewUID()
-		if err := s.DB.Ant.Users.Insert(ctx, &user); err != nil {
+		if err := s.DB.Users.Insert(ctx, &user); err != nil {
 			return fmt.Errorf("create user from logto claims: %w", err)
 		}
 
 		return nil
 	}
 
-	u := ant.Fields[models.User]()
-	_, err = s.DB.Ant.Users.
+	u := models.Users
+	_, err = s.DB.Users.
 		Where(ant.Eq(&u.ID, user.ID)).
 		Update(ctx,
 			ant.Set(&u.Password, user.Password),

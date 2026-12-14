@@ -31,8 +31,8 @@ var ErrPingTimeout = errors.New("database did not answer in time")
 
 // Database is the SQLite connection pool and the Ant handle that runs on it.
 type Database struct {
-	pool       *sql.DB
-	Ant        *AppDB
+	pool *sql.DB
+	*AppDB
 	otelLogger otellog.Logger
 
 	statementLevel *slog.LevelVar
@@ -89,7 +89,7 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 
 	return &Database{
 		pool:       pool,
-		Ant:        appDB,
+		AppDB:      appDB,
 		otelLogger: otelLogger,
 
 		statementLevel: statementLevel,

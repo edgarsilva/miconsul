@@ -11,7 +11,7 @@ func TestFeedEventPersistsWithEmptyTarget(t *testing.T) {
 	db := dbtest.New(t)
 
 	event := models.FeedEvent{Action: string(models.EventActionCreated)}
-	dbtest.Insert(t, &db.Ant.FeedEvents, &event)
+	dbtest.Insert(t, &db.FeedEvents, &event)
 	if event.UID == "" {
 		t.Fatal("uid not set")
 	}

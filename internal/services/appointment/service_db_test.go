@@ -246,13 +246,13 @@ func newAppointmentServiceForTests(t *testing.T) (*service, models.User, models.
 	}
 
 	u := models.User{Email: "appt@example.com", Password: "hash", Role: models.UserRoleUser}
-	dbtest.Insert(t, &db.Ant.Users, &u)
+	dbtest.Insert(t, &db.Users, &u)
 
 	cl := models.Clinic{UserID: u.ID, Name: "Clinic", Email: "c@example.com", Phone: "123"}
-	dbtest.Insert(t, &db.Ant.Clinics, &cl)
+	dbtest.Insert(t, &db.Clinics, &cl)
 
 	pt := models.Patient{UserID: u.ID, Name: "Patient", Age: 30, Phone: "555", Email: "p@example.com"}
-	dbtest.Insert(t, &db.Ant.Patients, &pt)
+	dbtest.Insert(t, &db.Patients, &pt)
 
 	return svc, u, cl, pt
 }
@@ -273,8 +273,8 @@ func TestPatientLinkActionsAreIdempotent(t *testing.T) {
 	}
 
 	countEvents := func(action models.EventAction) int64 {
-		f := ant.Fields[models.FeedEvent]()
-		n, err := svc.DB.Ant.FeedEvents.Where(ant.Eq(&f.Action, string(action)), ant.Eq(&f.FeedEventableID, apnt.UID)).Count(ctx)
+		f := models.FeedEvents
+		n, err := svc.DB.FeedEvents.Where(ant.Eq(&f.Action, string(action)), ant.Eq(&f.FeedEventableID, apnt.UID)).Count(ctx)
 		if err != nil {
 			t.Fatalf("count feed events: %v", err)
 		}
@@ -343,8 +343,8 @@ func TestRequestDateChangeRecordsFeedEvent(t *testing.T) {
 		t.Fatalf("request date change: %v", err)
 	}
 
-	f := ant.Fields[models.FeedEvent]()
-	n, err := svc.DB.Ant.FeedEvents.Where(ant.Eq(&f.Action, string(models.EventActionChanged)), ant.Eq(&f.FeedEventableID, apnt.UID)).Count(ctx)
+	f := models.FeedEvents
+	n, err := svc.DB.FeedEvents.Where(ant.Eq(&f.Action, string(models.EventActionChanged)), ant.Eq(&f.FeedEventableID, apnt.UID)).Count(ctx)
 	if err != nil {
 		t.Fatalf("count feed events: %v", err)
 	}
@@ -372,8 +372,8 @@ func TestPatientActionRefusedAfterConcurrentChange(t *testing.T) {
 	if err != nil {
 		t.Fatalf("take: %v", err)
 	}
-	a := ant.Fields[models.Appointment]()
-	if _, err := svc.DB.Ant.Appointments.Where(ant.Eq(&a.ID, apnt.ID)).Update(ctx, ant.Set(&a.Status, models.AppointmentCanceled)); err != nil {
+	a := models.Appointments
+	if _, err := svc.DB.Appointments.Where(ant.Eq(&a.ID, apnt.ID)).Update(ctx, ant.Set(&a.Status, models.AppointmentCanceled)); err != nil {
 		t.Fatalf("cancel underneath: %v", err)
 	}
 
@@ -501,8 +501,8 @@ func queryString(t testing.TB, svc *service, query string, args ...any) string {
 func enableEmailNotifications(t testing.TB, svc *service, patient *models.Patient) {
 	t.Helper()
 
-	p := ant.Fields[models.Patient]()
-	if _, err := svc.DB.Ant.Patients.Where(ant.Eq(&p.ID, patient.ID)).Update(t.Context(), ant.Set(&p.EnableNotifications, true), ant.Set(&p.ViaEmail, true)); err != nil {
+	p := models.Patients
+	if _, err := svc.DB.Patients.Where(ant.Eq(&p.ID, patient.ID)).Update(t.Context(), ant.Set(&p.EnableNotifications, true), ant.Set(&p.ViaEmail, true)); err != nil {
 		t.Fatalf("enable patient notifications: %v", err)
 	}
 	patient.EnableNotifications = true

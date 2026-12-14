@@ -22,8 +22,8 @@ import (
 func seedAvatar(t *testing.T, svc service, user models.User, path string) models.User {
 	t.Helper()
 
-	u := ant.Fields[models.User]()
-	if _, err := svc.DB.Ant.Users.Where(ant.Eq(&u.ID, user.ID)).Update(t.Context(), ant.Set(&u.ProfilePic, path)); err != nil {
+	u := models.Users
+	if _, err := svc.DB.Users.Where(ant.Eq(&u.ID, user.ID)).Update(t.Context(), ant.Set(&u.ProfilePic, path)); err != nil {
 		t.Fatalf("seed avatar: %v", err)
 	}
 	user.ProfilePic = path
@@ -40,7 +40,7 @@ func TestAttachProfilePicWithoutUploadKeepsTheCurrentPicture(t *testing.T) {
 		t.Fatalf("path = %q, %v, want the current path and no error", got, err)
 	}
 
-	rows, err := svc.DB.Ant.Assets.Query().All(t.Context())
+	rows, err := svc.DB.Assets.Query().All(t.Context())
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("assets = %d, %v, want none", len(rows), err)
 	}
@@ -55,7 +55,7 @@ func TestAttachProfilePicStoresTheObjectAndRecordsTheAssetAndThePath(t *testing.
 		t.Fatalf("attachProfilePic: %v", err)
 	}
 
-	rows, err := svc.DB.Ant.Assets.Query().All(t.Context())
+	rows, err := svc.DB.Assets.Query().All(t.Context())
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("assets = %d, %v, want one row", len(rows), err)
 	}
@@ -103,7 +103,7 @@ func TestAttachProfilePicRecordsAFailedPut(t *testing.T) {
 		t.Fatalf("spans = %d, want one user/attachProfilePic span with an error status", len(spans))
 	}
 
-	rows, err := svc.DB.Ant.Assets.Query().All(t.Context())
+	rows, err := svc.DB.Assets.Query().All(t.Context())
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("assets = %d, %v, want none after a failed put", len(rows), err)
 	}
@@ -165,7 +165,7 @@ func TestAttachProfilePicRollsBackTheAssetWhenTheUserIsMissing(t *testing.T) {
 		t.Fatalf("attachProfilePic = %v, want ant.ErrNotFound", err)
 	}
 
-	rows, err := svc.DB.Ant.Assets.Query().All(t.Context())
+	rows, err := svc.DB.Assets.Query().All(t.Context())
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("assets = %d, %v, want none after the rollback", len(rows), err)
 	}

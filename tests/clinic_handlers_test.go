@@ -9,8 +9,9 @@ import (
 	"miconsul/internal/database/dbtest"
 	"miconsul/internal/models"
 
-	"github.com/skudra-go/ant"
 	"miconsul/internal/server/servertest"
+
+	"github.com/skudra-go/ant"
 )
 
 func TestClinicHandlers(t *testing.T) {
@@ -20,7 +21,7 @@ func TestClinicHandlers(t *testing.T) {
 
 	t.Run("list rows link to the clinic and its email", func(t *testing.T) {
 		clinic := models.Clinic{Name: "Clinic Links", Email: "links@clinic.example", UserID: u.ID}
-		dbtest.Insert(t, &h.db.Ant.Clinics, &clinic)
+		dbtest.Insert(t, &h.db.Clinics, &clinic)
 
 		_, body := h.doRequest(requestOptions{path: "/clinics", authToken: token})
 		if !strings.Contains(body, `href="/clinics/`+clinic.UID+`">Clinic Links</a>`) {
@@ -108,7 +109,7 @@ func TestClinicHandlers(t *testing.T) {
 			t.Fatalf("expected updated clinic name in response body")
 		}
 
-		updated, err := h.db.Ant.Clinics.Where(ant.Eq(&ant.Fields[models.Clinic]().ID, clinic.ID)).First(t.Context())
+		updated, err := h.db.Clinics.Where(ant.Eq(&models.Clinics.ID, clinic.ID)).First(t.Context())
 		if err != nil {
 			t.Fatalf("load updated clinic: %v", err)
 		}
@@ -198,7 +199,7 @@ func TestClinicHandlers(t *testing.T) {
 			t.Fatalf("expected success toast after clinic delete, got %q (%s)", msg, level)
 		}
 
-		_, err := h.db.Ant.Clinics.Where(ant.Eq(&ant.Fields[models.Clinic]().ID, clinic.ID)).First(t.Context())
+		_, err := h.db.Clinics.Where(ant.Eq(&models.Clinics.ID, clinic.ID)).First(t.Context())
 		if err == nil {
 			t.Fatalf("expected deleted clinic to be missing")
 		}
@@ -266,7 +267,7 @@ func TestClinicHandlers(t *testing.T) {
 			t.Fatalf("expected 404 for cross-user clinic delete, got %d", resp.StatusCode)
 		}
 
-		unchanged, err := h.db.Ant.Clinics.Where(ant.Eq(&ant.Fields[models.Clinic]().ID, ownerClinic.ID)).First(t.Context())
+		unchanged, err := h.db.Clinics.Where(ant.Eq(&models.Clinics.ID, ownerClinic.ID)).First(t.Context())
 		if err != nil {
 			t.Fatalf("load owner clinic after cross-user attempts: %v", err)
 		}

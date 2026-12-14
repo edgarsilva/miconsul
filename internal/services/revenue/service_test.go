@@ -25,14 +25,14 @@ func TestReport(t *testing.T) {
 	north := models.Clinic{UserID: 1, Name: "North"}
 	south := models.Clinic{UserID: 1, Name: "South"}
 	for _, clinic := range []*models.Clinic{&north, &south} {
-		dbtest.Insert(t, &svc.DB.Ant.Clinics, clinic)
+		dbtest.Insert(t, &svc.DB.Clinics, clinic)
 	}
 	execSQL(t, svc.DB, "UPDATE clinics SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", south.ID)
 
 	alma := models.Patient{UserID: 1, Name: "Alma", Age: 30, Phone: "555", Email: "alma@example.com"}
 	bruno := models.Patient{UserID: 1, Name: "Bruno", Age: 40, Phone: "556", Email: "bruno@example.com"}
 	for _, patient := range []*models.Patient{&alma, &bruno} {
-		dbtest.Insert(t, &svc.DB.Ant.Patients, patient)
+		dbtest.Insert(t, &svc.DB.Patients, patient)
 	}
 	execSQL(t, svc.DB, "UPDATE patients SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", bruno.ID)
 
@@ -64,7 +64,7 @@ func TestReport(t *testing.T) {
 			Price:     b.price,
 			Token:     fmt.Sprintf("tok_revenue_%d", i),
 		}
-		dbtest.Insert(t, &svc.DB.Ant.Appointments, &apnt)
+		dbtest.Insert(t, &svc.DB.Appointments, &apnt)
 	}
 
 	removed := models.Appointment{
@@ -76,7 +76,7 @@ func TestReport(t *testing.T) {
 		Price:     77700,
 		Token:     "tok_revenue_removed",
 	}
-	dbtest.Insert(t, &svc.DB.Ant.Appointments, &removed)
+	dbtest.Insert(t, &svc.DB.Appointments, &removed)
 	execSQL(t, svc.DB, "UPDATE appointments SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", removed.ID)
 
 	t.Run("months", func(t *testing.T) {
@@ -185,7 +185,7 @@ func TestReportListsTheTenMostRecentPatients(t *testing.T) {
 
 	for day := 1; day <= 12; day++ {
 		patient := models.Patient{UserID: 1, Name: fmt.Sprintf("Patient %02d", day), Age: 30, Phone: "555", Email: fmt.Sprintf("p%d@example.com", day)}
-		dbtest.Insert(t, &svc.DB.Ant.Patients, &patient)
+		dbtest.Insert(t, &svc.DB.Patients, &patient)
 		apnt := models.Appointment{
 			UserID:    1,
 			ClinicID:  1,
@@ -195,7 +195,7 @@ func TestReportListsTheTenMostRecentPatients(t *testing.T) {
 			Price:     10000,
 			Token:     fmt.Sprintf("tok_recent_%d", day),
 		}
-		dbtest.Insert(t, &svc.DB.Ant.Appointments, &apnt)
+		dbtest.Insert(t, &svc.DB.Appointments, &apnt)
 	}
 
 	report, err := svc.Report(t.Context(), 1, now, time.Time{})

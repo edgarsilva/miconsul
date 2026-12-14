@@ -928,8 +928,7 @@ func TestAuthHandlersResetPasswordPaths(t *testing.T) {
 			t.Fatalf("expected 200 success render, got %d", resp.StatusCode)
 		}
 
-		u := ant.Fields[models.User]()
-		saved, err := svc.DB.Ant.Users.Where(ant.Eq(&u.Email, "reset@example.com")).First(context.Background())
+		saved, err := svc.DB.Users.Where(ant.Eq(&models.Users.Email, "reset@example.com")).First(context.Background())
 		if err != nil {
 			t.Fatalf("load user: %v", err)
 		}
@@ -1262,7 +1261,7 @@ func seedAuthUserWithOptions(t *testing.T, svc *service, opts authUserSeedOption
 		Locale:                opts.Locale,
 		Role:                  models.UserRoleUser,
 	}
-	dbtest.Insert(t, &svc.DB.Ant.Users, &u)
+	dbtest.Insert(t, &svc.DB.Users, &u)
 
 	return u
 }

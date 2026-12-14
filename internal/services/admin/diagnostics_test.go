@@ -315,7 +315,7 @@ func TestCountUsers(t *testing.T) {
 
 	for _, email := range []string{"one@example.com", "two@example.com"} {
 		user := models.User{Email: email, Password: "hash", Role: models.UserRoleUser}
-		dbtest.Insert(t, &srv.DB.Ant.Users, &user)
+		dbtest.Insert(t, &srv.DB.Users, &user)
 	}
 
 	got, err = svc.countUsers(t.Context())

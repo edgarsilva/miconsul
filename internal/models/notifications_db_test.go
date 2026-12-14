@@ -21,16 +21,16 @@ func TestNotificationOfScope(t *testing.T) {
 		{Medium: models.NotificationMediumEmail, Name: "reminder", NotifiableID: "1", NotifiableType: "patients"},
 	}
 	for i := range seed {
-		dbtest.Insert(t, &db.Ant.Notifications, &seed[i])
+		dbtest.Insert(t, &db.Notifications, &seed[i])
 	}
 
-	n := ant.Fields[models.Notification]()
-	owned, err := db.Ant.Notifications.Scope(n.Of(first)).Where(ant.Eq(&n.Name, "reminder")).All(t.Context())
+	n := models.Notifications
+	owned, err := db.Notifications.Scope(n.Of(first)).Where(ant.Eq(&n.Name, "reminder")).All(t.Context())
 	if err != nil || len(owned) != 1 || owned[0].UID != seed[0].UID {
 		t.Errorf("first appointment's reminders = %d rows, err=%v, want only %s", len(owned), err, seed[0].UID)
 	}
 
-	other, err := db.Ant.Notifications.Scope(n.Of(second)).All(t.Context())
+	other, err := db.Notifications.Scope(n.Of(second)).All(t.Context())
 	if err != nil || len(other) != 1 || other[0].NotifiableID != "2" {
 		t.Errorf("second appointment = %d rows, err=%v, want its one notification", len(other), err)
 	}

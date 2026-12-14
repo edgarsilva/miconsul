@@ -246,8 +246,8 @@ func TestLocalStrategySessionHydration(t *testing.T) {
 		app := newLocalStrategyTestApp(t, svc, user)
 		sessionID := signInForTest(t, app)
 
-		f := ant.Fields[models.User]()
-		if _, err := svc.DB.Ant.Users.Where(ant.Eq(&f.ID, user.ID)).Update(t.Context(), ant.Set(&f.Name, "Renamed")); err != nil {
+		f := models.Users
+		if _, err := svc.DB.Users.Where(ant.Eq(&f.ID, user.ID)).Update(t.Context(), ant.Set(&f.Name, "Renamed")); err != nil {
 			t.Fatalf("rename user: %v", err)
 		}
 
@@ -267,8 +267,8 @@ func TestLocalStrategySessionHydration(t *testing.T) {
 		sessionID := signInForTest(t, app)
 		ageSnapshotForTest(t, svc, sessionID)
 
-		f := ant.Fields[models.User]()
-		if _, err := svc.DB.Ant.Users.Where(ant.Eq(&f.ID, user.ID)).Update(t.Context(), ant.Set(&f.Name, "Renamed")); err != nil {
+		f := models.Users
+		if _, err := svc.DB.Users.Where(ant.Eq(&f.ID, user.ID)).Update(t.Context(), ant.Set(&f.Name, "Renamed")); err != nil {
 			t.Fatalf("rename user: %v", err)
 		}
 
@@ -346,13 +346,13 @@ func TestRuntimeAuthenticateAndTakeUserByExtID(t *testing.T) {
 		svc := newAuthServiceForTests(t)
 		u := seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "ext@example.com", Password: "Password1!"})
 		u.ExtID = "logto_123"
-		f := ant.Fields[models.User]()
-		if _, err := svc.DB.Ant.Users.Where(ant.Eq(&f.ID, u.ID)).Update(t.Context(), ant.Set(&f.ExtID, u.ExtID)); err != nil {
+		f := models.Users
+		if _, err := svc.DB.Users.Where(ant.Eq(&f.ID, u.ID)).Update(t.Context(), ant.Set(&f.ExtID, u.ExtID)); err != nil {
 			t.Fatalf("update user ext id: %v", err)
 		}
 		other := seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "ext-other@example.com", Password: "Password1!"})
 		other.ExtID = "logto_456"
-		if _, err := svc.DB.Ant.Users.Where(ant.Eq(&f.ID, other.ID)).Update(t.Context(), ant.Set(&f.ExtID, other.ExtID)); err != nil {
+		if _, err := svc.DB.Users.Where(ant.Eq(&f.ID, other.ID)).Update(t.Context(), ant.Set(&f.ExtID, other.ExtID)); err != nil {
 			t.Fatalf("update other user ext id: %v", err)
 		}
 

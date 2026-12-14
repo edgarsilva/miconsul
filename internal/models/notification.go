@@ -42,6 +42,9 @@ type Notification struct {
 	ModelBase
 }
 
+// Notifications is the field probe of Notification: its field addresses name the columns of Notification.
+var Notifications = ant.Fields[Notification]()
+
 // Notifiable is a record that notifications belong to.
 type Notifiable interface {
 	NotifiableID() string
@@ -53,7 +56,7 @@ type Notifiable interface {
 // ant.Fields.
 func (Notification) Of(owner Notifiable) func(*ant.Query[Notification]) *ant.Query[Notification] {
 	return func(q *ant.Query[Notification]) *ant.Query[Notification] {
-		n := ant.Fields[Notification]()
+		n := Notifications
 
 		return q.Where(ant.Eq(&n.NotifiableID, owner.NotifiableID()), ant.Eq(&n.NotifiableType, owner.NotifiableType()))
 	}

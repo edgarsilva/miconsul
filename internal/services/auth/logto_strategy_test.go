@@ -215,8 +215,8 @@ func newLogtoTestService(t *testing.T) (*service, models.User, *fakeLogto) {
 	svc := newAuthServiceForTests(t)
 	user := seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "logto@example.com", Password: "Password1!"})
 	user.ExtID = "logto_sub_1"
-	f := ant.Fields[models.User]()
-	if _, err := svc.DB.Ant.Users.Where(ant.Eq(&f.ID, user.ID)).Update(t.Context(), ant.Set(&f.ExtID, user.ExtID)); err != nil {
+	f := models.Users
+	if _, err := svc.DB.Users.Where(ant.Eq(&f.ID, user.ID)).Update(t.Context(), ant.Set(&f.ExtID, user.ExtID)); err != nil {
 		t.Fatalf("set user ext id: %v", err)
 	}
 

@@ -118,8 +118,8 @@ func TestAppointmentHandlersFlows(t *testing.T) {
 			t.Fatalf("create expected 303, got status=%d err=%v", resp2.StatusCode, err)
 		}
 
-		a := ant.Fields[models.Appointment]()
-		created, err := svc.DB.Ant.Appointments.Where(ant.Eq(&a.UserID, user.ID), ant.Ne(&a.UID, apnt.UID)).OrderByDesc(&a.ID).First(t.Context())
+		a := models.Appointments
+		created, err := svc.DB.Appointments.Where(ant.Eq(&a.UserID, user.ID), ant.Ne(&a.UID, apnt.UID)).OrderByDesc(&a.ID).First(t.Context())
 		if err != nil {
 			t.Fatalf("load created appointment: %v", err)
 		}
@@ -145,7 +145,7 @@ func TestAppointmentHandlersFlows(t *testing.T) {
 		if err != nil || resp3.StatusCode != fiber.StatusSeeOther {
 			t.Fatalf("update expected 303, got status=%d err=%v", resp3.StatusCode, err)
 		}
-		updated, err := svc.DB.Ant.Appointments.Where(ant.Eq(&a.UID, apnt.UID)).First(t.Context())
+		updated, err := svc.DB.Appointments.Where(ant.Eq(&a.UID, apnt.UID)).First(t.Context())
 		if err != nil {
 			t.Fatalf("load updated appointment: %v", err)
 		}
@@ -379,7 +379,7 @@ func TestHandleSearchClinicsKeepsSelection(t *testing.T) {
 	extra := make([]models.Clinic, 11)
 	for i := range extra {
 		extra[i] = models.Clinic{UserID: user.ID, Name: fmt.Sprintf("Clinic %d", i), Email: "c@example.com", Phone: "123"}
-		dbtest.Insert(t, &svc.DB.Ant.Clinics, &extra[i])
+		dbtest.Insert(t, &svc.DB.Clinics, &extra[i])
 	}
 	oldest := extra[0]
 
@@ -452,7 +452,7 @@ func TestHandleSearchPatientsKeepsSelection(t *testing.T) {
 	extra := make([]models.Patient, 11)
 	for i := range extra {
 		extra[i] = models.Patient{UserID: user.ID, Name: fmt.Sprintf("Patient %d", i), Age: 30, Phone: "555", Email: "p@example.com"}
-		dbtest.Insert(t, &svc.DB.Ant.Patients, &extra[i])
+		dbtest.Insert(t, &svc.DB.Patients, &extra[i])
 	}
 	oldest, newest := extra[0], extra[len(extra)-1]
 

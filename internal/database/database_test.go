@@ -321,7 +321,7 @@ func TestNewTracesAntStatementsWithTheSameSpanNames(t *testing.T) {
 	if err := execSQL(db, "CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '')"); err != nil {
 		t.Fatalf("create table: %v", err)
 	}
-	if _, err := ant.Raw[struct{ N int }](db.Ant, "SELECT COUNT(*) AS n FROM things").All(context.Background()); err != nil {
+	if _, err := ant.Raw[struct{ N int }](db.AppDB, "SELECT COUNT(*) AS n FROM things").All(context.Background()); err != nil {
 		t.Fatalf("ant select: %v", err)
 	}
 
@@ -350,7 +350,7 @@ func TestAntStdoutLoggerShowsValuesOnlyInDevelopment(t *testing.T) {
 			if err := execSQL(db, "CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '')"); err != nil {
 				t.Fatalf("create table: %v", err)
 			}
-			if _, err := ant.Raw[struct{ N int }](db.Ant, "SELECT COUNT(*) AS n FROM things WHERE name = ?", "needle").All(context.Background()); err != nil {
+			if _, err := ant.Raw[struct{ N int }](db.AppDB, "SELECT COUNT(*) AS n FROM things WHERE name = ?", "needle").All(context.Background()); err != nil {
 				t.Fatalf("ant select: %v", err)
 			}
 		})
@@ -401,10 +401,10 @@ func TestSetStatementLogLevelKeepsOnlyFailedStatements(t *testing.T) {
 		}
 
 		db.SetStatementLogLevel(slog.LevelError)
-		if _, err := ant.Raw[struct{ N int }](db.Ant, "SELECT COUNT(*) AS n FROM things WHERE name = ?", "routine").All(context.Background()); err != nil {
+		if _, err := ant.Raw[struct{ N int }](db.AppDB, "SELECT COUNT(*) AS n FROM things WHERE name = ?", "routine").All(context.Background()); err != nil {
 			t.Fatalf("ant select: %v", err)
 		}
-		if _, err := ant.Raw[struct{ N int }](db.Ant, "SELECT COUNT(*) AS n FROM missing_table WHERE name = ?", "failing").All(context.Background()); err == nil {
+		if _, err := ant.Raw[struct{ N int }](db.AppDB, "SELECT COUNT(*) AS n FROM missing_table WHERE name = ?", "failing").All(context.Background()); err == nil {
 			t.Fatal("expected the select on a missing table to fail")
 		}
 	})
@@ -418,7 +418,7 @@ func TestSetStatementLogLevelKeepsOnlyFailedStatements(t *testing.T) {
 }
 
 func execSQL(db *Database, query string, args ...any) error {
-	_, err := ant.Raw[struct{}](db.Ant, query, args...).Exec(context.Background())
+	_, err := ant.Raw[struct{}](db.AppDB, query, args...).Exec(context.Background())
 
 	return err
 }
@@ -434,7 +434,7 @@ func TestAntStampsTimestampsInUTC(t *testing.T) {
 
 	db := newMigratedDB(t)
 	user := models.User{UID: models.NewUID(), Email: "stamps@example.com", Role: models.UserRoleUser}
-	if err := db.Ant.Users.Insert(t.Context(), &user); err != nil {
+	if err := db.Users.Insert(t.Context(), &user); err != nil {
 		t.Fatalf("insert user: %v", err)
 	}
 

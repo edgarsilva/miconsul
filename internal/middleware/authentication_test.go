@@ -45,7 +45,7 @@ func (rt testAuthRuntime) SessionRotate(c fiber.Ctx, k string, v any) error {
 }
 
 func (rt testAuthRuntime) AppEnv() *appenv.Env    { return rt.env }
-func (rt testAuthRuntime) AppDB() *database.AppDB { return rt.db.Ant }
+func (rt testAuthRuntime) AppDB() *database.AppDB { return rt.db.AppDB }
 
 func (rt testAuthRuntime) NewCookie(name, value string, validFor time.Duration) *fiber.Cookie {
 	return &fiber.Cookie{Name: name, Value: value, Expires: time.Now().Add(validFor)}
@@ -275,7 +275,7 @@ func newMiddlewareAuthRuntime(t *testing.T) (testAuthRuntime, models.User, strin
 
 	rt := testAuthRuntime{env: &appenv.Env{JWTSecret: "01234567890123456789012345678901"}, db: db}
 	user := models.User{UID: "usr_regular", Email: "regular@example.com", Role: models.UserRoleUser}
-	dbtest.Insert(t, &db.Ant.Users, &user)
+	dbtest.Insert(t, &db.Users, &user)
 
 	token, err := auth.JWTCreateToken(rt.env, auth.NewAuthClaims(user, false))
 	if err != nil {
@@ -289,7 +289,7 @@ func newMiddlewareAdminRuntime(t *testing.T) (testAuthRuntime, models.User, stri
 	t.Helper()
 	rt, regular, regularToken := newMiddlewareAuthRuntime(t)
 	admin := models.User{UID: "usr_admin", Email: "admin@example.com", Role: models.UserRoleAdmin}
-	dbtest.Insert(t, &rt.db.Ant.Users, &admin)
+	dbtest.Insert(t, &rt.db.Users, &admin)
 	adminToken, err := auth.JWTCreateToken(rt.env, auth.NewAuthClaims(admin, false))
 	if err != nil {
 		t.Fatalf("create admin token: %v", err)
@@ -300,8 +300,8 @@ func newMiddlewareAdminRuntime(t *testing.T) (testAuthRuntime, models.User, stri
 
 func TestAuthenticatedUserThemeFallback(t *testing.T) {
 	rt, user, token := newMiddlewareAuthRuntime(t)
-	f := ant.Fields[models.User]()
-	if _, err := rt.db.Ant.Users.Where(ant.Eq(&f.ID, user.ID)).Update(t.Context(), ant.Set(&f.Theme, "dark")); err != nil {
+	f := models.Users
+	if _, err := rt.db.Users.Where(ant.Eq(&f.ID, user.ID)).Update(t.Context(), ant.Set(&f.Theme, "dark")); err != nil {
 		t.Fatalf("save user theme: %v", err)
 	}
 
@@ -340,8 +340,8 @@ func TestAuthenticatedUserThemeFallback(t *testing.T) {
 
 func TestAuthenticatedUserLocaleFallback(t *testing.T) {
 	rt, user, token := newMiddlewareAuthRuntime(t)
-	f := ant.Fields[models.User]()
-	if _, err := rt.db.Ant.Users.Where(ant.Eq(&f.ID, user.ID)).Update(t.Context(), ant.Set(&f.Locale, "en-US")); err != nil {
+	f := models.Users
+	if _, err := rt.db.Users.Where(ant.Eq(&f.ID, user.ID)).Update(t.Context(), ant.Set(&f.Locale, "en-US")); err != nil {
 		t.Fatalf("save user locale: %v", err)
 	}
 

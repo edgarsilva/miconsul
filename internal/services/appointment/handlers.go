@@ -591,8 +591,8 @@ func (s *service) HandleSearchPatients(c fiber.Ctx) error {
 }
 
 func (s *service) PatientForStartPage(ctx context.Context, userID, patientID uint) (models.Patient, error) {
-	p := ant.Fields[models.Patient]()
-	row, err := s.DB.Ant.Patients.
+	p := models.Patients
+	row, err := s.DB.Patients.
 		Where(ant.Eq(&p.ID, patientID), ant.Eq(&p.UserID, userID)).
 		First(ctx)
 	if err != nil {
@@ -600,8 +600,8 @@ func (s *service) PatientForStartPage(ctx context.Context, userID, patientID uin
 	}
 	patient := *row
 
-	a := ant.Fields[models.Appointment]()
-	appointments, err := s.DB.Ant.Appointments.
+	a := models.Appointments
+	appointments, err := s.DB.Appointments.
 		Where(ant.Eq(&a.PatientID, patientID), ant.Eq(&a.Status, models.AppointmentDone)).
 		OrderByDesc(&a.BookedAt).
 		Limit(1).

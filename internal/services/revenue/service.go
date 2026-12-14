@@ -157,9 +157,9 @@ func ParseMonth(value string) (start time.Time, ok bool) {
 // doneAppointments returns the price, patient, clinic and booking time of the
 // user's done appointments booked in [start, end), deleted ones left out.
 func (s *service) doneAppointments(ctx context.Context, userID uint, start, end time.Time) ([]*models.Appointment, error) {
-	a := ant.Fields[models.Appointment]()
+	a := models.Appointments
 
-	return s.DB.Ant.Appointments.
+	return s.DB.Appointments.
 		Where(
 			ant.Eq(&a.UserID, userID),
 			ant.Eq(&a.Status, models.AppointmentDone),
@@ -180,8 +180,8 @@ func (s *service) namePatients(ctx context.Context, userID uint, byPatient map[u
 		return nil
 	}
 
-	p := ant.Fields[models.Patient]()
-	patients, err := s.DB.Ant.Patients.WithDeleted().
+	p := models.Patients
+	patients, err := s.DB.Patients.WithDeleted().
 		Where(ant.Eq(&p.UserID, userID), ant.In(&p.ID, ids...)).
 		Column(&p.ID).
 		Column(&p.UID).
@@ -212,8 +212,8 @@ func (s *service) nameClinics(ctx context.Context, userID uint, byClinic map[uin
 		return nil
 	}
 
-	c := ant.Fields[models.Clinic]()
-	clinics, err := s.DB.Ant.Clinics.WithDeleted().
+	c := models.Clinics
+	clinics, err := s.DB.Clinics.WithDeleted().
 		Where(ant.Eq(&c.UserID, userID), ant.In(&c.ID, ids...)).
 		Column(&c.ID).
 		Column(&c.Name).

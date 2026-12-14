@@ -17,7 +17,6 @@ import (
 	"miconsul/internal/models"
 
 	"github.com/gofiber/fiber/v3"
-	"github.com/skudra-go/ant"
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
@@ -356,7 +355,7 @@ func TestAttachClinicProfilePicKeepsThePreviousAsset(t *testing.T) {
 		t.Fatalf("write previous picture: %v", err)
 	}
 	previous.ContentType = "image/png"
-	dbtest.Insert(t, &svc.DB.Ant.Assets, &previous)
+	dbtest.Insert(t, &svc.DB.Assets, &previous)
 	clinic.ProfilePic = previous.URL()
 
 	var got string
@@ -403,8 +402,7 @@ func TestAttachClinicProfilePicKeepsThePreviousAsset(t *testing.T) {
 	}
 	_ = obj.Body.Close()
 
-	a := ant.Fields[models.Asset]()
-	assets, err := svc.DB.Ant.Assets.OrderBy(&a.ID).All(t.Context())
+	assets, err := svc.DB.Assets.OrderBy(&models.Assets.ID).All(t.Context())
 	if err != nil {
 		t.Fatalf("find assets: %v", err)
 	}

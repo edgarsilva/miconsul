@@ -116,8 +116,7 @@ func resolveOwnerUser(ctx context.Context, db *database.Database, opts Options) 
 		return ensureAdminUser(ctx, db)
 	}
 
-	u := ant.Fields[models.User]()
-	found, err := db.Ant.Users.Where(ant.Eq(&u.Email, ownerEmail)).First(ctx)
+	found, err := db.Users.Where(ant.Eq(&models.Users.Email, ownerEmail)).First(ctx)
 	if errors.Is(err, ant.ErrNotFound) {
 		if !opts.EnsureOwner {
 			return models.User{}, false, fmt.Errorf("owner user not found: %s", ownerEmail)
@@ -137,7 +136,7 @@ func resolveOwnerUser(ctx context.Context, db *database.Database, opts Options) 
 			Role:              models.UserRoleUser,
 			ConfirmEmailToken: "",
 		}
-		if err := db.Ant.Users.Insert(ctx, &user); err != nil {
+		if err := db.Users.Insert(ctx, &user); err != nil {
 			return models.User{}, false, fmt.Errorf("create seed owner user: %w", err)
 		}
 
@@ -156,8 +155,8 @@ func ensureAdminUser(ctx context.Context, db *database.Database) (models.User, b
 		return models.User{}, false, fmt.Errorf("hash seed admin password: %w", err)
 	}
 
-	u := ant.Fields[models.User]()
-	found, err := db.Ant.Users.Where(ant.Eq(&u.Email, seedAdminEmail)).First(ctx)
+	u := models.Users
+	found, err := db.Users.Where(ant.Eq(&u.Email, seedAdminEmail)).First(ctx)
 	if errors.Is(err, ant.ErrNotFound) {
 		user := models.User{
 			UID:               models.NewUID(),
@@ -168,7 +167,7 @@ func ensureAdminUser(ctx context.Context, db *database.Database) (models.User, b
 			Role:              models.UserRoleAdmin,
 			ConfirmEmailToken: "",
 		}
-		if err := db.Ant.Users.Insert(ctx, &user); err != nil {
+		if err := db.Users.Insert(ctx, &user); err != nil {
 			return models.User{}, false, fmt.Errorf("create seed admin user: %w", err)
 		}
 
@@ -178,7 +177,7 @@ func ensureAdminUser(ctx context.Context, db *database.Database) (models.User, b
 		return models.User{}, false, fmt.Errorf("find seed admin user: %w", err)
 	}
 
-	_, err = db.Ant.Users.Where(ant.Eq(&u.ID, found.ID)).Update(ctx,
+	_, err = db.Users.Where(ant.Eq(&u.ID, found.ID)).Update(ctx,
 		ant.Set(&u.Name, seedAdminName),
 		ant.Set(&u.Role, models.UserRoleAdmin),
 		ant.Set(&u.Password, string(hashedPassword)),
@@ -190,7 +189,7 @@ func ensureAdminUser(ctx context.Context, db *database.Database) (models.User, b
 		return models.User{}, false, fmt.Errorf("update seed admin user: %w", err)
 	}
 
-	user, err := db.Ant.Users.Where(ant.Eq(&u.ID, found.ID)).First(ctx)
+	user, err := db.Users.Where(ant.Eq(&u.ID, found.ID)).First(ctx)
 	if err != nil {
 		return models.User{}, false, fmt.Errorf("reload seed admin user: %w", err)
 	}
@@ -199,8 +198,8 @@ func ensureAdminUser(ctx context.Context, db *database.Database) (models.User, b
 }
 
 func ensureBaselineClinic(ctx context.Context, db *database.Database, owner models.User) (models.Clinic, bool, error) {
-	c := ant.Fields[models.Clinic]()
-	found, err := db.Ant.Clinics.Where(ant.Eq(&c.ExtID, baselineClinicExtID)).First(ctx)
+	c := models.Clinics
+	found, err := db.Clinics.Where(ant.Eq(&c.ExtID, baselineClinicExtID)).First(ctx)
 	if errors.Is(err, ant.ErrNotFound) {
 		clinic := models.Clinic{
 			UID:        models.NewUID(),
@@ -212,7 +211,7 @@ func ensureBaselineClinic(ctx context.Context, db *database.Database, owner mode
 			ProfilePic: avatar.DicebearShapeAvatarURL(baselineClinicExtID),
 			City:       "Monterrey", State: "NL", Country: "MX",
 		}
-		if err := db.Ant.Clinics.Insert(ctx, &clinic); err != nil {
+		if err := db.Clinics.Insert(ctx, &clinic); err != nil {
 			return models.Clinic{}, false, fmt.Errorf("create baseline clinic: %w", err)
 		}
 
@@ -222,7 +221,7 @@ func ensureBaselineClinic(ctx context.Context, db *database.Database, owner mode
 		return models.Clinic{}, false, fmt.Errorf("find baseline clinic: %w", err)
 	}
 
-	_, err = db.Ant.Clinics.Where(ant.Eq(&c.ID, found.ID)).Update(ctx,
+	_, err = db.Clinics.Where(ant.Eq(&c.ID, found.ID)).Update(ctx,
 		ant.Set(&c.UserID, owner.ID),
 		ant.Set(&c.Name, "Seed Family Clinic"),
 		ant.Set(&c.Email, "clinic-main@seed.local"),
@@ -236,7 +235,7 @@ func ensureBaselineClinic(ctx context.Context, db *database.Database, owner mode
 		return models.Clinic{}, false, fmt.Errorf("update baseline clinic: %w", err)
 	}
 
-	clinic, err := db.Ant.Clinics.Where(ant.Eq(&c.ID, found.ID)).First(ctx)
+	clinic, err := db.Clinics.Where(ant.Eq(&c.ID, found.ID)).First(ctx)
 	if err != nil {
 		return models.Clinic{}, false, fmt.Errorf("reload baseline clinic: %w", err)
 	}
@@ -275,15 +274,15 @@ func ensureBaselinePatients(ctx context.Context, db *database.Database, owner mo
 		},
 	}
 
-	p := ant.Fields[models.Patient]()
+	p := models.Patients
 	patients := make([]models.Patient, 0, len(basePatients))
 	created := 0
 
 	for _, desired := range basePatients {
-		found, err := db.Ant.Patients.Where(ant.Eq(&p.ExtID, desired.ExtID)).First(ctx)
+		found, err := db.Patients.Where(ant.Eq(&p.ExtID, desired.ExtID)).First(ctx)
 		if errors.Is(err, ant.ErrNotFound) {
 			desired.UID = models.NewUID()
-			if err := db.Ant.Patients.Insert(ctx, &desired); err != nil {
+			if err := db.Patients.Insert(ctx, &desired); err != nil {
 				return nil, 0, fmt.Errorf("create baseline patient %s: %w", desired.ExtID, err)
 			}
 			patients = append(patients, desired)
@@ -294,7 +293,7 @@ func ensureBaselinePatients(ctx context.Context, db *database.Database, owner mo
 			return nil, 0, fmt.Errorf("find baseline patient %s: %w", desired.ExtID, err)
 		}
 
-		_, err = db.Ant.Patients.Where(ant.Eq(&p.ID, found.ID)).Update(ctx,
+		_, err = db.Patients.Where(ant.Eq(&p.ID, found.ID)).Update(ctx,
 			ant.Set(&p.UserID, owner.ID),
 			ant.Set(&p.Name, desired.Name),
 			ant.Set(&p.Email, desired.Email),
@@ -306,7 +305,7 @@ func ensureBaselinePatients(ctx context.Context, db *database.Database, owner mo
 			return nil, 0, fmt.Errorf("update baseline patient %s: %w", desired.ExtID, err)
 		}
 
-		patient, err := db.Ant.Patients.Where(ant.Eq(&p.ID, found.ID)).First(ctx)
+		patient, err := db.Patients.Where(ant.Eq(&p.ID, found.ID)).First(ctx)
 		if err != nil {
 			return nil, 0, fmt.Errorf("reload baseline patient %s: %w", desired.ExtID, err)
 		}
@@ -329,14 +328,14 @@ func ensureBaselineAppointments(ctx context.Context, db *database.Database, owne
 		now.Add(7 * 24 * time.Hour),
 	}
 
-	a := ant.Fields[models.Appointment]()
+	a := models.Appointments
 	created := 0
 	for i, extID := range baselineAppointmentExtIDs {
 		patient := patients[i%len(patients)]
 		booked := bookedAt[i%len(bookedAt)]
 		summary := fmt.Sprintf("Baseline follow-up #%d", i+1)
 
-		found, err := db.Ant.Appointments.Where(ant.Eq(&a.ExtID, extID)).First(ctx)
+		found, err := db.Appointments.Where(ant.Eq(&a.ExtID, extID)).First(ctx)
 		if errors.Is(err, ant.ErrNotFound) {
 			candidate := models.Appointment{
 				UID:       models.NewUID(),
@@ -350,7 +349,7 @@ func ensureBaselineAppointments(ctx context.Context, db *database.Database, owne
 				Summary:   summary,
 				Token:     fmt.Sprintf("seed-baseline-token-%d", i+1),
 			}
-			if err := db.Ant.Appointments.Insert(ctx, &candidate); err != nil {
+			if err := db.Appointments.Insert(ctx, &candidate); err != nil {
 				return 0, fmt.Errorf("create baseline appointment %s: %w", extID, err)
 			}
 			created++
@@ -360,7 +359,7 @@ func ensureBaselineAppointments(ctx context.Context, db *database.Database, owne
 			return 0, fmt.Errorf("find baseline appointment %s: %w", extID, err)
 		}
 
-		_, err = db.Ant.Appointments.Where(ant.Eq(&a.ID, found.ID)).Update(ctx,
+		_, err = db.Appointments.Where(ant.Eq(&a.ID, found.ID)).Update(ctx,
 			ant.Set(&a.UserID, owner.ID),
 			ant.Set(&a.ClinicID, clinic.ID),
 			ant.Set(&a.PatientID, patient.ID),
@@ -378,16 +377,16 @@ func ensureBaselineAppointments(ctx context.Context, db *database.Database, owne
 }
 
 func seedFeedEvents(ctx context.Context, db *database.Database, owner models.User) (int, error) {
-	a := ant.Fields[models.Appointment]()
-	f := ant.Fields[models.FeedEvent]()
-	ownerAppointmentUIDs := ant.SubOf(db.Ant.Appointments.WithDeleted().Where(ant.Eq(&a.UserID, owner.ID)), &a.UID)
-	if _, err := db.Ant.FeedEvents.
+	a := models.Appointments
+	f := models.FeedEvents
+	ownerAppointmentUIDs := ant.SubOf(db.Appointments.WithDeleted().Where(ant.Eq(&a.UserID, owner.ID)), &a.UID)
+	if _, err := db.FeedEvents.
 		Where(ant.Eq(&f.FeedEventableType, "appointments"), ant.InSub(&f.FeedEventableID, ownerAppointmentUIDs)).
 		Delete(ctx); err != nil {
 		return 0, fmt.Errorf("delete old feed events: %w", err)
 	}
 
-	rows, err := db.Ant.Appointments.
+	rows, err := db.Appointments.
 		Where(ant.Eq(&a.UserID, owner.ID)).
 		OrderByDesc(&a.CreatedAt).
 		Limit(20).
@@ -404,8 +403,7 @@ func seedFeedEvents(ctx context.Context, db *database.Database, owner models.Use
 	for _, row := range rows {
 		patientIDs = append(patientIDs, row.PatientID)
 	}
-	p := ant.Fields[models.Patient]()
-	patientRows, err := db.Ant.Patients.Where(ant.In(&p.ID, patientIDs...)).All(ctx)
+	patientRows, err := db.Patients.Where(ant.In(&models.Patients.ID, patientIDs...)).All(ctx)
 	if err != nil {
 		return 0, fmt.Errorf("fetch patients for feed events: %w", err)
 	}
@@ -442,7 +440,7 @@ func seedFeedEvents(ctx context.Context, db *database.Database, owner models.Use
 			event := models.NewFeedEvent(action, actorName, owner.UID, actorURL, apnt)
 			event.UID = models.NewUID()
 			event.OcurredAt = now.Add(-offset)
-			if err := db.Ant.FeedEvents.Insert(ctx, &event); err != nil {
+			if err := db.FeedEvents.Insert(ctx, &event); err != nil {
 				return 0, fmt.Errorf("create feed event for appointment %s: %w", apnt.UID, err)
 			}
 			created++
@@ -522,7 +520,7 @@ func createBulkUsers(ctx context.Context, db *database.Database, rng *rand.Rand,
 		})
 	}
 
-	created, err := db.Ant.Users.InsertMany(ctx, users, ant.BatchSize(seedBatchSize))
+	created, err := db.Users.InsertMany(ctx, users, ant.BatchSize(seedBatchSize))
 	if err != nil {
 		return 0, fmt.Errorf("create bulk users: %w", err)
 	}
@@ -550,7 +548,7 @@ func createBulkClinics(ctx context.Context, db *database.Database, owner models.
 		})
 	}
 
-	created, err := db.Ant.Clinics.InsertMany(ctx, clinics, ant.BatchSize(seedBatchSize))
+	created, err := db.Clinics.InsertMany(ctx, clinics, ant.BatchSize(seedBatchSize))
 	if err != nil {
 		return nil, 0, fmt.Errorf("create bulk clinics: %w", err)
 	}
@@ -582,7 +580,7 @@ func createBulkPatients(ctx context.Context, db *database.Database, owner models
 		})
 	}
 
-	created, err := db.Ant.Patients.InsertMany(ctx, patients, ant.BatchSize(seedBatchSize))
+	created, err := db.Patients.InsertMany(ctx, patients, ant.BatchSize(seedBatchSize))
 	if err != nil {
 		return nil, 0, fmt.Errorf("create bulk patients: %w", err)
 	}
@@ -622,7 +620,7 @@ func createBulkAppointments(ctx context.Context, db *database.Database, owner mo
 		})
 	}
 
-	created, err := db.Ant.Appointments.InsertMany(ctx, appointments, ant.BatchSize(seedBatchSize))
+	created, err := db.Appointments.InsertMany(ctx, appointments, ant.BatchSize(seedBatchSize))
 	if err != nil {
 		return 0, fmt.Errorf("create bulk appointments: %w", err)
 	}
@@ -677,7 +675,7 @@ func createBulkPastAppointments(ctx context.Context, db *database.Database, owne
 		appointments = append(appointments, appointment)
 	}
 
-	created, err := db.Ant.Appointments.InsertMany(ctx, appointments, ant.BatchSize(seedBatchSize))
+	created, err := db.Appointments.InsertMany(ctx, appointments, ant.BatchSize(seedBatchSize))
 	if err != nil {
 		return 0, fmt.Errorf("create bulk past appointments: %w", err)
 	}

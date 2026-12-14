@@ -14,8 +14,7 @@ func TestEnsureAdminUser(t *testing.T) {
 	adminCount := func(t *testing.T, db *Database) int64 {
 		t.Helper()
 
-		u := ant.Fields[models.User]()
-		count, err := db.Ant.Users.Where(ant.Eq(&u.Role, models.UserRoleAdmin)).Count(t.Context())
+		count, err := db.Users.Where(ant.Eq(&models.Users.Role, models.UserRoleAdmin)).Count(t.Context())
 		if err != nil {
 			t.Fatalf("count admins: %v", err)
 		}
@@ -31,8 +30,7 @@ func TestEnsureAdminUser(t *testing.T) {
 			t.Fatalf("EnsureAdminUser() unexpected error: %v", err)
 		}
 
-		u := ant.Fields[models.User]()
-		user, err := db.Ant.Users.Where(ant.Eq(&u.Email, "admin@example.com")).First(t.Context())
+		user, err := db.Users.Where(ant.Eq(&models.Users.Email, "admin@example.com")).First(t.Context())
 		if err != nil {
 			t.Fatalf("expected admin user to exist: %v", err)
 		}
@@ -47,7 +45,7 @@ func TestEnsureAdminUser(t *testing.T) {
 	t.Run("does nothing when admin already exists", func(t *testing.T) {
 		db := newMigratedDB(t)
 		existing := models.User{UID: models.NewUID(), Email: "already-admin@example.com", Password: "hash", Role: models.UserRoleAdmin}
-		if err := db.Ant.Users.Insert(t.Context(), &existing); err != nil {
+		if err := db.Users.Insert(t.Context(), &existing); err != nil {
 			t.Fatalf("seed admin: %v", err)
 		}
 
@@ -74,7 +72,7 @@ func TestEnsureAdminUser(t *testing.T) {
 	t.Run("leaves a regular user with the admin email alone", func(t *testing.T) {
 		db := newMigratedDB(t)
 		regular := models.User{UID: models.NewUID(), Email: "admin@example.com", Password: "hash", Role: models.UserRoleUser}
-		if err := db.Ant.Users.Insert(t.Context(), &regular); err != nil {
+		if err := db.Users.Insert(t.Context(), &regular); err != nil {
 			t.Fatalf("seed regular user: %v", err)
 		}
 

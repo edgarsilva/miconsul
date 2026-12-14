@@ -19,8 +19,7 @@ func EnsureAdminUser(ctx context.Context, env *appenv.Env, db *Database) error {
 		return nil
 	}
 
-	u := ant.Fields[models.User]()
-	adminCount, err := db.Ant.Users.Where(ant.Eq(&u.Role, models.UserRoleAdmin)).Count(ctx)
+	adminCount, err := db.Users.Where(ant.Eq(&models.Users.Role, models.UserRoleAdmin)).Count(ctx)
 	if err != nil {
 		return fmt.Errorf("count admin users: %w", err)
 	}
@@ -46,7 +45,7 @@ func EnsureAdminUser(ctx context.Context, env *appenv.Env, db *Database) error {
 		Role:              models.UserRoleAdmin,
 		ConfirmEmailToken: "",
 	}
-	if err := db.Ant.Users.Insert(ctx, &user); err != nil {
+	if err := db.Users.Insert(ctx, &user); err != nil {
 		if isUniqueViolation(err) {
 			return nil
 		}

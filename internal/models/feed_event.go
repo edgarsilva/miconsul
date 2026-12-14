@@ -2,6 +2,8 @@ package models
 
 import (
 	"time"
+
+	"github.com/skudra-go/ant"
 )
 
 type EventAction string
@@ -85,3 +87,6 @@ type FeedEvent struct {
 	FeedEventableType string
 	ModelBase
 }
+
+// FeedEvents is the field probe of FeedEvent: its field addresses name the columns of FeedEvent.
+var FeedEvents = ant.Fields[FeedEvent]()

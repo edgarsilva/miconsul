@@ -27,6 +27,9 @@ type Clinic struct {
 	Price    int  `form:"-"`
 }
 
+// Clinics is the field probe of Clinic: its field addresses name the columns of Clinic.
+var Clinics = ant.Fields[Clinic]()
+
 func (c *Clinic) IsValid() error {
 	if len(c.Name) == 0 {
 		c.SetFieldError("name", "Name can't be blank")
@@ -43,7 +46,7 @@ func (c *Clinic) IsValid() error {
 // search, best match first; with an empty term it adds nothing. It does not
 // read its receiver; call it on any Clinic, such as the probe from ant.Fields.
 func (Clinic) Matching(term string) func(*ant.Query[Clinic]) *ant.Query[Clinic] {
-	c := ant.Fields[Clinic]()
+	c := Clinics
 
 	return globalSearch[Clinic](&c.UID, term)
 }

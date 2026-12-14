@@ -137,9 +137,9 @@ func TestPatientForStartPageLoadsTheLastDoneAppointment(t *testing.T) {
 	newer := seedAppointment(t, svc, user, clinic, patient, "tok_newer", time.Now().Add(-48*time.Hour))
 	pending := seedAppointment(t, svc, user, clinic, patient, "tok_pending", time.Now().Add(-24*time.Hour))
 	removed := seedAppointment(t, svc, user, clinic, patient, "tok_removed", time.Now().Add(-12*time.Hour))
-	f := ant.Fields[models.Appointment]()
+	f := models.Appointments
 	for _, a := range []models.Appointment{older, newer, removed} {
-		if _, err := svc.DB.Ant.Appointments.Where(ant.Eq(&f.ID, a.ID)).Update(ctx, ant.Set(&f.Status, models.AppointmentDone)); err != nil {
+		if _, err := svc.DB.Appointments.Where(ant.Eq(&f.ID, a.ID)).Update(ctx, ant.Set(&f.Status, models.AppointmentDone)); err != nil {
 			t.Fatalf("mark done: %v", err)
 		}
 	}
@@ -215,7 +215,7 @@ func TestReminderQueriesRespectBoundariesStatusesAndOwners(t *testing.T) {
 
 	notified := seedAppointment(t, svc, user, clinic, patient, "tok_other_type", now.Add(100*time.Minute))
 	otherType := models.Notification{UID: models.NewUID(), Name: "appointment_reminder", Medium: models.NotificationMediumEmail, Status: models.NotificationSent, NotifiableID: notified.NotifiableID(), NotifiableType: "patients"}
-	dbtest.Insert(t, &svc.DB.Ant.Notifications, &otherType)
+	dbtest.Insert(t, &svc.DB.Notifications, &otherType)
 	unreminded, err := svc.appointmentsToRemind(ctx, []models.Appointment{notified})
 	if err != nil || len(unreminded) != 1 {
 		t.Fatalf("a patient notification with the same id left %d to remind, %v, want the appointment still due", len(unreminded), err)

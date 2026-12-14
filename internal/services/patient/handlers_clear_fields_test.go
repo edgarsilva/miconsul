@@ -384,7 +384,7 @@ func TestAttachPatientProfilePicKeepsThePreviousAsset(t *testing.T) {
 	if err := svc.ObjectStore.Put(t.Context(), previous.Key, strings.NewReader("old"), 3, "image/png"); err != nil {
 		t.Fatalf("write previous picture: %v", err)
 	}
-	dbtest.Insert(t, &svc.DB.Ant.Assets, &previous)
+	dbtest.Insert(t, &svc.DB.Assets, &previous)
 	patient.ProfilePic = previous.URL()
 
 	var got string
@@ -426,8 +426,7 @@ func TestAttachPatientProfilePicKeepsThePreviousAsset(t *testing.T) {
 	}
 	_ = obj.Body.Close()
 
-	a := ant.Fields[models.Asset]()
-	assets, err := svc.DB.Ant.Assets.OrderBy(&a.ID).All(t.Context())
+	assets, err := svc.DB.Assets.OrderBy(&models.Assets.ID).All(t.Context())
 	if err != nil {
 		t.Fatalf("find assets: %v", err)
 	}
@@ -560,8 +559,7 @@ func TestHandlePatientPictureUploadFailureStillSaves(t *testing.T) {
 				t.Errorf("flash has no warning level")
 			}
 
-			pt := ant.Fields[models.Patient]()
-			saved, err := svc.DB.Ant.Patients.Where(ant.Eq(&pt.Name, "Renamed")).First(t.Context())
+			saved, err := svc.DB.Patients.Where(ant.Eq(&models.Patients.Name, "Renamed")).First(t.Context())
 			if err != nil {
 				t.Fatalf("patient was not saved: %v", err)
 			}

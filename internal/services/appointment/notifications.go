@@ -347,7 +347,7 @@ func (s *service) appendNotification(ctx context.Context, appointment models.App
 	}
 
 	notification.UID = models.NewUID()
-	if err := s.DB.Ant.Notifications.Insert(ctx, &notification); err != nil {
+	if err := s.DB.Notifications.Insert(ctx, &notification); err != nil {
 		fmt.Println("failed to append notification:", err.Error())
 	}
 }

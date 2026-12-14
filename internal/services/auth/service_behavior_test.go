@@ -101,8 +101,8 @@ func TestSaveLogtoUserPaths(t *testing.T) {
 		u := seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "logto-existing@example.com", Password: "Password1!"})
 		u.ExtID = "logto_123"
 		u.Name = "Existing Name"
-		f := ant.Fields[models.User]()
-		if _, err := svc.DB.Ant.Users.Where(ant.Eq(&f.ID, u.ID)).Update(context.Background(), ant.Set(&f.ExtID, u.ExtID), ant.Set(&f.Name, u.Name)); err != nil {
+		f := models.Users
+		if _, err := svc.DB.Users.Where(ant.Eq(&f.ID, u.ID)).Update(context.Background(), ant.Set(&f.ExtID, u.ExtID), ant.Set(&f.Name, u.Name)); err != nil {
 			t.Fatalf("update seed user: %v", err)
 		}
 
@@ -152,7 +152,7 @@ func TestSaveLogtoUserPaths(t *testing.T) {
 	t.Run("updates existing user ext id and fills missing password", func(t *testing.T) {
 		svc := newAuthServiceForTests(t)
 		u := models.User{Email: "logto-update@example.com", Password: "", Role: models.UserRoleUser}
-		dbtest.Insert(t, &svc.DB.Ant.Users, &u)
+		dbtest.Insert(t, &svc.DB.Users, &u)
 
 		err := svc.saveLogtoUser(context.Background(), LogtoUser{UID: "logto_updated", Email: "logto-update@example.com", Name: "Updated"})
 		if err != nil {
@@ -539,7 +539,7 @@ func TestConfirmTokenLifecycle(t *testing.T) {
 func TestSaveLogtoUserGivesAnExistingUserWithoutARoleTheUserRole(t *testing.T) {
 	svc := newAuthServiceForTests(t)
 	roleless := models.User{UID: models.NewUID(), Email: "roleless@example.com", Password: "hash"}
-	if err := svc.DB.Ant.Users.Insert(context.Background(), &roleless); err != nil {
+	if err := svc.DB.Users.Insert(context.Background(), &roleless); err != nil {
 		t.Fatalf("insert user: %v", err)
 	}
 

@@ -77,8 +77,7 @@ func selectAuthenticator(rt Runtime) Authenticator {
 }
 
 func TakeUserByExtID(ctx context.Context, rt Runtime, extID string) (models.User, error) {
-	u := ant.Fields[models.User]()
-	user, err := rt.AppDB().Users.Where(ant.Eq(&u.ExtID, extID)).First(ctx)
+	user, err := rt.AppDB().Users.Where(ant.Eq(&models.Users.ExtID, extID)).First(ctx)
 	if err != nil {
 		return models.User{}, errors.New("authenticate user")
 	}

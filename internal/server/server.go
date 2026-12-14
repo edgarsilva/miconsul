@@ -404,7 +404,7 @@ func WithObjectStore(store objstore.Store) ServerOption {
 
 // AppDB returns the typed handle of the server's database.
 func (s *Server) AppDB() *database.AppDB {
-	return s.DB.Ant
+	return s.DB.AppDB
 }
 
 // AppEnv returns the active application environment configuration.

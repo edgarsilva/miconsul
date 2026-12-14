@@ -59,7 +59,7 @@ func TestAttachProfilePic(t *testing.T) {
 				t.Fatalf("attachProfilePic: %v", err)
 			}
 
-			assets, err := svc.DB.Ant.Assets.Where().All(c.Context())
+			assets, err := svc.DB.Assets.Where().All(c.Context())
 			if err != nil || len(assets) != 1 {
 				t.Fatalf("assets = %d, %v, want one row", len(assets), err)
 			}
@@ -150,7 +150,7 @@ func TestAttachProfilePicWithoutUploadKeepsTheCurrentPicture(t *testing.T) {
 		t.Fatalf("ProfilePic = %q, %v, want old.png and no error", got, err)
 	}
 
-	assets, err := svc.DB.Ant.Assets.Where().All(t.Context())
+	assets, err := svc.DB.Assets.Where().All(t.Context())
 	if err != nil || len(assets) != 0 {
 		t.Fatalf("assets = %d, %v, want none", len(assets), err)
 	}
@@ -178,7 +178,7 @@ func TestAttachProfilePicRollsBackTheAssetWhenTheClinicIsMissing(t *testing.T) {
 		}
 	})
 
-	rows, err := svc.DB.Ant.Assets.Where().All(t.Context())
+	rows, err := svc.DB.Assets.Where().All(t.Context())
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("assets = %d, %v, want none after the rollback", len(rows), err)
 	}
@@ -203,7 +203,7 @@ func TestAttachProfilePicRollsBackTheAssetWhenTheClinicIsDeleted(t *testing.T) {
 		}
 	})
 
-	rows, err := svc.DB.Ant.Assets.Where().All(t.Context())
+	rows, err := svc.DB.Assets.Where().All(t.Context())
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("assets = %d, %v, want none after the rollback", len(rows), err)
 	}

@@ -43,8 +43,8 @@ func (s service) TakePatientByUIDAndUserID(ctx context.Context, userID uint, pat
 		return models.Patient{}, ErrIDRequired
 	}
 
-	p := ant.Fields[models.Patient]()
-	patient, err := s.DB.Ant.Patients.
+	p := models.Patients
+	patient, err := s.DB.Patients.
 		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID)).
 		First(ctx)
 	if err != nil {
@@ -59,8 +59,8 @@ func (s service) TakePatientByUIDAndUserID(ctx context.Context, userID uint, pat
 func (s service) FindPatientsBySearchTerm(ctx context.Context, cu models.User, searchTerm string, limit int) ([]models.Patient, error) {
 	searchTerm = strings.TrimSpace(searchTerm)
 
-	p := ant.Fields[models.Patient]()
-	rows, err := s.DB.Ant.Patients.
+	p := models.Patients
+	rows, err := s.DB.Patients.
 		Where(ant.Eq(&p.UserID, cu.ID)).
 		Scope(p.Matching(searchTerm)).
 		When(searchTerm == "", func(q *ant.Query[models.Patient]) *ant.Query[models.Patient] {
@@ -94,7 +94,7 @@ func (s service) FindLastAppointmentsByPatient(ctx context.Context, userID uint,
 		patientIDs[i] = patient.ID
 	}
 
-	a := ant.Fields[models.Appointment]()
+	a := models.Appointments
 	latest := ant.SQLCond(
 		`? = (
 			SELECT MAX(latest.booked_at) FROM appointments AS latest
@@ -105,7 +105,7 @@ func (s service) FindLastAppointmentsByPatient(ctx context.Context, userID uint,
 		)`,
 		ant.Col(&a.BookedAt),
 	)
-	rows, err := s.DB.Ant.Appointments.
+	rows, err := s.DB.Appointments.
 		Where(
 			ant.Eq(&a.UserID, userID),
 			ant.In(&a.PatientID, patientIDs...),
@@ -137,7 +137,7 @@ func (s service) CreatePatient(ctx context.Context, patient *models.Patient) err
 	}
 
 	patient.UID = models.NewUID()
-	err = s.DB.Ant.Patients.Insert(ctx, patient)
+	err = s.DB.Patients.Insert(ctx, patient)
 	if err != nil {
 		return fmt.Errorf("create patient: %w", err)
 	}
@@ -160,8 +160,8 @@ func (s service) UpdatePatientByID(ctx context.Context, userID uint, patientID s
 		return fmt.Errorf("%w: %w", ErrInvalidPatient, err)
 	}
 
-	p := ant.Fields[models.Patient]()
-	rowsAffected, err := s.DB.Ant.Patients.
+	p := models.Patients
+	rowsAffected, err := s.DB.Patients.
 		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID)).
 		Update(ctx, patientFormAssignments(patient)...)
 	if err != nil {
@@ -190,8 +190,8 @@ func (s service) DeletePatientByID(ctx context.Context, userID uint, patientID s
 		return ErrIDRequired
 	}
 
-	p := ant.Fields[models.Patient]()
-	rowsAffected, err := s.DB.Ant.Patients.
+	p := models.Patients
+	rowsAffected, err := s.DB.Patients.
 		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID)).
 		Delete(ctx)
 	if err != nil {
@@ -211,8 +211,8 @@ func (s service) ClearPatientProfilePic(ctx context.Context, userID uint, patien
 		return ErrIDRequired
 	}
 
-	p := ant.Fields[models.Patient]()
-	rowsAffected, err := s.DB.Ant.Patients.
+	p := models.Patients
+	rowsAffected, err := s.DB.Patients.
 		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID)).
 		Update(ctx, ant.Set(&p.ProfilePic, ""))
 	if err != nil {
@@ -239,8 +239,8 @@ func (s service) existsPatientByUIDAndUserID(ctx context.Context, userID uint, p
 		return false, ErrIDRequired
 	}
 
-	p := ant.Fields[models.Patient]()
-	exists, err := s.DB.Ant.Patients.
+	p := models.Patients
+	exists, err := s.DB.Patients.
 		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID)).
 		Exists(ctx)
 	if err != nil {
@@ -253,7 +253,7 @@ func (s service) existsPatientByUIDAndUserID(ctx context.Context, userID uint, p
 // patientFormAssignments returns the columns the patient form writes, zero
 // values included.
 func patientFormAssignments(patient models.Patient) []ant.Assignment {
-	p := ant.Fields[models.Patient]()
+	p := models.Patients
 
 	return []ant.Assignment{
 		ant.Set(&p.Name, patient.Name),

@@ -126,8 +126,8 @@ func TestAppendNotificationPersistsPrimaryKeyNotifiableID(t *testing.T) {
 		To:     patient.Email,
 	})
 
-	n := ant.Fields[models.Notification]()
-	notification, err := svc.DB.Ant.Notifications.
+	n := models.Notifications
+	notification, err := svc.DB.Notifications.
 		Where(ant.Eq(&n.Name, "appointment_booked"), ant.Eq(&n.To, patient.Email)).
 		OrderByDesc(&n.ID).
 		First(t.Context())
@@ -168,7 +168,7 @@ func TestNotificationSentAnyMediumUsesPrimaryKeyNotifiableID(t *testing.T) {
 		NotifiableType: "appointments",
 		UID:            models.NewUID(),
 	}
-	dbtest.Insert(t, &svc.DB.Ant.Notifications, &legacy)
+	dbtest.Insert(t, &svc.DB.Notifications, &legacy)
 
 	sent, err := svc.notificationSentAnyMedium(t.Context(), apnt, "appointment_reminder")
 	if err != nil {
