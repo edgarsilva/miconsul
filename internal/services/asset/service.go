@@ -46,12 +46,12 @@ func (s service) CanViewAsset(ctx context.Context, user models.User, asset model
 	case models.AssetOwnerClinic:
 		c := ant.Fields[models.Clinic]()
 		count, err = s.DB.Ant.Clinics.
-			Where(ant.Eq(&c.ID, asset.OwnerID), ant.Eq(&c.UserID, user.ID), ant.IsNull(&c.DeletedAt)).
+			Where(ant.Eq(&c.ID, asset.OwnerID), ant.Eq(&c.UserID, user.ID)).
 			Count(ctx)
 	case models.AssetOwnerPatient:
 		p := ant.Fields[models.Patient]()
 		count, err = s.DB.Ant.Patients.
-			Where(ant.Eq(&p.ID, asset.OwnerID), ant.Eq(&p.UserID, user.ID), ant.IsNull(&p.DeletedAt)).
+			Where(ant.Eq(&p.ID, asset.OwnerID), ant.Eq(&p.UserID, user.ID)).
 			Count(ctx)
 	case models.AssetOwnerUser:
 		if asset.OwnerID == user.ID || user.Role == models.UserRoleAdmin {

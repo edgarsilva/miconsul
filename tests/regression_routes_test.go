@@ -8,9 +8,9 @@ import (
 	"time"
 
 	"miconsul/internal/models"
-	"miconsul/internal/server/servertest"
 
-	"gorm.io/gorm"
+	"github.com/skudra-go/ant"
+	"miconsul/internal/server/servertest"
 )
 
 func TestPatchAndDeleteRoutesForPatientAndAppointment(t *testing.T) {
@@ -36,7 +36,7 @@ func TestPatchAndDeleteRoutesForPatientAndAppointment(t *testing.T) {
 			t.Fatalf("expected 204 for patient patch redirect, got %d", patchResp.StatusCode)
 		}
 
-		updated, err := gorm.G[models.Patient](h.db.GormDB()).Where("id = ?", patient.ID).Take(t.Context())
+		updated, err := h.db.Ant.Patients.Where(ant.Eq(&ant.Fields[models.Patient]().ID, patient.ID)).First(t.Context())
 		if err != nil {
 			t.Fatalf("load patched patient: %v", err)
 		}
@@ -60,7 +60,7 @@ func TestPatchAndDeleteRoutesForPatientAndAppointment(t *testing.T) {
 			t.Fatalf("expected success toast after patient delete, got %q (%s)", msg, level)
 		}
 
-		_, err = gorm.G[models.Patient](h.db.GormDB()).Where("id = ?", patient.ID).Take(t.Context())
+		_, err = h.db.Ant.Patients.Where(ant.Eq(&ant.Fields[models.Patient]().ID, patient.ID)).First(t.Context())
 		if err == nil {
 			t.Fatalf("expected deleted patient to be missing")
 		}
@@ -87,7 +87,7 @@ func TestPatchAndDeleteRoutesForPatientAndAppointment(t *testing.T) {
 			t.Fatalf("expected 204 for appointment patch redirect, got %d", patchResp.StatusCode)
 		}
 
-		updated, err := gorm.G[models.Appointment](h.db.GormDB()).Where("id = ?", appt.ID).Take(t.Context())
+		updated, err := h.db.Ant.Appointments.Where(ant.Eq(&ant.Fields[models.Appointment]().ID, appt.ID)).First(t.Context())
 		if err != nil {
 			t.Fatalf("load patched appointment: %v", err)
 		}
@@ -105,7 +105,7 @@ func TestPatchAndDeleteRoutesForPatientAndAppointment(t *testing.T) {
 			t.Fatalf("expected 204 for appointment delete redirect, got %d", delResp.StatusCode)
 		}
 
-		_, err = gorm.G[models.Appointment](h.db.GormDB()).Where("id = ?", appt.ID).Take(t.Context())
+		_, err = h.db.Ant.Appointments.Where(ant.Eq(&ant.Fields[models.Appointment]().ID, appt.ID)).First(t.Context())
 		if err == nil {
 			t.Fatalf("expected deleted appointment to be missing")
 		}

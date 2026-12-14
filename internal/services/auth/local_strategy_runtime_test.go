@@ -15,6 +15,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/golang-jwt/jwt/v5"
+	"github.com/skudra-go/ant"
 )
 
 func TestLocalStrategyAuthenticateFailures(t *testing.T) {
@@ -245,7 +246,8 @@ func TestLocalStrategySessionHydration(t *testing.T) {
 		app := newLocalStrategyTestApp(t, svc, user)
 		sessionID := signInForTest(t, app)
 
-		if err := svc.DB.Model(&models.User{}).Where("id = ?", user.ID).Update("name", "Renamed").Error; err != nil {
+		f := ant.Fields[models.User]()
+		if _, err := svc.DB.Ant.Users.Where(ant.Eq(&f.ID, user.ID)).Update(t.Context(), ant.Set(&f.Name, "Renamed")); err != nil {
 			t.Fatalf("rename user: %v", err)
 		}
 
@@ -265,7 +267,8 @@ func TestLocalStrategySessionHydration(t *testing.T) {
 		sessionID := signInForTest(t, app)
 		ageSnapshotForTest(t, svc, sessionID)
 
-		if err := svc.DB.Model(&user).Update("name", "Renamed").Error; err != nil {
+		f := ant.Fields[models.User]()
+		if _, err := svc.DB.Ant.Users.Where(ant.Eq(&f.ID, user.ID)).Update(t.Context(), ant.Set(&f.Name, "Renamed")); err != nil {
 			t.Fatalf("rename user: %v", err)
 		}
 
@@ -296,9 +299,7 @@ func TestLocalStrategySessionHydration(t *testing.T) {
 		sessionID := signInForTest(t, app)
 		ageSnapshotForTest(t, svc, sessionID)
 
-		if err := svc.DB.Unscoped().Delete(&user).Error; err != nil {
-			t.Fatalf("delete user: %v", err)
-		}
+		hardDeleteUser(t, svc, user.ID)
 
 		if resp := authenticateWithSession(t, app, sessionID); resp.StatusCode != fiber.StatusUnauthorized {
 			t.Fatalf("expected 401, got %d", resp.StatusCode)
@@ -345,12 +346,13 @@ func TestRuntimeAuthenticateAndTakeUserByExtID(t *testing.T) {
 		svc := newAuthServiceForTests(t)
 		u := seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "ext@example.com", Password: "Password1!"})
 		u.ExtID = "logto_123"
-		if err := svc.DB.Save(&u).Error; err != nil {
+		f := ant.Fields[models.User]()
+		if _, err := svc.DB.Ant.Users.Where(ant.Eq(&f.ID, u.ID)).Update(t.Context(), ant.Set(&f.ExtID, u.ExtID)); err != nil {
 			t.Fatalf("update user ext id: %v", err)
 		}
 		other := seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "ext-other@example.com", Password: "Password1!"})
 		other.ExtID = "logto_456"
-		if err := svc.DB.Save(&other).Error; err != nil {
+		if _, err := svc.DB.Ant.Users.Where(ant.Eq(&f.ID, other.ID)).Update(t.Context(), ant.Set(&f.ExtID, other.ExtID)); err != nil {
 			t.Fatalf("update other user ext id: %v", err)
 		}
 

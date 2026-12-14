@@ -13,7 +13,6 @@ import (
 	"miconsul/internal/server"
 
 	"github.com/skudra-go/ant"
-	"gorm.io/gorm"
 )
 
 func TestUserServiceDBFlows(t *testing.T) {
@@ -65,8 +64,14 @@ func TestUserServiceDBFlows(t *testing.T) {
 	})
 
 	t.Run("update user profile clears phone, keeps unsent fields and rejects a blank name", func(t *testing.T) {
-		if err := svc.DB.GormDB().Model(&models.User{}).Where("uid = ?", seededUser.UID).
-			Updates(map[string]any{"name": "Kept Name", "email": "kept@example.com", "phone": "555", "locale": "es-MX", "profile_pic": "pic.png"}).Error; err != nil {
+		u := ant.Fields[models.User]()
+		if _, err := svc.DB.Ant.Users.Where(ant.Eq(&u.UID, seededUser.UID)).Update(ctx,
+			ant.Set(&u.Name, "Kept Name"),
+			ant.Set(&u.Email, "kept@example.com"),
+			ant.Set(&u.Phone, "555"),
+			ant.Set(&u.Locale, "es-MX"),
+			ant.Set(&u.ProfilePic, "pic.png"),
+		); err != nil {
 			t.Fatalf("seed user fields: %v", err)
 		}
 
@@ -111,9 +116,7 @@ func newUserServiceForTests(t *testing.T) (service, models.User) {
 	useDiskStore(t, svc, t.TempDir())
 
 	u := models.User{Email: "user@example.com", Password: "hash", Name: "Seed User", Role: models.UserRoleUser}
-	if err := gorm.G[models.User](db.GormDB()).Create(context.Background(), &u); err != nil {
-		t.Fatalf("create seed user: %v", err)
-	}
+	dbtest.Insert(t, &db.Ant.Users, &u)
 
 	return svc, u
 }
@@ -122,13 +125,11 @@ func TestFindUsersBySearchTerm(t *testing.T) {
 	svc, _ := newUserServiceForTests(t)
 	ctx := context.Background()
 
-	for _, u := range []models.User{
+	for _, u := range []*models.User{
 		{Email: "alma@example.com", Password: "hash", Name: "Alma Rivera", Role: models.UserRoleUser},
 		{Email: "bruno@clinic.test", Password: "hash", Name: "Bruno 100%", Role: models.UserRoleUser},
 	} {
-		if err := gorm.G[models.User](svc.DB.GormDB()).Create(ctx, &u); err != nil {
-			t.Fatalf("create user: %v", err)
-		}
+		dbtest.Insert(t, &svc.DB.Ant.Users, u)
 	}
 
 	tests := []struct {
@@ -189,9 +190,7 @@ func TestUserWritesLeaveOtherUsersUntouched(t *testing.T) {
 	ctx := context.Background()
 
 	other := models.User{Email: "other@example.com", Password: "hash", Name: "Other User", ProfilePic: "other.png", Role: models.UserRoleUser}
-	if err := gorm.G[models.User](svc.DB.GormDB()).Create(ctx, &other); err != nil {
-		t.Fatalf("create other user: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Users, &other)
 
 	if _, err := svc.UpdateUserProfileByUID(ctx, seeded.UID, models.User{Name: "Renamed", Phone: "5"}); err != nil {
 		t.Fatalf("update user profile: %v", err)

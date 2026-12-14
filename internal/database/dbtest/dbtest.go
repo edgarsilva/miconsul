@@ -3,10 +3,14 @@ package dbtest
 
 import (
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"miconsul/internal/database"
 	"miconsul/internal/lib/appenv"
+	"miconsul/internal/models"
+
+	"github.com/skudra-go/ant"
 
 	lognoop "go.opentelemetry.io/otel/log/noop"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
@@ -28,4 +32,21 @@ func New(t testing.TB) *database.Database {
 	}
 
 	return db
+}
+
+// Insert stores rows through table, giving each row without one a generated UID,
+// and fails the test when the insert fails.
+func Insert[T any](t testing.TB, table *ant.Table[T], rows ...*T) {
+	t.Helper()
+
+	for _, row := range rows {
+		uid := reflect.ValueOf(row).Elem().FieldByName("UID")
+		if uid.IsValid() && uid.Kind() == reflect.String && uid.String() == "" {
+			uid.SetString(models.NewUID())
+		}
+	}
+
+	if err := table.Insert(t.Context(), rows...); err != nil {
+		t.Fatalf("insert %T: %v", rows, err)
+	}
 }

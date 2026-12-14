@@ -4,7 +4,7 @@ This file provides repo-specific guidance for coding assistants working on this 
 
 ## Project Snapshot
 
-- Stack: Go, Fiber v3, GORM, SQLite, templ, HTMX, Tailwind/DaisyUI.
+- Stack: Go, Fiber v3, Ant ORM, SQLite, templ, HTMX, Tailwind/DaisyUI.
 - App entrypoint: `cmd/app/main.go`.
 - HTTP server and middleware: `internal/server/`.
 - Routes: `internal/routes/router.go`.
@@ -52,10 +52,9 @@ This file provides repo-specific guidance for coding assistants working on this 
   - Do not prefix wrapped/internal errors with "failed to" — it is redundant in an `error` and compounds noisily across the wrap chain.
   - Reserve natural, conversational sentences (`"could not send email, please try again"`) for user-facing messages rendered to templates/HTTP responses — not internal plumbing.
   - Sentinels: `var ErrX = errors.New("lowercase message")`; compare with `errors.Is` / `errors.As`.
-  - GORM API choice: default to `gorm.G[T]`, which requires the context and returns the error. Use the classic `*gorm.DB` chain only when the query needs something `gorm.G` lacks: `func(*gorm.DB) *gorm.DB` scopes, raw `Joins`, `Pluck`, `Association` or `Save`. Start it with `s.DB.WithContext(ctx)` and end it with a checked `.Error`.
-  - Single writes run without a wrapping transaction. Writes that must succeed or fail together go in an explicit `.Transaction(...)`.
+  - Ant API: read and write through `s.DB.Ant.<Table>` with `ant.Fields[models.X]()` probes and `ant.Eq`-style conditions. Every call takes the context and returns its error; check it.
+  - Single writes run without a wrapping transaction. Writes that must succeed or fail together go in an explicit `s.DB.Ant.Tx(ctx, func(tx *database.AppDB) error { ... })`.
   - Keep transactions to the fewest, fastest writes. SQLite has one writer and a transaction holds the write lock from `BEGIN` to commit, so never upload, call a third-party service or do slow work inside one; do that first (`attachProfilePic` puts the object before its transaction) and batch large writes in chunks of a few hundred rows.
-  - Check every GORM chain's error: end it in `.Error` and check it (`if err := db...Count(&n).Error; err != nil`), or use the `gorm.G` API that returns `err`. A bare `s.DB...Count(&n)` or `Find(&x)` statement drops the error silently, and errcheck can't flag it because the chain returns `*gorm.DB`, not an `error`.
   - Discard an error with `_ =` only for best-effort work whose failure must not change the outcome; otherwise return it, or log it and tell the user.
 
 ## templ Guidance Source
@@ -88,11 +87,14 @@ Handler names don't repeat their package's name (`clinic.HandleCreate`, not `Han
 
 ## Service Method Naming
 
-Name data-access methods `<GormVerb><Model>[By<Field>]`, verb first. Exported or unexported by use.
+Name data-access methods `<Verb><Model>[By<Field>]`, verb first. Exported or unexported by use. The verbs are `Take`, `Find`, `Create`, `Update`, `Delete`, `Count` and `Exists`, each mapped to one Ant call.
 
-- `Take`: one row, the ORM's not-found error if none (`gorm.ErrRecordNotFound`, `ant.ErrNotFound`), singular model (`TakeClinicByUID`, `takeUserByEmail`).
-- `Find`: many rows, plural model (`FindPatientsBySearchTerm`).
-- `Create` / `Update` / `Save` / `Delete` / `Count`: as GORM (`CreateClinic`, `createUser`); add `By<Field>` when the method filters on a field (`UpdateClinicByID`).
+- `Take` (`First`): one row, `ant.ErrNotFound` if none, singular model (`TakeClinicByUIDAndUserID`, `TakeAppointmentByToken`, `takeUserByEmail`). `By<Field>` lists every filter field, owner included (`TakeAppointmentByUIDAndUserID` for the owner-scoped lookup, `takeAppointmentByUID` for the jobs path). A `...OrZero` suffix returns the zero model instead of the error (`takePatientOrZero`, `takeClinicOrZero`).
+- `Find` (`All`): many rows, plural model (`FindPatientsBySearchTerm`, `FindRecentClinicsByUserID`, `FindAppointmentsBy` for a filter struct); ids only when that is all it returns (`findClinicIDsBySearchTerm`).
+- `Create` (`Insert`): one new row (`CreateAppointment`, `createUser`).
+- `Update` (`Update`): writes columns of the rows a condition matches; `By<Field>` names the condition, and an aspect goes before it when the method writes only those columns (`UpdateAppointmentByID`, `UpdateAppointmentSessionByID`, `UpdateUserThemeByID`).
+- `Delete` (`Delete`, soft for models with `ant.DeletedAt`): `DeleteAppointmentByID`.
+- `Count` and `Exists`: `countUsers`, `exists<Model>By<Field>` (`existsClinicByUIDAndUserID`).
 - A domain action that is not plain CRUD keeps its domain verb (`ConfirmAppointment`, `clearUserConfirmToken`).
 - No `With` suffix. No resource-first prefix (`userFetch`); the model name follows the verb.
 - Normalizers are `normalize<Model>` (`normalizeClinic`).
@@ -102,7 +104,7 @@ Name data-access methods `<GormVerb><Model>[By<Field>]`, verb first. Exported or
 ## Data Rules
 
 - Association ids (`user_id`, `clinic_id`, `patient_id`, `owner_id`) are `NOT NULL` with no default, so the database rejects a missing one. Other columns are `NOT NULL DEFAULT ''`/`0`.
-- Models hold plain values, never pointers; the service or model validates that every association id is non-zero before writing, whichever ORM writes.
+- Models hold plain values, never pointers; the service or model validates that every association id is non-zero before writing.
 
 ## Code Rules
 

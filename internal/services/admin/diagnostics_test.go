@@ -315,9 +315,7 @@ func TestCountUsers(t *testing.T) {
 
 	for _, email := range []string{"one@example.com", "two@example.com"} {
 		user := models.User{Email: email, Password: "hash", Role: models.UserRoleUser}
-		if err := srv.DB.GormDB().Create(&user).Error; err != nil {
-			t.Fatalf("create user: %v", err)
-		}
+		dbtest.Insert(t, &srv.DB.Ant.Users, &user)
 	}
 
 	got, err = svc.countUsers(t.Context())

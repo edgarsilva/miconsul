@@ -5,7 +5,6 @@ import (
 
 	"github.com/microcosm-cc/bluemonday"
 	"github.com/skudra-go/ant"
-	"gorm.io/gorm"
 )
 
 // model: FeedEvent
@@ -13,22 +12,22 @@ type Patient struct {
 	Address
 	SocialMedia
 	ModelBase
-	ID                uint   `gorm:"primaryKey" form:"-"`
-	UID               string `gorm:"uniqueIndex;default:null;not null" form:"-"`
+	ID                uint   `form:"-"`
+	UID               string `form:"-"`
 	ExtID             string
-	Email             string         `form:"email"`
-	Phone             string         `form:"phone"`
-	Ocupation         string         `form:"ocupation"`
-	UserID            uint           `gorm:"index;default:null;not null" form:"-"`
-	Name              string         `gorm:"default:null;not null" form:"name"`
-	ProfilePic        string         `form:"profilePic"`
-	FamilyHistory     string         `form:"familyHistory"`
-	MedicalBackground string         `form:"medicalBackground"`
-	Notes             string         `form:"notes"`
-	DeletedAt         gorm.DeletedAt `form:"-"`
-	User              User           `ant:"-"`
-	Appointments      []Appointment  `ant:"-"`
-	Age               int            `form:"age"`
+	Email             string        `form:"email"`
+	Phone             string        `form:"phone"`
+	Ocupation         string        `form:"ocupation"`
+	UserID            uint          `form:"-"`
+	Name              string        `form:"name"`
+	ProfilePic        string        `form:"profilePic"`
+	FamilyHistory     string        `form:"familyHistory"`
+	MedicalBackground string        `form:"medicalBackground"`
+	Notes             string        `form:"notes"`
+	DeletedAt         ant.DeletedAt `form:"-"`
+	User              User          `ant:"-"`
+	Appointments      []Appointment `ant:"-"`
+	Age               int           `form:"age"`
 	NotificationFlags
 }
 
@@ -39,16 +38,6 @@ func (Patient) Matching(term string) func(*ant.Query[Patient]) *ant.Query[Patien
 	p := ant.Fields[Patient]()
 
 	return globalSearch[Patient](&p.UID, term)
-}
-
-func (p *Patient) BeforeCreate(tx *gorm.DB) error {
-	err := p.IsValid()
-	if err != nil {
-		return err
-	}
-
-	p.UID = NewUID()
-	return nil
 }
 
 func (p *Patient) IsValid() error {

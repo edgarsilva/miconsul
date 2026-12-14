@@ -17,8 +17,10 @@ import (
 	"miconsul/internal/models"
 
 	"github.com/skudra-go/ant"
-	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel"
 	lognoop "go.opentelemetry.io/otel/log/noop"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
@@ -151,56 +153,12 @@ func TestNewTracesQueriesWithInjectedProvider(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 
-	if err := db.Exec("SELECT 1").Error; err != nil {
+	if err := execSQL(db, "SELECT 1"); err != nil {
 		t.Fatalf("exec query: %v", err)
 	}
 
 	if len(recorder.Ended()) == 0 {
 		t.Fatal("expected a query span from the injected tracer provider")
-	}
-}
-
-func TestNewNamesQuerySpansForTheDatabaseNotTheORM(t *testing.T) {
-	recorder := tracetest.NewSpanRecorder()
-	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
-
-	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "names.sqlite")}, lognoop.NewLoggerProvider(), tp, nil)
-	if err != nil {
-		t.Fatalf("new database: %v", err)
-	}
-	defer func() { _ = db.Close() }()
-
-	if err := db.Exec("CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '')").Error; err != nil {
-		t.Fatalf("create table: %v", err)
-	}
-	if err := db.Exec("INSERT INTO things (name) VALUES ('a')").Error; err != nil {
-		t.Fatalf("insert: %v", err)
-	}
-	var count int64
-	if err := db.Table("things").Count(&count).Error; err != nil {
-		t.Fatalf("count: %v", err)
-	}
-
-	names := map[string]bool{}
-	for _, span := range recorder.Ended() {
-		names[span.Name()] = true
-		if strings.Contains(strings.ToLower(span.Name()), "gorm") {
-			t.Fatalf("span %q names the ORM", span.Name())
-		}
-		orm := ""
-		for _, attr := range span.Attributes() {
-			if string(attr.Key) == "orm.name" {
-				orm = attr.Value.AsString()
-			}
-		}
-		if orm != "gorm" {
-			t.Fatalf("span %q orm.name = %q, want gorm", span.Name(), orm)
-		}
-	}
-	for _, want := range []string{"db.query", "db.insert", "db.select"} {
-		if !names[want] {
-			t.Fatalf("expected a %s span, got %v", want, names)
-		}
 	}
 }
 
@@ -244,73 +202,13 @@ func TestNewKeepsDriverDefaultsWhenPoolLimitsUnset(t *testing.T) {
 	}
 }
 
-func TestNewStampsTimestampsInUTC(t *testing.T) {
-	mx, err := time.LoadLocation("America/Mexico_City")
-	if err != nil {
-		t.Fatalf("load location: %v", err)
-	}
-	local := time.Local
-	time.Local = mx
-	t.Cleanup(func() { time.Local = local })
-
-	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "stamps.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
-	if err != nil {
-		t.Fatalf("new database: %v", err)
-	}
-	defer func() { _ = db.Close() }()
-
-	if err := db.Exec("CREATE TABLE stamps (id INTEGER PRIMARY KEY, created_at DATETIME, updated_at DATETIME)").Error; err != nil {
-		t.Fatalf("create table: %v", err)
-	}
-	type stamp struct {
-		ID        uint
-		CreatedAt time.Time
-		UpdatedAt time.Time
-	}
-	if err := db.Table("stamps").Create(&stamp{}).Error; err != nil {
-		t.Fatalf("create stamp: %v", err)
-	}
-
-	var createdAt, updatedAt string
-	if err := db.Raw("SELECT CAST(created_at AS TEXT), CAST(updated_at AS TEXT) FROM stamps").Row().Scan(&createdAt, &updatedAt); err != nil {
-		t.Fatalf("read stamps: %v", err)
-	}
-	for _, v := range []string{createdAt, updatedAt} {
-		if !strings.HasSuffix(v, "+00:00") {
-			t.Errorf("timestamp %q is not stored in UTC", v)
-		}
-	}
-}
-
-func TestNewSkipsDefaultTransaction(t *testing.T) {
-	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "tx.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
-	if err != nil {
-		t.Fatalf("new database: %v", err)
-	}
-	defer func() { _ = db.Close() }()
-
-	if !db.Config.SkipDefaultTransaction {
-		t.Fatal("expected default transactions to be skipped")
-	}
-}
-
 func TestNewRequiresTracerProvider(t *testing.T) {
 	if _, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "x.sqlite")}, lognoop.NewLoggerProvider(), nil, nil); err == nil {
 		t.Fatal("expected nil tracer provider error")
 	}
 }
 
-func TestNewGormLoggerAndDatabaseHelpers(t *testing.T) {
-	devLogger := NewGormLogger(&appenv.Env{Environment: appenv.EnvironmentDevelopment}, lognoop.Logger{})
-	if devLogger == nil {
-		t.Fatalf("expected development logger")
-	}
-
-	prodLogger := NewGormLogger(&appenv.Env{Environment: appenv.EnvironmentProduction}, lognoop.Logger{})
-	if prodLogger == nil {
-		t.Fatalf("expected production logger")
-	}
-
+func TestDatabaseHelpers(t *testing.T) {
 	if err := ApplyMigrations(nil); err == nil {
 		t.Fatalf("expected migrations to fail for nil database")
 	}
@@ -320,11 +218,6 @@ func TestNewGormLoggerAndDatabaseHelpers(t *testing.T) {
 
 	if _, err := New(nil, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil); err == nil {
 		t.Fatalf("expected New to fail with nil env")
-	}
-
-	d := &Database{}
-	if d.GormDB() != nil {
-		t.Fatalf("expected nil gorm db for empty database wrapper")
 	}
 }
 
@@ -387,19 +280,24 @@ func TestNewMasksQueryValuesOutsideDevelopment(t *testing.T) {
 		}
 		defer func() { _ = db.Close() }()
 
-		if err := db.Exec("SELECT ?", "patient-secret").Error; err != nil {
+		if err := execSQL(db, "SELECT ?", "patient-secret"); err != nil {
 			t.Fatalf("exec query: %v", err)
 		}
 
+		var recorded []string
 		for _, span := range recorder.Ended() {
 			for _, attr := range span.Attributes() {
-				if string(attr.Key) == "db.query.text" {
-					return attr.Value.AsString()
+				key := string(attr.Key)
+				if key == "db.query.text" || strings.HasPrefix(key, "db.query.parameter.") {
+					recorded = append(recorded, attr.Value.AsString())
 				}
 			}
 		}
-		t.Fatal("no query text recorded")
-		return ""
+		if len(recorded) == 0 {
+			t.Fatal("no query text recorded")
+		}
+
+		return strings.Join(recorded, " ")
 	}
 
 	if got := run(t, &appenv.Env{}); strings.Contains(got, "patient-secret") {
@@ -420,7 +318,7 @@ func TestNewTracesAntStatementsWithTheSameSpanNames(t *testing.T) {
 	}
 	defer func() { _ = db.Close() }()
 
-	if err := db.Exec("CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '')").Error; err != nil {
+	if err := execSQL(db, "CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '')"); err != nil {
 		t.Fatalf("create table: %v", err)
 	}
 	if _, err := ant.Raw[struct{ N int }](db.Ant, "SELECT COUNT(*) AS n FROM things").All(context.Background()); err != nil {
@@ -449,7 +347,7 @@ func TestAntStdoutLoggerShowsValuesOnlyInDevelopment(t *testing.T) {
 			}
 			defer func() { _ = db.Close() }()
 
-			if err := db.Exec("CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '')").Error; err != nil {
+			if err := execSQL(db, "CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '')"); err != nil {
 				t.Fatalf("create table: %v", err)
 			}
 			if _, err := ant.Raw[struct{ N int }](db.Ant, "SELECT COUNT(*) AS n FROM things WHERE name = ?", "needle").All(context.Background()); err != nil {
@@ -498,7 +396,7 @@ func TestSetStatementLogLevelKeepsOnlyFailedStatements(t *testing.T) {
 		}
 		defer func() { _ = db.Close() }()
 
-		if err := db.Exec("CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '')").Error; err != nil {
+		if err := execSQL(db, "CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '')"); err != nil {
 			t.Fatalf("create table: %v", err)
 		}
 
@@ -519,83 +417,89 @@ func TestSetStatementLogLevelKeepsOnlyFailedStatements(t *testing.T) {
 	}
 }
 
-func TestGormAndAntNameTheSameStatementTheSame(t *testing.T) {
-	recorder := tracetest.NewSpanRecorder()
-	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+func execSQL(db *Database, query string, args ...any) error {
+	_, err := ant.Raw[struct{}](db.Ant, query, args...).Exec(context.Background())
 
-	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "same.sqlite")}, lognoop.NewLoggerProvider(), tp, nil)
+	return err
+}
+
+func TestAntStampsTimestampsInUTC(t *testing.T) {
+	mx, err := time.LoadLocation("America/Mexico_City")
 	if err != nil {
-		t.Fatalf("new database: %v", err)
+		t.Fatalf("load location: %v", err)
 	}
-	defer func() { _ = db.Close() }()
+	local := time.Local
+	time.Local = mx
+	t.Cleanup(func() { time.Local = local })
 
-	if err := db.Exec("CREATE TABLE things (id INTEGER PRIMARY KEY, name TEXT NOT NULL DEFAULT '')").Error; err != nil {
-		t.Fatalf("create table: %v", err)
-	}
-
-	statements := map[string]string{
-		"db.insert": "INSERT INTO things (name) VALUES ('a')",
-		"db.update": "UPDATE things SET name = 'b' WHERE id = 1",
-		"db.select": "SELECT COUNT(*) AS n FROM things",
-		"db.delete": "DELETE FROM things WHERE id = 1",
-		"db.query":  "PRAGMA table_info(things)",
-	}
-	namesFor := func(orm string) map[string]bool {
-		names := map[string]bool{}
-		for _, span := range recorder.Ended() {
-			for _, attr := range span.Attributes() {
-				if string(attr.Key) == "orm.name" && attr.Value.AsString() == orm {
-					names[span.Name()] = true
-				}
-			}
-		}
-
-		return names
+	db := newMigratedDB(t)
+	user := models.User{UID: models.NewUID(), Email: "stamps@example.com", Role: models.UserRoleUser}
+	if err := db.Ant.Users.Insert(t.Context(), &user); err != nil {
+		t.Fatalf("insert user: %v", err)
 	}
 
-	for _, sql := range statements {
-		if err := db.Exec(sql).Error; err != nil {
-			t.Fatalf("gorm %q: %v", sql, err)
-		}
-		if _, err := ant.Raw[struct{}](db.Ant, sql).Exec(context.Background()); err != nil {
-			t.Fatalf("ant %q: %v", sql, err)
-		}
+	sqlDB, err := db.SQLDB()
+	if err != nil {
+		t.Fatalf("open sql db: %v", err)
 	}
-
-	gormNames, antNames := namesFor("gorm"), namesFor("ant")
-	for want := range statements {
-		if !gormNames[want] || !antNames[want] {
-			t.Fatalf("%s: gorm has it %t, ant has it %t (gorm %v, ant %v)", want, gormNames[want], antNames[want], gormNames, antNames)
+	var createdAt, updatedAt string
+	if err := sqlDB.QueryRowContext(t.Context(), "SELECT CAST(created_at AS TEXT), CAST(updated_at AS TEXT) FROM users").Scan(&createdAt, &updatedAt); err != nil {
+		t.Fatalf("read stamps: %v", err)
+	}
+	for _, v := range []string{createdAt, updatedAt} {
+		if !strings.HasSuffix(v, "+00:00") {
+			t.Errorf("timestamp %q is not stored in UTC", v)
 		}
 	}
 }
 
-func TestGormNamesAStatementThatFailedBeforeItsSQLWasBuiltAfterItsOperation(t *testing.T) {
-	recorder := tracetest.NewSpanRecorder()
-	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+func TestNewFailsOnUnopenablePath(t *testing.T) {
+	env := &appenv.Env{DBPath: filepath.Join(t.TempDir(), "missing", "dir", "app.sqlite")}
 
-	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "hook.sqlite")}, lognoop.NewLoggerProvider(), tp, nil)
+	db, err := New(env, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
+	if err == nil {
+		_ = db.Close()
+		t.Fatal("New returned nil error for a path whose directory does not exist")
+	}
+}
+
+func TestNewReportsConnectionPoolMetrics(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	previous := otel.GetMeterProvider()
+	otel.SetMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))
+	t.Cleanup(func() { otel.SetMeterProvider(previous) })
+
+	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "metrics.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
 	if err != nil {
 		t.Fatalf("new database: %v", err)
 	}
 	defer func() { _ = db.Close() }()
 
-	if err := ApplyMigrationsSilent(db); err != nil {
-		t.Fatalf("apply migrations: %v", err)
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(t.Context(), &rm); err != nil {
+		t.Fatalf("collect metrics: %v", err)
 	}
 
-	if err := db.Create(&models.Clinic{UserID: 1}).Error; err == nil {
-		t.Fatal("expected the clinic without a name to fail its validation")
-	}
-
-	found := false
-	for _, span := range recorder.Ended() {
-		if span.Status().Code == codes.Error {
-			found = span.Name() == "db.insert"
-			t.Logf("error span %q", span.Name())
+	units := map[string]string{}
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			units[m.Name] = m.Unit
 		}
 	}
-	if !found {
-		t.Fatal("no error span named db.insert for the rejected clinic")
+
+	for _, name := range []string{
+		"go.sql.connections_max_open",
+		"go.sql.connections_open",
+		"go.sql.connections_in_use",
+		"go.sql.connections_idle",
+		"go.sql.connections_wait_count",
+		"go.sql.connections_wait_duration",
+	} {
+		if _, ok := units[name]; !ok {
+			t.Errorf("metric %q not reported", name)
+		}
+	}
+	if got := units["go.sql.connections_wait_duration"]; got != "nanoseconds" {
+		t.Errorf("wait duration unit = %q, want nanoseconds", got)
 	}
 }

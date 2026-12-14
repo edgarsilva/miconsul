@@ -10,7 +10,6 @@ import (
 	"miconsul/internal/lib/libtime"
 
 	"github.com/skudra-go/ant"
-	"gorm.io/gorm"
 )
 
 const DefaultTimezone = string(libtime.AmericaMexicoCity)
@@ -43,17 +42,17 @@ func (s AppointmentStatus) IsValid() bool {
 }
 
 type Appointment struct {
-	BookedAt      time.Time `gorm:"index;default:null;not null" form:"-"`
+	BookedAt      time.Time `form:"-"`
 	ViewedAt      time.Time
 	ConfirmedAt   time.Time
 	DoneAt        time.Time
 	CanceledAt    time.Time
 	PendingAt     time.Time
 	RescheduledAt time.Time
-	DeletedAt     gorm.DeletedAt
+	DeletedAt     ant.DeletedAt
 	ModelBase
-	ID            uint              `gorm:"primaryKey" form:"-"`
-	UID           string            `gorm:"uniqueIndex;default:null;not null" form:"-"`
+	ID            uint              `form:"-"`
+	UID           string            `form:"-"`
 	ExtID         string            `form:"extId"`
 	Token         string            `json:"-" form:"-"`
 	Summary       string            `form:"summary"`
@@ -62,12 +61,12 @@ type Appointment struct {
 	Notes         string            `form:"notes"`
 	Hashtags      string            `form:"hashtags"`
 	Timezone      string            `form:"timezone"`
-	UserID        uint              `gorm:"index;default:null;not null" form:"-"`
-	ClinicID      uint              `gorm:"index;default:null;not null" form:"clinicId"`
-	PatientID     uint              `gorm:"index;default:null;not null" form:"patientId"`
-	Status        AppointmentStatus `gorm:"index;default:pending;not null;type:string" form:"status"`
-	FeedEvents    []FeedEvent       `gorm:"polymorphic:FeedEventable;" ant:"-"`
-	Notifications []Notification    `gorm:"polymorphic:Notifiable;" ant:"-"`
+	UserID        uint              `form:"-"`
+	ClinicID      uint              `form:"clinicId"`
+	PatientID     uint              `form:"patientId"`
+	Status        AppointmentStatus `form:"status"`
+	FeedEvents    []FeedEvent       `ant:"-"`
+	Notifications []Notification    `ant:"-"`
 	Clinic        Clinic            `ant:"-"`
 	User          User              `ant:"-"`
 	Patient       Patient           `ant:"-"`

@@ -1,10 +1,6 @@
 // Logbook saves the purpose of storing error/info/warn logs.
 package models
 
-import (
-	"gorm.io/gorm"
-)
-
 type LogLevel string
 
 const (
@@ -15,18 +11,13 @@ const (
 )
 
 type Logbook struct {
-	ID              uint   `gorm:"primaryKey"`
-	UID             string `gorm:"uniqueIndex;default:null;not null"`
-	Log             string `gorm:"default:null;not null"`
+	ID              uint
+	UID             string
+	Log             string
 	Msg             string
 	Data            string
-	Level           LogLevel `gorm:"index;default:pending;not null;type:string" form:"-"`
-	LogbookableID   string   `gorm:"index:idx_poly_logbookable"`
-	LogbookableType string   `gorm:"index:idx_poly_logbookable"`
+	Level           LogLevel `form:"-"`
+	LogbookableID   string
+	LogbookableType string
 	ModelBase
-}
-
-func (l *Logbook) BeforeCreate(tx *gorm.DB) (err error) {
-	l.UID = NewUID()
-	return nil
 }

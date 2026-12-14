@@ -11,7 +11,6 @@ import (
 	"miconsul/internal/models"
 
 	"github.com/skudra-go/ant"
-	"gorm.io/gorm"
 )
 
 func TestAppointmentBookedInMatchesUTCStorage(t *testing.T) {
@@ -25,7 +24,7 @@ func TestAppointmentBookedInMatchesUTCStorage(t *testing.T) {
 		"start of next day":    end,
 	}
 	for name, bookedAt := range bookings {
-		createAppointment(t, db.DB, models.Appointment{BookedAt: bookedAt, Token: "tok_" + name})
+		createAppointment(t, &db.Ant.Appointments, models.Appointment{BookedAt: bookedAt, Token: "tok_" + name})
 	}
 
 	rows, err := db.Ant.Appointments.Scope(models.Appointment{}.BookedIn(libtime.TimeframeDay)).All(t.Context())
@@ -47,7 +46,7 @@ func TestAppointmentWithStatus(t *testing.T) {
 	db := dbtest.New(t)
 
 	for i, status := range []models.AppointmentStatus{models.AppointmentPending, models.AppointmentConfirmed, models.AppointmentDone, models.AppointmentCanceled} {
-		createAppointment(t, db.DB, models.Appointment{Status: status, Token: fmt.Sprintf("tok_status_%d", i)})
+		createAppointment(t, &db.Ant.Appointments, models.Appointment{Status: status, Token: fmt.Sprintf("tok_status_%d", i)})
 	}
 
 	statusesOf := func(statuses ...models.AppointmentStatus) []string {
@@ -76,18 +75,14 @@ func TestAppointmentWithStatus(t *testing.T) {
 	}
 }
 
-func createAppointment(t *testing.T, db *gorm.DB, appointment models.Appointment) {
+func createAppointment(t *testing.T, table *ant.Table[models.Appointment], appointment models.Appointment) {
 	t.Helper()
 
-	appointment.UID = models.NewUID()
 	appointment.UserID, appointment.ClinicID, appointment.PatientID = 1, 1, 1
 	if appointment.BookedAt.IsZero() {
 		appointment.BookedAt = time.Now()
 	}
-	appointment.BookedAt = appointment.BookedAt.UTC()
-	if err := gorm.G[models.Appointment](db).Create(t.Context(), &appointment); err != nil {
-		t.Fatalf("create appointment: %v", err)
-	}
+	dbtest.Insert(t, table, &appointment)
 }
 
 func TestAppointmentBookedThisPeriodScopes(t *testing.T) {
@@ -111,7 +106,7 @@ func TestAppointmentBookedThisPeriodScopes(t *testing.T) {
 		"before day":  dayStart.Add(-time.Second),
 	}
 	for name, bookedAt := range bookings {
-		createAppointment(t, db.DB, models.Appointment{BookedAt: bookedAt, Token: name})
+		createAppointment(t, &db.Ant.Appointments, models.Appointment{BookedAt: bookedAt, Token: name})
 	}
 
 	cases := map[string]struct {

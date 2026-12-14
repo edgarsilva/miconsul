@@ -18,8 +18,7 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// AppDB is the Ant handle: one table per model, running on the same
-// connection pool as GORM.
+// AppDB is the Ant handle: one table per model, running on the connection pool.
 type AppDB struct {
 	ant.Context
 	Users         ant.Table[models.User]

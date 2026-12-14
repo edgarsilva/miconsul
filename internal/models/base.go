@@ -11,7 +11,7 @@ import (
 type ModelBase struct {
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
-	fieldErrors map[string]string `gorm:"-:all"`
+	fieldErrors map[string]string
 }
 
 type Address struct {

@@ -38,7 +38,11 @@ func TestDashboardHandlers(t *testing.T) {
 func TestDashboardShowsLoadErrors(t *testing.T) {
 	h := newTestHarness(t)
 	u := h.createUser(models.UserRoleUser)
-	if err := h.db.Migrator().DropTable(&models.Appointment{}); err != nil {
+	sqlDB, err := h.db.SQLDB()
+	if err != nil {
+		t.Fatalf("open sql db: %v", err)
+	}
+	if _, err := sqlDB.ExecContext(t.Context(), "DROP TABLE appointments"); err != nil {
 		t.Fatalf("drop appointments: %v", err)
 	}
 

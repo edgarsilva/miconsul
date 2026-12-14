@@ -3,8 +3,6 @@ package models
 import (
 	"fmt"
 	"time"
-
-	"gorm.io/gorm"
 )
 
 type UserRole string
@@ -21,12 +19,12 @@ const (
 type User struct {
 	ConfirmEmailExpiresAt time.Time `json:"-" form:"-"`
 	ResetTokenExpiresAt   time.Time `json:"-" form:"-"`
-	ID                    uint      `gorm:"primaryKey" form:"-"`
-	UID                   string    `gorm:"uniqueIndex;default:null;not null" form:"-"`
+	ID                    uint      `form:"-"`
+	UID                   string    `form:"-"`
 	ExtID                 string
 	ProfilePic            string
 	Name                  string
-	Email                 string `gorm:"uniqueIndex;default:null;not null"`
+	Email                 string
 	Password              string `json:"-" form:"-"`
 	Theme                 string
 	Locale                string
@@ -34,16 +32,11 @@ type User struct {
 	ConfirmEmailToken     string `json:"-" form:"-"`
 	Phone                 string
 	Timezone              string
-	Role                  UserRole `gorm:"index;default:null;not null;type:string" form:"-"`
+	Role                  UserRole `form:"-"`
 	ModelBase
 	Clinics      []Clinic      `ant:"-"`
 	Patients     []Patient     `ant:"-"`
 	Appointments []Appointment `ant:"-"`
-}
-
-func (u *User) BeforeCreate(tx *gorm.DB) (err error) {
-	u.UID = NewUID()
-	return nil
 }
 
 func (u User) IsLoggedIn() bool {

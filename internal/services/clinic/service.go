@@ -5,13 +5,11 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"miconsul/internal/models"
 	"miconsul/internal/server"
 
 	"github.com/skudra-go/ant"
-	"gorm.io/gorm"
 )
 
 type service struct {
@@ -34,8 +32,8 @@ func NewService(s *server.Server) (service, error) {
 	}, nil
 }
 
-// TakeClinicByID returns the user's clinic with uid clinicID, or ant.ErrNotFound.
-func (s service) TakeClinicByID(ctx context.Context, userID uint, clinicID string) (models.Clinic, error) {
+// TakeClinicByUIDAndUserID returns the user's clinic with uid clinicID, or ant.ErrNotFound.
+func (s service) TakeClinicByUIDAndUserID(ctx context.Context, userID uint, clinicID string) (models.Clinic, error) {
 	clinicID = strings.TrimSpace(clinicID)
 	if clinicID == "" {
 		return models.Clinic{}, ErrIDRequired
@@ -43,7 +41,7 @@ func (s service) TakeClinicByID(ctx context.Context, userID uint, clinicID strin
 
 	c := ant.Fields[models.Clinic]()
 	clinic, err := s.DB.Ant.Clinics.
-		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID), ant.IsNull(&c.DeletedAt)).
+		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID)).
 		First(ctx)
 	if err != nil {
 		return models.Clinic{}, fmt.Errorf("take clinic: %w", err)
@@ -57,7 +55,7 @@ func (s service) FindClinicsBySearchTerm(ctx context.Context, cu models.User, se
 
 	c := ant.Fields[models.Clinic]()
 	rows, err := s.DB.Ant.Clinics.
-		Where(ant.Eq(&c.UserID, cu.ID), ant.IsNull(&c.DeletedAt)).
+		Where(ant.Eq(&c.UserID, cu.ID)).
 		Scope(c.Matching(searchTerm)).
 		When(searchTerm == "", func(q *ant.Query[models.Clinic]) *ant.Query[models.Clinic] {
 			return q.OrderByDesc(&c.CreatedAt)
@@ -115,7 +113,7 @@ func (s service) UpdateClinicByID(ctx context.Context, userID uint, clinicID str
 
 	c := ant.Fields[models.Clinic]()
 	rowsAffected, err := s.DB.Ant.Clinics.
-		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID), ant.IsNull(&c.DeletedAt)).
+		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID)).
 		Update(ctx, clinicFormAssignments(clinic)...)
 	if err != nil {
 		return fmt.Errorf("update clinic: %w", err)
@@ -124,7 +122,7 @@ func (s service) UpdateClinicByID(ctx context.Context, userID uint, clinicID str
 		return nil
 	}
 
-	exists, err := s.clinicExistsByID(ctx, userID, clinicID)
+	exists, err := s.existsClinicByUIDAndUserID(ctx, userID, clinicID)
 	if err != nil {
 		return err
 	}
@@ -144,10 +142,9 @@ func (s service) DeleteClinicByID(ctx context.Context, userID uint, clinicID str
 	}
 
 	c := ant.Fields[models.Clinic]()
-	deletedAt := gorm.DeletedAt{Time: time.Now().UTC(), Valid: true}
 	rowsAffected, err := s.DB.Ant.Clinics.
-		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID), ant.IsNull(&c.DeletedAt)).
-		Update(ctx, ant.Set(&c.DeletedAt, deletedAt))
+		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID)).
+		Delete(ctx)
 	if err != nil {
 		return fmt.Errorf("delete clinic: %w", err)
 	}
@@ -158,7 +155,7 @@ func (s service) DeleteClinicByID(ctx context.Context, userID uint, clinicID str
 	return nil
 }
 
-func (s service) clinicExistsByID(ctx context.Context, userID uint, clinicID string) (bool, error) {
+func (s service) existsClinicByUIDAndUserID(ctx context.Context, userID uint, clinicID string) (bool, error) {
 	clinicID = strings.TrimSpace(clinicID)
 	if clinicID == "" {
 		return false, ErrIDRequired
@@ -166,7 +163,7 @@ func (s service) clinicExistsByID(ctx context.Context, userID uint, clinicID str
 
 	c := ant.Fields[models.Clinic]()
 	exists, err := s.DB.Ant.Clinics.
-		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID), ant.IsNull(&c.DeletedAt)).
+		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID)).
 		Exists(ctx)
 	if err != nil {
 		return false, fmt.Errorf("check clinic exists: %w", err)

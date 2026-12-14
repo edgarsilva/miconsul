@@ -16,14 +16,15 @@ import (
 	"strings"
 	"testing"
 
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/lib/objstore/objstoretest"
 	"miconsul/internal/models"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/skudra-go/ant"
 	"go.opentelemetry.io/otel/codes"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
-	"gorm.io/gorm"
 )
 
 func TestHandleUpdateSavesClearedFields(t *testing.T) {
@@ -42,7 +43,7 @@ func TestHandleUpdateSavesClearedFields(t *testing.T) {
 	if err := svc.CreatePatient(t.Context(), &seed); err != nil {
 		t.Fatalf("seed patient: %v", err)
 	}
-	before, err := svc.TakePatientByID(t.Context(), user.ID, seed.UID)
+	before, err := svc.TakePatientByUIDAndUserID(t.Context(), user.ID, seed.UID)
 	if err != nil {
 		t.Fatalf("load seeded patient: %v", err)
 	}
@@ -62,7 +63,7 @@ func TestHandleUpdateSavesClearedFields(t *testing.T) {
 		t.Fatalf("update patient expected 204, got status=%d err=%v", resp.StatusCode, err)
 	}
 
-	saved, err := svc.TakePatientByID(t.Context(), user.ID, seed.UID)
+	saved, err := svc.TakePatientByUIDAndUserID(t.Context(), user.ID, seed.UID)
 	if err != nil {
 		t.Fatalf("reload patient: %v", err)
 	}
@@ -170,7 +171,7 @@ func TestHandleUpdateProfilePic(t *testing.T) {
 				t.Fatalf("update patient expected %d, got status=%d err=%v", wantStatus, resp.StatusCode, err)
 			}
 
-			saved, err := svc.TakePatientByID(t.Context(), user.ID, seed.UID)
+			saved, err := svc.TakePatientByUIDAndUserID(t.Context(), user.ID, seed.UID)
 			if err != nil {
 				t.Fatalf("reload patient: %v", err)
 			}
@@ -210,7 +211,7 @@ func TestUpdatePatientByIDRejectsBlankRequiredFields(t *testing.T) {
 				t.Fatalf("expected ErrInvalidPatient, got %v", err)
 			}
 
-			saved, err := svc.TakePatientByID(t.Context(), user.ID, seed.UID)
+			saved, err := svc.TakePatientByUIDAndUserID(t.Context(), user.ID, seed.UID)
 			if err != nil {
 				t.Fatalf("reload patient: %v", err)
 			}
@@ -383,9 +384,7 @@ func TestAttachPatientProfilePicKeepsThePreviousAsset(t *testing.T) {
 	if err := svc.ObjectStore.Put(t.Context(), previous.Key, strings.NewReader("old"), 3, "image/png"); err != nil {
 		t.Fatalf("write previous picture: %v", err)
 	}
-	if err := gorm.G[models.Asset](svc.DB.GormDB()).Create(t.Context(), &previous); err != nil {
-		t.Fatalf("seed previous asset: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Assets, &previous)
 	patient.ProfilePic = previous.URL()
 
 	var got string
@@ -427,7 +426,8 @@ func TestAttachPatientProfilePicKeepsThePreviousAsset(t *testing.T) {
 	}
 	_ = obj.Body.Close()
 
-	assets, err := gorm.G[models.Asset](svc.DB.GormDB()).Order("id").Find(t.Context())
+	a := ant.Fields[models.Asset]()
+	assets, err := svc.DB.Ant.Assets.OrderBy(&a.ID).All(t.Context())
 	if err != nil {
 		t.Fatalf("find assets: %v", err)
 	}
@@ -479,7 +479,7 @@ func TestHandleUpdateRejectsAnUnsupportedPicture(t *testing.T) {
 		t.Errorf("body lost the submitted phone")
 	}
 
-	saved, err := svc.TakePatientByID(t.Context(), user.ID, seed.UID)
+	saved, err := svc.TakePatientByUIDAndUserID(t.Context(), user.ID, seed.UID)
 	if err != nil {
 		t.Fatalf("reload patient: %v", err)
 	}
@@ -560,7 +560,8 @@ func TestHandlePatientPictureUploadFailureStillSaves(t *testing.T) {
 				t.Errorf("flash has no warning level")
 			}
 
-			saved, err := gorm.G[models.Patient](svc.DB.GormDB()).Where("name = ?", "Renamed").Take(t.Context())
+			pt := ant.Fields[models.Patient]()
+			saved, err := svc.DB.Ant.Patients.Where(ant.Eq(&pt.Name, "Renamed")).First(t.Context())
 			if err != nil {
 				t.Fatalf("patient was not saved: %v", err)
 			}

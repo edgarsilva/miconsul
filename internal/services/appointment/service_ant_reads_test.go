@@ -6,11 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/lib/libtime"
 	"miconsul/internal/models"
 
 	"github.com/skudra-go/ant"
-	"gorm.io/gorm"
 )
 
 func seedAppointment(t *testing.T, svc *service, user models.User, clinic models.Clinic, patient models.Patient, token string, bookedAt time.Time) models.Appointment {
@@ -27,18 +27,17 @@ func seedAppointment(t *testing.T, svc *service, user models.User, clinic models
 func TestReadsAreScopedToTheOwnersLiveRows(t *testing.T) {
 	svc, user, clinic, patient := newAppointmentServiceForTests(t)
 	ctx := context.Background()
-	gdb := svc.DB.GormDB()
 	stranger := seedBystander(t, svc, user, clinic, patient)
 	apnt := seedAppointment(t, svc, user, clinic, patient, "tok_reads", time.Now().Add(time.Hour))
 
 	t.Run("another user reads nothing", func(t *testing.T) {
-		if _, err := svc.TakeAppointmentByUID(ctx, stranger.UserID, apnt.UID); !errors.Is(err, ant.ErrNotFound) {
+		if _, err := svc.TakeAppointmentByUIDAndUserID(ctx, stranger.UserID, apnt.UID); !errors.Is(err, ant.ErrNotFound) {
 			t.Fatalf("take appointment = %v, want ant.ErrNotFound", err)
 		}
-		if _, err := svc.TakePatientByUID(ctx, stranger.UserID, patient.UID); !errors.Is(err, ant.ErrNotFound) {
+		if _, err := svc.TakePatientByUIDAndUserID(ctx, stranger.UserID, patient.UID); !errors.Is(err, ant.ErrNotFound) {
 			t.Fatalf("take patient = %v, want ant.ErrNotFound", err)
 		}
-		if _, err := svc.TakeClinicByUID(ctx, stranger.UserID, clinic.UID); !errors.Is(err, ant.ErrNotFound) {
+		if _, err := svc.TakeClinicByUIDAndUserID(ctx, stranger.UserID, clinic.UID); !errors.Is(err, ant.ErrNotFound) {
 			t.Fatalf("take clinic = %v, want ant.ErrNotFound", err)
 		}
 
@@ -90,14 +89,12 @@ func TestReadsAreScopedToTheOwnersLiveRows(t *testing.T) {
 	})
 
 	t.Run("deleted rows are left out", func(t *testing.T) {
-		loaded, err := svc.TakeAppointmentByUID(ctx, user.ID, apnt.UID)
+		loaded, err := svc.TakeAppointmentByUIDAndUserID(ctx, user.ID, apnt.UID)
 		if err != nil {
 			t.Fatalf("take appointment: %v", err)
 		}
 
-		if err := gdb.Delete(&models.Appointment{}, "uid = ?", apnt.UID).Error; err != nil {
-			t.Fatalf("delete appointment: %v", err)
-		}
+		execSQL(t, svc, "UPDATE appointments SET deleted_at = CURRENT_TIMESTAMP WHERE uid = ?", apnt.UID)
 		if _, err := svc.ConfirmAppointment(ctx, loaded); !errors.Is(err, ErrAppointmentChanged) {
 			t.Fatalf("confirm deleted appointment = %v, want ErrAppointmentChanged", err)
 		}
@@ -106,12 +103,8 @@ func TestReadsAreScopedToTheOwnersLiveRows(t *testing.T) {
 			t.Fatalf("find appointments = %d, %v, want the deleted one left out", len(found), err)
 		}
 
-		if err := gdb.Delete(&patient).Error; err != nil {
-			t.Fatalf("delete patient: %v", err)
-		}
-		if err := gdb.Delete(&clinic).Error; err != nil {
-			t.Fatalf("delete clinic: %v", err)
-		}
+		execSQL(t, svc, "UPDATE patients SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", patient.ID)
+		execSQL(t, svc, "UPDATE clinics SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", clinic.ID)
 		if rows, err := svc.FindRecentClinicsByUserID(ctx, user.ID, 10); err != nil || len(rows) != 0 {
 			t.Fatalf("recent clinics = %d, %v, want none", len(rows), err)
 		}
@@ -144,14 +137,13 @@ func TestPatientForStartPageLoadsTheLastDoneAppointment(t *testing.T) {
 	newer := seedAppointment(t, svc, user, clinic, patient, "tok_newer", time.Now().Add(-48*time.Hour))
 	pending := seedAppointment(t, svc, user, clinic, patient, "tok_pending", time.Now().Add(-24*time.Hour))
 	removed := seedAppointment(t, svc, user, clinic, patient, "tok_removed", time.Now().Add(-12*time.Hour))
+	f := ant.Fields[models.Appointment]()
 	for _, a := range []models.Appointment{older, newer, removed} {
-		if err := svc.DB.GormDB().Model(&models.Appointment{}).Where("id = ?", a.ID).Update("status", models.AppointmentDone).Error; err != nil {
+		if _, err := svc.DB.Ant.Appointments.Where(ant.Eq(&f.ID, a.ID)).Update(ctx, ant.Set(&f.Status, models.AppointmentDone)); err != nil {
 			t.Fatalf("mark done: %v", err)
 		}
 	}
-	if err := svc.DB.GormDB().Delete(&models.Appointment{}, "id = ?", removed.ID).Error; err != nil {
-		t.Fatalf("delete appointment: %v", err)
-	}
+	execSQL(t, svc, "UPDATE appointments SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", removed.ID)
 	_ = pending
 
 	got, err := svc.PatientForStartPage(ctx, user.ID, patient.ID)
@@ -162,9 +154,7 @@ func TestPatientForStartPageLoadsTheLastDoneAppointment(t *testing.T) {
 	if _, err := svc.PatientForStartPage(ctx, stranger.UserID, patient.ID); !errors.Is(err, ant.ErrNotFound) {
 		t.Fatalf("start page for another user = %v, want ant.ErrNotFound", err)
 	}
-	if err := svc.DB.GormDB().Delete(&patient).Error; err != nil {
-		t.Fatalf("delete patient: %v", err)
-	}
+	execSQL(t, svc, "UPDATE patients SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", patient.ID)
 	if _, err := svc.PatientForStartPage(ctx, user.ID, patient.ID); !errors.Is(err, ant.ErrNotFound) {
 		t.Fatalf("start page for a deleted patient = %v, want ant.ErrNotFound", err)
 	}
@@ -182,9 +172,7 @@ func TestReminderQueriesRespectBoundariesStatusesAndOwners(t *testing.T) {
 	inside := seedAppointment(t, svc, user, clinic, patient, "tok_inside", now.Add(time.Hour))
 	afterEnd := seedAppointment(t, svc, user, clinic, patient, "tok_after_end", end.Add(time.Second))
 	removed := seedAppointment(t, svc, user, clinic, patient, "tok_removed_due", now.Add(30*time.Minute))
-	if err := svc.DB.GormDB().Delete(&models.Appointment{}, "id = ?", removed.ID).Error; err != nil {
-		t.Fatalf("delete appointment: %v", err)
-	}
+	execSQL(t, svc, "UPDATE appointments SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", removed.ID)
 
 	due, err := svc.findAppointmentsDueForReminder(ctx, now)
 	if err != nil {
@@ -198,11 +186,11 @@ func TestReminderQueriesRespectBoundariesStatusesAndOwners(t *testing.T) {
 		t.Fatalf("due appointments = %v, want only the one inside the window and the one at its end", got)
 	}
 
-	loaded, err := svc.takeAppointmentByUIDAnyUser(ctx, removed.UID)
+	loaded, err := svc.takeAppointmentByUID(ctx, removed.UID)
 	if !errors.Is(err, ant.ErrNotFound) {
 		t.Fatalf("take deleted appointment for a job = %+v, %v, want ant.ErrNotFound", loaded, err)
 	}
-	loaded, err = svc.takeAppointmentByUIDAnyUser(ctx, inside.UID)
+	loaded, err = svc.takeAppointmentByUID(ctx, inside.UID)
 	if err != nil || loaded.Patient.ID != patient.ID || loaded.Clinic.ID != clinic.ID {
 		t.Fatalf("take appointment for a job = %+v, %v, want patient and clinic loaded", loaded, err)
 	}
@@ -227,9 +215,7 @@ func TestReminderQueriesRespectBoundariesStatusesAndOwners(t *testing.T) {
 
 	notified := seedAppointment(t, svc, user, clinic, patient, "tok_other_type", now.Add(100*time.Minute))
 	otherType := models.Notification{UID: models.NewUID(), Name: "appointment_reminder", Medium: models.NotificationMediumEmail, Status: models.NotificationSent, NotifiableID: notified.NotifiableID(), NotifiableType: "patients"}
-	if err := gorm.G[models.Notification](svc.DB.GormDB()).Create(ctx, &otherType); err != nil {
-		t.Fatalf("create notification: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Notifications, &otherType)
 	unreminded, err := svc.appointmentsToRemind(ctx, []models.Appointment{notified})
 	if err != nil || len(unreminded) != 1 {
 		t.Fatalf("a patient notification with the same id left %d to remind, %v, want the appointment still due", len(unreminded), err)

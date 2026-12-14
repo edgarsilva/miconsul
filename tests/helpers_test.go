@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"miconsul/internal/database"
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/lib/appenv"
 	"miconsul/internal/lib/objstore"
 	"miconsul/internal/models"
@@ -23,7 +24,6 @@ import (
 	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 	"golang.org/x/crypto/bcrypt"
-	"gorm.io/gorm"
 )
 
 type testHarness struct {
@@ -156,9 +156,7 @@ func (h *testHarness) createUser(role models.UserRole) models.User {
 		Email: "test-" + time.Now().Format("150405.000000") + "@example.com",
 		Role:  role,
 	}
-	if err := gorm.G[models.User](h.db.GormDB()).Create(h.t.Context(), &u); err != nil {
-		h.t.Fatalf("create user fixture: %v", err)
-	}
+	dbtest.Insert(h.t, &h.db.Ant.Users, &u)
 
 	return u
 }
@@ -182,9 +180,7 @@ func (h *testHarness) createAuthUser(email, password string, role models.UserRol
 		Role:              role,
 		ConfirmEmailToken: "",
 	}
-	if err := gorm.G[models.User](h.db.GormDB()).Create(h.t.Context(), &u); err != nil {
-		h.t.Fatalf("create auth user fixture: %v", err)
-	}
+	dbtest.Insert(h.t, &h.db.Ant.Users, &u)
 
 	return u
 }
@@ -193,9 +189,7 @@ func (h *testHarness) createPatient(userID uint, name string) models.Patient {
 	h.t.Helper()
 
 	p := models.Patient{Name: name, Phone: "555-0100", Age: 30, UserID: userID}
-	if err := gorm.G[models.Patient](h.db.GormDB()).Create(h.t.Context(), &p); err != nil {
-		h.t.Fatalf("create patient fixture: %v", err)
-	}
+	dbtest.Insert(h.t, &h.db.Ant.Patients, &p)
 
 	return p
 }
@@ -204,9 +198,7 @@ func (h *testHarness) createClinic(userID uint, name string) models.Clinic {
 	h.t.Helper()
 
 	c := models.Clinic{Name: name, UserID: userID}
-	if err := gorm.G[models.Clinic](h.db.GormDB()).Create(h.t.Context(), &c); err != nil {
-		h.t.Fatalf("create clinic fixture: %v", err)
-	}
+	dbtest.Insert(h.t, &h.db.Ant.Clinics, &c)
 
 	return c
 }
@@ -215,7 +207,6 @@ func (h *testHarness) createAppointment(userID, patientID, clinicID uint) models
 	h.t.Helper()
 
 	a := models.Appointment{
-		UID:         models.NewUID(),
 		UserID:      userID,
 		PatientID:   patientID,
 		ClinicID:    clinicID,
@@ -226,9 +217,7 @@ func (h *testHarness) createAppointment(userID, patientID, clinicID uint) models
 		BookedDay:   time.Now().UTC().Day(),
 		BookedHour:  time.Now().UTC().Hour(),
 	}
-	if err := gorm.G[models.Appointment](h.db.GormDB()).Create(h.t.Context(), &a); err != nil {
-		h.t.Fatalf("create appointment fixture: %v", err)
-	}
+	dbtest.Insert(h.t, &h.db.Ant.Appointments, &a)
 
 	return a
 }

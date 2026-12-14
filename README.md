@@ -7,7 +7,7 @@ Miconsul is a patient appointment planner and notification center.
 ## Stack
 
 - Go + Fiber v3
-- SQLite + GORM
+- SQLite + Ant ORM
 - Templ + HTMX + DaisyUI/TailwindCSS
 - OpenTelemetry (traces, metrics, logs)
 

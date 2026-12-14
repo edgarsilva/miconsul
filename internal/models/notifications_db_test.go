@@ -21,10 +21,7 @@ func TestNotificationOfScope(t *testing.T) {
 		{Medium: models.NotificationMediumEmail, Name: "reminder", NotifiableID: "1", NotifiableType: "patients"},
 	}
 	for i := range seed {
-		seed[i].UID = models.NewUID()
-		if err := db.Ant.Notifications.Insert(t.Context(), &seed[i]); err != nil {
-			t.Fatalf("create notification %d: %v", i, err)
-		}
+		dbtest.Insert(t, &db.Ant.Notifications, &seed[i])
 	}
 
 	n := ant.Fields[models.Notification]()

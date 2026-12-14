@@ -14,7 +14,6 @@ import (
 	"miconsul/internal/server"
 
 	"github.com/gofiber/fiber/v3"
-	"gorm.io/gorm"
 )
 
 func TestNewServiceRequiresServer(t *testing.T) {
@@ -26,32 +25,21 @@ func TestNewServiceRequiresServer(t *testing.T) {
 func TestHandleShow(t *testing.T) {
 	svc := newAssetServiceForTests(t)
 	ctx := t.Context()
-	db := svc.DB.GormDB()
 
 	alice := models.User{Email: "alice@example.com", Password: "hash", Role: models.UserRoleUser}
 	bob := models.User{Email: "bob@example.com", Password: "hash", Role: models.UserRoleUser}
 	admin := models.User{Email: "admin@example.com", Password: "hash", Role: models.UserRoleAdmin}
-	for _, u := range []*models.User{&alice, &bob, &admin} {
-		if err := gorm.G[models.User](db).Create(ctx, u); err != nil {
-			t.Fatalf("create user: %v", err)
-		}
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Users, &alice, &bob, &admin)
 	clinic := models.Clinic{UserID: alice.ID, Name: "Alpha"}
-	if err := gorm.G[models.Clinic](db).Create(ctx, &clinic); err != nil {
-		t.Fatalf("create clinic: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Clinics, &clinic)
 	patient := models.Patient{UserID: alice.ID, Name: "Pat", Age: 30, Phone: "1"}
-	if err := gorm.G[models.Patient](db).Create(ctx, &patient); err != nil {
-		t.Fatalf("create patient: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Patients, &patient)
 
 	put := func(owner string, ownerID uint, uid string) models.Asset {
 		t.Helper()
 
 		asset := models.Asset{UID: uid, Key: owner + "s/" + uid + ".png", ContentType: "image/png", OwnerType: owner, OwnerID: ownerID}
-		if err := gorm.G[models.Asset](db).Create(ctx, &asset); err != nil {
-			t.Fatalf("create asset: %v", err)
-		}
+		dbtest.Insert(t, &svc.DB.Ant.Assets, &asset)
 		if err := svc.ObjectStore.Put(ctx, asset.Key, strings.NewReader("png-bytes"), 9, "image/png"); err != nil {
 			t.Fatalf("put object: %v", err)
 		}
@@ -63,26 +51,24 @@ func TestHandleShow(t *testing.T) {
 	put(models.AssetOwnerUser, alice.ID, "a1")
 
 	goneClinic := models.Clinic{UserID: alice.ID, Name: "Gone"}
-	if err := gorm.G[models.Clinic](db).Create(ctx, &goneClinic); err != nil {
-		t.Fatalf("create clinic: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Clinics, &goneClinic)
 	gonePatient := models.Patient{UserID: alice.ID, Name: "Gone", Age: 30, Phone: "2"}
-	if err := gorm.G[models.Patient](db).Create(ctx, &gonePatient); err != nil {
-		t.Fatalf("create patient: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Patients, &gonePatient)
 	put(models.AssetOwnerClinic, goneClinic.ID, "gonec")
 	put(models.AssetOwnerPatient, gonePatient.ID, "gonep")
-	if _, err := gorm.G[models.Clinic](db).Where("id = ?", goneClinic.ID).Delete(ctx); err != nil {
+	sqlDB, err := svc.DB.SQLDB()
+	if err != nil {
+		t.Fatalf("get sql db handle: %v", err)
+	}
+	if _, err := sqlDB.ExecContext(ctx, "UPDATE clinics SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", goneClinic.ID); err != nil {
 		t.Fatalf("delete clinic: %v", err)
 	}
-	if _, err := gorm.G[models.Patient](db).Where("id = ?", gonePatient.ID).Delete(ctx); err != nil {
+	if _, err := sqlDB.ExecContext(ctx, "UPDATE patients SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", gonePatient.ID); err != nil {
 		t.Fatalf("delete patient: %v", err)
 	}
 
 	noObject := models.Asset{UID: "c2", Key: "clinics/c2.png", ContentType: "image/png", OwnerType: models.AssetOwnerClinic, OwnerID: clinic.ID}
-	if err := gorm.G[models.Asset](db).Create(ctx, &noObject); err != nil {
-		t.Fatalf("create asset without object: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Assets, &noObject)
 	if err := svc.ObjectStore.Put(ctx, "users/a1_preview", strings.NewReader("preview"), 7, "image/png"); err != nil {
 		t.Fatalf("put preview: %v", err)
 	}

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"miconsul/internal/database"
 	"miconsul/internal/database/dbtest"
 	"miconsul/internal/lib/appenv"
 	"miconsul/internal/lib/objstore"
@@ -20,7 +21,6 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/skudra-go/ant"
-	"gorm.io/gorm"
 )
 
 func TestPatientServiceDBFlows(t *testing.T) {
@@ -28,8 +28,8 @@ func TestPatientServiceDBFlows(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("id guards", func(t *testing.T) {
-		if _, err := svc.TakePatientByID(ctx, user.ID, " "); err != ErrIDRequired {
-			t.Fatalf("expected ErrIDRequired from TakePatientByID, got %v", err)
+		if _, err := svc.TakePatientByUIDAndUserID(ctx, user.ID, " "); err != ErrIDRequired {
+			t.Fatalf("expected ErrIDRequired from TakePatientByUIDAndUserID, got %v", err)
 		}
 		if err := svc.DeletePatientByID(ctx, user.ID, " "); err != ErrIDRequired {
 			t.Fatalf("expected ErrIDRequired from DeletePatientByID, got %v", err)
@@ -45,7 +45,7 @@ func TestPatientServiceDBFlows(t *testing.T) {
 	}
 
 	t.Run("take and list patients", func(t *testing.T) {
-		got, err := svc.TakePatientByID(ctx, user.ID, base.UID)
+		got, err := svc.TakePatientByUIDAndUserID(ctx, user.ID, base.UID)
 		if err != nil || got.UID != base.UID {
 			t.Fatalf("take patient = %+v, %v, want uid %q", got, err, base.UID)
 		}
@@ -75,7 +75,7 @@ func TestPatientServiceDBFlows(t *testing.T) {
 		if err := svc.ClearPatientProfilePic(ctx, user.ID, base.UID); err != nil {
 			t.Fatalf("clear profile pic: %v", err)
 		}
-		cleared, err := svc.TakePatientByID(ctx, user.ID, base.UID)
+		cleared, err := svc.TakePatientByUIDAndUserID(ctx, user.ID, base.UID)
 		if err != nil || cleared.ProfilePic != "" || cleared.Name != "Alpha Updated" {
 			t.Fatalf("patient after clear = %+v, %v, want the pic cleared and the name kept", cleared, err)
 		}
@@ -99,23 +99,21 @@ func TestPatientServiceDBFlows(t *testing.T) {
 			t.Fatalf("create patient for exists helper: %v", err)
 		}
 
-		exists, err := svc.patientExistsByID(ctx, user.ID, p.UID)
+		exists, err := svc.existsPatientByUIDAndUserID(ctx, user.ID, p.UID)
 		if err != nil || !exists {
 			t.Fatalf("exists = %v, %v, want true", exists, err)
 		}
-		exists, err = svc.patientExistsByID(ctx, user.ID, "missing")
+		exists, err = svc.existsPatientByUIDAndUserID(ctx, user.ID, "missing")
 		if err != nil || exists {
 			t.Fatalf("missing exists = %v, %v, want false", exists, err)
 		}
-		if _, err := svc.patientExistsByID(ctx, user.ID, " "); err != ErrIDRequired {
+		if _, err := svc.existsPatientByUIDAndUserID(ctx, user.ID, " "); err != ErrIDRequired {
 			t.Fatalf("expected ErrIDRequired for blank patient id, got %v", err)
 		}
 	})
 
 	t.Run("search fails without the global_fts table", func(t *testing.T) {
-		if err := svc.DB.Exec("DROP TABLE global_fts").Error; err != nil {
-			t.Fatalf("drop global_fts: %v", err)
-		}
+		execSQL(t, svc.DB, "DROP TABLE global_fts")
 		if _, err := svc.FindPatientsBySearchTerm(ctx, user, "alpha", 10); err == nil {
 			t.Fatalf("expected FTS-backed search error without global_fts table")
 		}
@@ -164,7 +162,7 @@ func TestPatientQueriesStayWithinTheUsersOwnPatients(t *testing.T) {
 		}
 	}
 
-	if _, err := svc.TakePatientByID(ctx, user.ID, theirs.UID); !errors.Is(err, ant.ErrNotFound) {
+	if _, err := svc.TakePatientByUIDAndUserID(ctx, user.ID, theirs.UID); !errors.Is(err, ant.ErrNotFound) {
 		t.Fatalf("take another user's patient = %v, want ant.ErrNotFound", err)
 	}
 	if err := svc.UpdatePatientByID(ctx, user.ID, theirs.UID, models.Patient{Name: "Hijacked", Age: 30, Phone: "1"}); !errors.Is(err, ant.ErrNotFound) {
@@ -182,7 +180,7 @@ func TestPatientQueriesStayWithinTheUsersOwnPatients(t *testing.T) {
 		t.Fatalf("list = %v, %v, want only %q", found, err, mine.UID)
 	}
 
-	got, err := svc.TakePatientByID(ctx, other.ID, theirs.UID)
+	got, err := svc.TakePatientByUIDAndUserID(ctx, other.ID, theirs.UID)
 	if err != nil || got.Name != "Theirs" {
 		t.Fatalf("other user's patient = %+v, %v, want it untouched", got, err)
 	}
@@ -206,7 +204,7 @@ func TestDeletePatientKeepsTheRowAndHidesItFromEveryQuery(t *testing.T) {
 		t.Fatalf("stored patient = %+v, %v, want the row kept with deleted_at set", kept, err)
 	}
 
-	if _, err := svc.TakePatientByID(ctx, user.ID, patient.UID); !errors.Is(err, ant.ErrNotFound) {
+	if _, err := svc.TakePatientByUIDAndUserID(ctx, user.ID, patient.UID); !errors.Is(err, ant.ErrNotFound) {
 		t.Fatalf("take deleted patient = %v, want ant.ErrNotFound", err)
 	}
 	if err := svc.UpdatePatientByID(ctx, user.ID, patient.UID, models.Patient{Name: "Revived", Age: 30, Phone: "1"}); !errors.Is(err, ant.ErrNotFound) {
@@ -235,9 +233,7 @@ func TestFindPatientsBySearchTermRanksMatchesLimitsAndKeepsKindsApart(t *testing
 		}
 	}
 	clinic := models.Clinic{UserID: user.ID, Name: "Alma Clinic"}
-	if err := gorm.G[models.Clinic](svc.DB.GormDB()).Create(ctx, &clinic); err != nil {
-		t.Fatalf("create clinic: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Clinics, &clinic)
 
 	found, err := svc.FindPatientsBySearchTerm(ctx, user, "alma", 10)
 	if err != nil {
@@ -313,7 +309,7 @@ func TestAttachProfilePicRollsBackTheAssetWhenThePatientIsMissingOrDeleted(t *te
 			if !errors.Is(attachErr, ant.ErrNotFound) {
 				t.Fatalf("attachProfilePic = %v, want ant.ErrNotFound", attachErr)
 			}
-			assets, err := gorm.G[models.Asset](svc.DB.GormDB()).Find(t.Context())
+			assets, err := svc.DB.Ant.Assets.Where().All(t.Context())
 			if err != nil || len(assets) != 0 {
 				t.Fatalf("assets = %d, %v, want none after the rollback", len(assets), err)
 			}
@@ -337,9 +333,7 @@ func newPatientServiceForTests(t *testing.T) (service, models.User) {
 	useDiskStore(t, svc, t.TempDir())
 
 	u := models.User{Email: "patient@example.com", Password: "hash", Role: models.UserRoleUser}
-	if err := gorm.G[models.User](db.GormDB()).Create(context.Background(), &u); err != nil {
-		t.Fatalf("create user: %v", err)
-	}
+	dbtest.Insert(t, &db.Ant.Users, &u)
 
 	return svc, u
 }
@@ -347,17 +341,12 @@ func newPatientServiceForTests(t *testing.T) (service, models.User) {
 func TestFindLastAppointmentsByPatient(t *testing.T) {
 	svc, user := newPatientServiceForTests(t)
 	ctx := context.Background()
-	gdb := svc.DB.GormDB()
 
 	other := models.User{Email: "other@example.com", Password: "hash", Role: models.UserRoleUser}
-	if err := gorm.G[models.User](gdb).Create(ctx, &other); err != nil {
-		t.Fatalf("create other user: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Users, &other)
 
 	clinic := models.Clinic{UserID: user.ID, Name: "Clinic"}
-	if err := gorm.G[models.Clinic](gdb).Create(ctx, &clinic); err != nil {
-		t.Fatalf("create clinic: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Clinics, &clinic)
 
 	seen := models.Patient{UserID: user.ID, Name: "Seen", Age: 30, Phone: "111", Email: "seen@example.com"}
 	unseen := models.Patient{UserID: user.ID, Name: "Unseen", Age: 30, Phone: "222", Email: "unseen@example.com"}
@@ -381,16 +370,10 @@ func TestFindLastAppointmentsByPatient(t *testing.T) {
 	}
 	for i := range appointments {
 		appointments[i].ClinicID = clinic.ID
-		appointments[i].UID = models.NewUID()
-		appointments[i].BookedAt = appointments[i].BookedAt.UTC()
-		if err := gorm.G[models.Appointment](gdb).Create(ctx, &appointments[i]); err != nil {
-			t.Fatalf("create appointment %d: %v", i, err)
-		}
+		dbtest.Insert(t, &svc.DB.Ant.Appointments, &appointments[i])
 	}
 	deletedUID := appointments[len(appointments)-1].UID
-	if _, err := gorm.G[models.Appointment](gdb).Where("uid = ?", deletedUID).Delete(ctx); err != nil {
-		t.Fatalf("soft delete appointment: %v", err)
-	}
+	execSQL(t, svc.DB, "UPDATE appointments SET deleted_at = CURRENT_TIMESTAMP WHERE uid = ?", deletedUID)
 
 	got, err := svc.FindLastAppointmentsByPatient(ctx, user.ID, []models.Patient{seen, unseen})
 	if err != nil {
@@ -436,9 +419,19 @@ func newOtherUser(t *testing.T, svc service) models.User {
 	t.Helper()
 
 	u := models.User{Email: "other-" + t.Name() + "@example.com", Password: "hash", Role: models.UserRoleUser}
-	if err := gorm.G[models.User](svc.DB.GormDB()).Create(context.Background(), &u); err != nil {
-		t.Fatalf("create other user: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Users, &u)
 
 	return u
+}
+
+func execSQL(t *testing.T, db *database.Database, query string, args ...any) {
+	t.Helper()
+
+	sqlDB, err := db.SQLDB()
+	if err != nil {
+		t.Fatalf("sql db: %v", err)
+	}
+	if _, err := sqlDB.ExecContext(context.Background(), query, args...); err != nil {
+		t.Fatalf("exec %q: %v", query, err)
+	}
 }

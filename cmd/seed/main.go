@@ -16,8 +16,6 @@ import (
 	"github.com/joho/godotenv"
 	lognoop "go.opentelemetry.io/otel/log/noop"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
-	"gorm.io/gorm"
-	gormlogger "gorm.io/gorm/logger"
 )
 
 const (
@@ -119,7 +117,6 @@ func runSeed(ctx context.Context, args []string, deps seedRuntimeDeps) error {
 	}
 
 	if !verboseSQL {
-		db.DB = db.DB.Session(&gorm.Session{Logger: gormlogger.Default.LogMode(gormlogger.Silent)})
 		db.SetStatementLogLevel(slog.LevelError)
 		deps.logStep("🔇", ansiBlue, "SQL logs suppressed (use --verbose-sql to enable)")
 	} else {

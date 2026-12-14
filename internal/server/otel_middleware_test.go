@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	"miconsul/internal/database"
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/lib/appenv"
 
 	"github.com/gofiber/fiber/v3"
@@ -36,7 +36,7 @@ func TestOtelMiddlewareServesStaticFiles(t *testing.T) {
 			CookieSecret:  "0123456789abcdef0123456789abcdef",
 			SessionDBPath: filepath.Join(t.TempDir(), "session.sqlite3"),
 		},
-		DB: &database.Database{DB: openTestDB(t)},
+		DB: dbtest.New(t),
 	}
 	setupSessionStore(s)
 	setupFiberApp(s)
@@ -118,7 +118,7 @@ func TestOtelMiddlewareRecordsHTTPMetrics(t *testing.T) {
 			CookieSecret:  "0123456789abcdef0123456789abcdef",
 			SessionDBPath: filepath.Join(t.TempDir(), "session.sqlite3"),
 		},
-		DB: &database.Database{DB: openTestDB(t)},
+		DB: dbtest.New(t),
 	}
 	setupSessionStore(s)
 	setupFiberApp(s)

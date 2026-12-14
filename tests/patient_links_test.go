@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"miconsul/internal/models"
+
+	"github.com/skudra-go/ant"
 )
 
 // newPatientLinkAppointment seeds an appointment with a patient link token.
@@ -20,8 +22,8 @@ func newPatientLinkAppointment(t *testing.T, h *testHarness, bookedAt time.Time)
 	a := h.createAppointment(u.ID, p.ID, c.ID)
 	a.Token = rand.Text()
 	a.BookedAt = bookedAt.UTC()
-	if err := h.db.GormDB().Model(&models.Appointment{}).Where("id = ?", a.ID).
-		Updates(map[string]any{"token": a.Token, "booked_at": a.BookedAt}).Error; err != nil {
+	if _, err := h.db.Ant.Appointments.Where(ant.Eq(&ant.Fields[models.Appointment]().ID, a.ID)).
+		Update(t.Context(), ant.Set(&ant.Fields[models.Appointment]().Token, a.Token), ant.Set(&ant.Fields[models.Appointment]().BookedAt, a.BookedAt)); err != nil {
 		t.Fatalf("set appointment token: %v", err)
 	}
 
@@ -31,8 +33,8 @@ func newPatientLinkAppointment(t *testing.T, h *testHarness, bookedAt time.Time)
 func appointmentStatus(t *testing.T, h *testHarness, id uint) models.AppointmentStatus {
 	t.Helper()
 
-	var a models.Appointment
-	if err := h.db.GormDB().Select("status").Where("id = ?", id).Take(&a).Error; err != nil {
+	a, err := h.db.Ant.Appointments.Where(ant.Eq(&ant.Fields[models.Appointment]().ID, id)).First(t.Context())
+	if err != nil {
 		t.Fatalf("load appointment: %v", err)
 	}
 
@@ -87,7 +89,7 @@ func TestDoctorAppointmentRoutesStillRequireLogin(t *testing.T) {
 func setAppointmentStatus(t *testing.T, h *testHarness, id uint, status models.AppointmentStatus) {
 	t.Helper()
 
-	if err := h.db.GormDB().Model(&models.Appointment{}).Where("id = ?", id).Update("status", status).Error; err != nil {
+	if _, err := h.db.Ant.Appointments.Where(ant.Eq(&ant.Fields[models.Appointment]().ID, id)).Update(t.Context(), ant.Set(&ant.Fields[models.Appointment]().Status, status)); err != nil {
 		t.Fatalf("set status: %v", err)
 	}
 }

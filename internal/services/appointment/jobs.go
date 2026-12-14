@@ -118,7 +118,7 @@ func (s *service) handleReminderJob(ctx context.Context, job jobs.Job) error {
 		return errors.New("appointment_id is required")
 	}
 
-	appointment, err := s.takeAppointmentByUIDAnyUser(ctx, payload.AppointmentID)
+	appointment, err := s.takeAppointmentByUID(ctx, payload.AppointmentID)
 	if errors.Is(err, ant.ErrNotFound) {
 		return nil
 	}
@@ -150,7 +150,7 @@ func (s *service) handleBookedAlertJob(ctx context.Context, job jobs.Job) error 
 		return errors.New("appointment_id is required")
 	}
 
-	appointment, err := s.takeAppointmentByUIDAnyUser(ctx, payload.AppointmentID)
+	appointment, err := s.takeAppointmentByUID(ctx, payload.AppointmentID)
 	if errors.Is(err, ant.ErrNotFound) {
 		return nil
 	}
@@ -182,7 +182,7 @@ func (s *service) handleRescheduledAlertJob(ctx context.Context, job jobs.Job) e
 		return errors.New("appointment_id is required")
 	}
 
-	appointment, err := s.takeAppointmentByUIDAnyUser(ctx, payload.AppointmentID)
+	appointment, err := s.takeAppointmentByUID(ctx, payload.AppointmentID)
 	if errors.Is(err, ant.ErrNotFound) {
 		return nil
 	}
@@ -205,10 +205,10 @@ func (s *service) handleRescheduledAlertJob(ctx context.Context, job jobs.Job) e
 	return nil
 }
 
-func (s *service) takeAppointmentByUIDAnyUser(ctx context.Context, appointmentUID string) (models.Appointment, error) {
+func (s *service) takeAppointmentByUID(ctx context.Context, appointmentUID string) (models.Appointment, error) {
 	a := ant.Fields[models.Appointment]()
 	row, err := s.DB.Ant.Appointments.
-		Where(ant.Eq(&a.UID, appointmentUID), ant.IsNull(&a.DeletedAt)).
+		Where(ant.Eq(&a.UID, appointmentUID)).
 		First(ctx)
 	if err != nil {
 		return models.Appointment{}, fmt.Errorf("take appointment: %w", err)
@@ -325,7 +325,6 @@ func (s *service) findAppointmentsDueForReminder(ctx context.Context, now time.T
 			ant.Gt(&a.BookedAt, start),
 			ant.Lte(&a.BookedAt, end),
 			ant.In(&a.Status, models.AwaitingVisitStatuses...),
-			ant.IsNull(&a.DeletedAt),
 		).
 		All(ctx)
 	if err != nil {

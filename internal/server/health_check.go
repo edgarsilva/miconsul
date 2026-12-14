@@ -27,9 +27,13 @@ func readinessProbe(srv *Server) func(c fiber.Ctx) bool {
 		ctx, cancel := context.WithTimeout(c.Context(), healthProbeTimeout)
 		defer cancel()
 
-		var probeResult int
-		err := srv.DB.WithContext(ctx).Raw("SELECT 1").Scan(&probeResult).Error
+		sqlDB, err := srv.DB.SQLDB()
 		if err != nil {
+			return false
+		}
+
+		var probeResult int
+		if err := sqlDB.QueryRowContext(ctx, "SELECT 1").Scan(&probeResult); err != nil {
 			return false
 		}
 

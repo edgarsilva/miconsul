@@ -27,23 +27,19 @@ const (
 )
 
 type Notification struct {
-	ID             uint               `gorm:"primaryKey" form:"-"`
-	UID            string             `gorm:"uniqueIndex;default:null;not null" form:"-"`
-	Medium         NotificationMedium `gorm:"index;default:null;not null;type:string" form:"-"`
-	Name           string             `gorm:"index;default:null;not null"`
+	ID             uint               `form:"-"`
+	UID            string             `form:"-"`
+	Medium         NotificationMedium `form:"-"`
+	Name           string
 	Title          string
 	Sub            string
 	Message        string
 	From           string
 	To             string
-	Status         NotificationStatus `gorm:"index;default:pending;not null;type:string" form:"-"`
-	NotifiableID   string             `gorm:"column:notifiable_id;index:poly_fevnt_idx"`
-	NotifiableType string             `gorm:"column:notifiable_type;index:poly_fevnt_idx"`
+	Status         NotificationStatus `form:"-"`
+	NotifiableID   string
+	NotifiableType string
 	ModelBase
-}
-
-func (Notification) TableName() string {
-	return "notifications"
 }
 
 // Notifiable is a record that notifications belong to.

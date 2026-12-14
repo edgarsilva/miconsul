@@ -22,9 +22,9 @@ import (
 	"github.com/gofiber/fiber/v3"
 	"github.com/gofiber/fiber/v3/middleware/session"
 	"github.com/panjf2000/ants/v2"
+	"github.com/skudra-go/ant"
 	"go.opentelemetry.io/otel/trace/noop"
 	"golang.org/x/crypto/bcrypt"
-	"gorm.io/gorm"
 )
 
 func TestAuthHandlersSigninAndAPI(t *testing.T) {
@@ -928,7 +928,8 @@ func TestAuthHandlersResetPasswordPaths(t *testing.T) {
 			t.Fatalf("expected 200 success render, got %d", resp.StatusCode)
 		}
 
-		saved, err := gorm.G[models.User](svc.DB.GormDB()).Where("email = ?", "reset@example.com").Take(context.Background())
+		u := ant.Fields[models.User]()
+		saved, err := svc.DB.Ant.Users.Where(ant.Eq(&u.Email, "reset@example.com")).First(context.Background())
 		if err != nil {
 			t.Fatalf("load user: %v", err)
 		}
@@ -1261,9 +1262,7 @@ func seedAuthUserWithOptions(t *testing.T, svc *service, opts authUserSeedOption
 		Locale:                opts.Locale,
 		Role:                  models.UserRoleUser,
 	}
-	if err := gorm.G[models.User](svc.DB.GormDB()).Create(context.Background(), &u); err != nil {
-		t.Fatalf("seed user: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Users, &u)
 
 	return u
 }

@@ -73,7 +73,7 @@ func (s service) attachProfilePic(ctx context.Context, userID uint, patient mode
 
 		p := ant.Fields[models.Patient]()
 		rowsAffected, err := tx.Patients.
-			Where(ant.Eq(&p.UID, patient.UID), ant.Eq(&p.UserID, userID), ant.IsNull(&p.DeletedAt)).
+			Where(ant.Eq(&p.UID, patient.UID), ant.Eq(&p.UserID, userID)).
 			Update(ctx, ant.Set(&p.ProfilePic, asset.URL()))
 		if err != nil {
 			return fmt.Errorf("update patient profile pic: %w", err)

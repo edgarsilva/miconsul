@@ -90,9 +90,7 @@ func TestIndexSearchToasts(t *testing.T) {
 			svc, user := newPatientServiceForTests(t)
 
 			if tt.wantStatus == fiber.StatusInternalServerError {
-				if err := svc.DB.Exec("DROP TABLE global_fts").Error; err != nil {
-					t.Fatalf("drop global_fts: %v", err)
-				}
+				execSQL(t, svc.DB, "DROP TABLE global_fts")
 			}
 
 			app := fiber.New()

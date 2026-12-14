@@ -9,11 +9,11 @@ import (
 	"strings"
 	"testing"
 
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/models"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/skudra-go/ant"
-	"gorm.io/gorm"
 )
 
 func TestPatientHandlersFlows(t *testing.T) {
@@ -135,7 +135,7 @@ func TestDeletePatientMissingIDGuardRoute(t *testing.T) {
 func TestTakePatientByIDNotFound(t *testing.T) {
 	svc, user := newPatientServiceForTests(t)
 
-	_, err := svc.TakePatientByID(t.Context(), user.ID, "missing")
+	_, err := svc.TakePatientByUIDAndUserID(t.Context(), user.ID, "missing")
 	if err == nil || !errors.Is(err, ant.ErrNotFound) {
 		t.Fatalf("expected ant not found for missing patient, got %v", err)
 	}
@@ -212,9 +212,7 @@ func TestHandleRemovePicKeepsTheAsset(t *testing.T) {
 	if err := svc.ObjectStore.Put(t.Context(), asset.Key, strings.NewReader("img"), 3, "image/png"); err != nil {
 		t.Fatalf("write picture: %v", err)
 	}
-	if err := gorm.G[models.Asset](svc.DB.GormDB()).Create(t.Context(), &asset); err != nil {
-		t.Fatalf("create asset: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Assets, &asset)
 	p := ant.Fields[models.Patient]()
 	if _, err := svc.DB.Ant.Patients.Where(ant.Eq(&p.UID, seed.UID)).Update(t.Context(), ant.Set(&p.ProfilePic, asset.URL())); err != nil {
 		t.Fatalf("attach picture: %v", err)
@@ -239,11 +237,12 @@ func TestHandleRemovePicKeepsTheAsset(t *testing.T) {
 	}
 	_ = obj.Body.Close()
 
-	count, err := gorm.G[models.Asset](svc.DB.GormDB()).Where("key = ?", asset.Key).Count(t.Context(), "*")
+	a := ant.Fields[models.Asset]()
+	count, err := svc.DB.Ant.Assets.Where(ant.Eq(&a.Key, asset.Key)).Count(t.Context())
 	if err != nil || count != 1 {
 		t.Errorf("want the asset row kept, got %d err=%v", count, err)
 	}
-	saved, err := svc.TakePatientByID(t.Context(), user.ID, seed.UID)
+	saved, err := svc.TakePatientByUIDAndUserID(t.Context(), user.ID, seed.UID)
 	if err != nil {
 		t.Fatalf("reload patient: %v", err)
 	}

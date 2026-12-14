@@ -8,10 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"miconsul/internal/database/dbtest"
 	"miconsul/internal/jobs"
 	"miconsul/internal/models"
 
-	"gorm.io/gorm"
+	"github.com/skudra-go/ant"
 )
 
 func TestSendReminderAlertExecutesWorkerPath(t *testing.T) {
@@ -125,10 +126,10 @@ func TestAppendNotificationPersistsPrimaryKeyNotifiableID(t *testing.T) {
 		To:     patient.Email,
 	})
 
-	notification, err := gorm.G[models.Notification](svc.DB.GormDB()).
-		Where("name = ?", "appointment_booked").
-		Where("`to` = ?", patient.Email).
-		Order("id desc").
+	n := ant.Fields[models.Notification]()
+	notification, err := svc.DB.Ant.Notifications.
+		Where(ant.Eq(&n.Name, "appointment_booked"), ant.Eq(&n.To, patient.Email)).
+		OrderByDesc(&n.ID).
 		First(t.Context())
 	if err != nil {
 		t.Fatalf("load notification: %v", err)
@@ -167,9 +168,7 @@ func TestNotificationSentAnyMediumUsesPrimaryKeyNotifiableID(t *testing.T) {
 		NotifiableType: "appointments",
 		UID:            models.NewUID(),
 	}
-	if err := svc.DB.WithContext(t.Context()).Create(&legacy).Error; err != nil {
-		t.Fatalf("create legacy notification: %v", err)
-	}
+	dbtest.Insert(t, &svc.DB.Ant.Notifications, &legacy)
 
 	sent, err := svc.notificationSentAnyMedium(t.Context(), apnt, "appointment_reminder")
 	if err != nil {
@@ -225,11 +224,7 @@ func TestFindAppointmentsDueForReminderSkipsVisitsNoLongerAwaited(t *testing.T) 
 func TestAlertJobsSendNothingForCanceledAppointments(t *testing.T) {
 	svc, user, clinic, patient := newAppointmentServiceForTests(t)
 
-	patient.EnableNotifications = true
-	patient.ViaEmail = true
-	if err := svc.DB.GormDB().Save(&patient).Error; err != nil {
-		t.Fatalf("enable patient notifications: %v", err)
-	}
+	enableEmailNotifications(t, svc, &patient)
 
 	runJobs := func(t *testing.T, status models.AppointmentStatus) int64 {
 		t.Helper()
@@ -312,7 +307,7 @@ func TestAppointmentsToRemindCountsOnlyRemindersSinceReschedule(t *testing.T) {
 
 	var appointments []models.Appointment
 	for _, apnt := range []models.Appointment{neverMoved, movedAfterReminder, remindedAfterMove, neverReminded} {
-		loaded, err := svc.TakeAppointmentByUID(t.Context(), user.ID, apnt.UID)
+		loaded, err := svc.TakeAppointmentByUIDAndUserID(t.Context(), user.ID, apnt.UID)
 		if err != nil {
 			t.Fatalf("load %s: %v", apnt.Token, err)
 		}
@@ -334,11 +329,7 @@ func TestAppointmentsToRemindCountsOnlyRemindersSinceReschedule(t *testing.T) {
 func TestReminderJobRemindsAgainAfterReschedule(t *testing.T) {
 	svc, user, clinic, patient := newAppointmentServiceForTests(t)
 
-	patient.EnableNotifications = true
-	patient.ViaEmail = true
-	if err := svc.DB.GormDB().Save(&patient).Error; err != nil {
-		t.Fatalf("enable patient notifications: %v", err)
-	}
+	enableEmailNotifications(t, svc, &patient)
 
 	apnt := models.Appointment{
 		UserID:    user.ID,
@@ -433,11 +424,7 @@ func TestIsDueForReminder(t *testing.T) {
 func TestRescheduledAlertJobNotifiesOncePerReschedule(t *testing.T) {
 	svc, user, clinic, patient := newAppointmentServiceForTests(t)
 
-	patient.EnableNotifications = true
-	patient.ViaEmail = true
-	if err := svc.DB.GormDB().Save(&patient).Error; err != nil {
-		t.Fatalf("enable patient notifications: %v", err)
-	}
+	enableEmailNotifications(t, svc, &patient)
 
 	apnt := models.Appointment{
 		UserID:    user.ID,
@@ -483,7 +470,7 @@ func TestRescheduledAlertJobNotifiesOncePerReschedule(t *testing.T) {
 	}
 
 	time.Sleep(20 * time.Millisecond)
-	moved, err := svc.TakeAppointmentByUID(t.Context(), user.ID, apnt.UID)
+	moved, err := svc.TakeAppointmentByUIDAndUserID(t.Context(), user.ID, apnt.UID)
 	if err != nil {
 		t.Fatalf("reload appointment: %v", err)
 	}
@@ -499,11 +486,7 @@ func TestRescheduledAlertJobNotifiesOncePerReschedule(t *testing.T) {
 func TestRescheduledAlertJobSkipsCanceledAppointments(t *testing.T) {
 	svc, user, clinic, patient := newAppointmentServiceForTests(t)
 
-	patient.EnableNotifications = true
-	patient.ViaEmail = true
-	if err := svc.DB.GormDB().Save(&patient).Error; err != nil {
-		t.Fatalf("enable patient notifications: %v", err)
-	}
+	enableEmailNotifications(t, svc, &patient)
 
 	apnt := models.Appointment{
 		UserID:    user.ID,

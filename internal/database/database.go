@@ -1,34 +1,35 @@
-// Package database provides a gorm database connection
+// Package database provides the SQLite connection pool and its Ant handle.
 package database
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
-	"log"
 	"log/slog"
 	"net/url"
-	"os"
 	"path/filepath"
 	"strings"
 	"time"
 
 	"miconsul/goose/migrations"
-	"miconsul/internal/database/telemetry"
 	"miconsul/internal/lib/appenv"
 
+	_ "github.com/mattn/go-sqlite3"
 	"github.com/pressly/goose/v3"
+	"github.com/uptrace/opentelemetry-go-extra/otelsql"
 	"go.opentelemetry.io/otel/attribute"
 	otellog "go.opentelemetry.io/otel/log"
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 	"go.opentelemetry.io/otel/trace"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
-	gormlogger "gorm.io/gorm/logger"
 )
 
+// pingTimeout bounds the connectivity check New runs after opening the pool.
+const pingTimeout = 5 * time.Second
+
+// Database is the SQLite connection pool and the Ant handle that runs on it.
 type Database struct {
-	*gorm.DB
+	pool       *sql.DB
 	Ant        *AppDB
 	otelLogger otellog.Logger
 
@@ -53,19 +54,18 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 	}
 
 	otelLogger := loggerProvider.Logger(env.AppName + ".db")
-	dbLogger := NewGormLogger(env, otelLogger)
 	dsn := sqliteDSN(env.DBPath, opts)
-	db, err := gorm.Open(sqlite.Open(dsn), &gorm.Config{
-		Logger:                 dbLogger,
-		PrepareStmt:            true,
-		SkipDefaultTransaction: true,
-		NowFunc:                nowUTC,
-	})
+	pool, err := sql.Open("sqlite3", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("database: open sqlite: %w", err)
 	}
-	if err := configurePool(db, env); err != nil {
-		return nil, err
+	configurePool(pool, env)
+
+	pingCtx, cancel := context.WithTimeout(context.Background(), pingTimeout)
+	defer cancel()
+	if err := pool.PingContext(pingCtx); err != nil {
+		_ = pool.Close()
+		return nil, fmt.Errorf("database: ping sqlite: %w", err)
 	}
 
 	var spanAttrs []attribute.KeyValue
@@ -74,14 +74,6 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 		spanAttrs = append(spanAttrs, semconv.DBNamespaceKey.String(dbName))
 	}
 
-	if err := db.Use(telemetry.NewGormTracePlugin(tracerProvider, !env.IsDevelopment(), spanAttrs...)); err != nil {
-		return nil, fmt.Errorf("database: register trace plugin: %w", err)
-	}
-
-	pool, err := db.DB()
-	if err != nil {
-		return nil, fmt.Errorf("database: get sql db handle: %w", err)
-	}
 	statementLevel := &slog.LevelVar{}
 	appDB, err := newAppDB(pool,
 		withStdoutLogger(env, statementLevel),
@@ -89,11 +81,14 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 		withOtelLogger(otelLogger),
 	)
 	if err != nil {
+		_ = pool.Close()
 		return nil, err
 	}
 
+	otelsql.ReportDBStatsMetrics(pool)
+
 	return &Database{
-		DB:         db,
+		pool:       pool,
 		Ant:        appDB,
 		otelLogger: otelLogger,
 
@@ -109,12 +104,7 @@ func (d *Database) SetStatementLogLevel(level slog.Level) {
 
 // configurePool applies the connection pool limits from env to the underlying
 // sql.DB. A zero value keeps the database/sql default for that limit.
-func configurePool(db *gorm.DB, env *appenv.Env) error {
-	sqlDB, err := db.DB()
-	if err != nil {
-		return fmt.Errorf("database: get sql db handle: %w", err)
-	}
-
+func configurePool(sqlDB *sql.DB, env *appenv.Env) {
 	if env.DBMaxOpenConns > 0 {
 		sqlDB.SetMaxOpenConns(env.DBMaxOpenConns)
 	}
@@ -127,8 +117,6 @@ func configurePool(db *gorm.DB, env *appenv.Env) error {
 	if env.DBConnMaxIdleTime > 0 {
 		sqlDB.SetConnMaxIdleTime(env.DBConnMaxIdleTime)
 	}
-
-	return nil
 }
 
 // sqliteDSN returns the SQLite connection string for dbPath. Default pragmas
@@ -180,29 +168,16 @@ func sqliteDSN(dbPath string, overrides SQLiteOptions) string {
 	return base + "?" + encoded
 }
 
-func (d *Database) GormDB() *gorm.DB {
-	if d == nil {
-		return nil
-	}
-
-	return d.DB
-}
-
-// ErrNoDatabase is returned when the Database wrapper has no GORM handle.
+// ErrNoDatabase is returned when the Database has no connection pool.
 var ErrNoDatabase = errors.New("database is not initialized")
 
-// SQLDB returns the underlying sql.DB, or ErrNoDatabase when there is none.
+// SQLDB returns the connection pool, or ErrNoDatabase when there is none.
 func (d *Database) SQLDB() (*sql.DB, error) {
-	if d == nil || d.DB == nil {
+	if d == nil || d.pool == nil {
 		return nil, ErrNoDatabase
 	}
 
-	sqlDB, err := d.DB.DB()
-	if err != nil {
-		return nil, fmt.Errorf("get sql db handle: %w", err)
-	}
-
-	return sqlDB, nil
+	return d.pool, nil
 }
 
 func (d *Database) Close() error {
@@ -265,31 +240,4 @@ func applyMigrations(database *Database, silent bool) error {
 	}
 
 	return nil
-}
-
-func NewGormLogger(env *appenv.Env, otelLogger otellog.Logger) gormlogger.Interface {
-	loglevel := gormlogger.Warn
-	hideParamValues := true
-	if env != nil && env.IsDevelopment() {
-		loglevel = gormlogger.Info
-		hideParamValues = false
-	}
-
-	baseLogger := gormlogger.New(
-		log.New(os.Stdout, "\r\n", log.LstdFlags),
-		gormlogger.Config{
-			SlowThreshold:             150 * time.Millisecond,
-			LogLevel:                  loglevel,
-			IgnoreRecordNotFoundError: true,
-			ParameterizedQueries:      hideParamValues,
-			Colorful:                  true,
-		},
-	)
-
-	return telemetry.NewGormOtelLogger(baseLogger, otelLogger).LogMode(loglevel)
-}
-
-// nowUTC is GORM's clock for CreatedAt, UpdatedAt and DeletedAt.
-func nowUTC() time.Time {
-	return time.Now().UTC()
 }

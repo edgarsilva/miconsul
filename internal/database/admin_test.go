@@ -1,32 +1,43 @@
 package database
 
 import (
-	"path/filepath"
 	"testing"
 
 	"miconsul/internal/lib/appenv"
 	"miconsul/internal/models"
 
+	"github.com/skudra-go/ant"
 	"golang.org/x/crypto/bcrypt"
-	"gorm.io/driver/sqlite"
-	"gorm.io/gorm"
 )
 
 func TestEnsureAdminUser(t *testing.T) {
+	adminCount := func(t *testing.T, db *Database) int64 {
+		t.Helper()
+
+		u := ant.Fields[models.User]()
+		count, err := db.Ant.Users.Where(ant.Eq(&u.Role, models.UserRoleAdmin)).Count(t.Context())
+		if err != nil {
+			t.Fatalf("count admins: %v", err)
+		}
+
+		return count
+	}
+
 	t.Run("creates admin when missing and env vars set", func(t *testing.T) {
-		db := newAdminTestDB(t)
+		db := newMigratedDB(t)
 		env := &appenv.Env{AdminUser: "admin@example.com", AdminPassword: "Password1!"}
 
 		if err := EnsureAdminUser(t.Context(), env, db); err != nil {
 			t.Fatalf("EnsureAdminUser() unexpected error: %v", err)
 		}
 
-		var user models.User
-		if err := db.Where("email = ?", "admin@example.com").Take(&user).Error; err != nil {
+		u := ant.Fields[models.User]()
+		user, err := db.Ant.Users.Where(ant.Eq(&u.Email, "admin@example.com")).First(t.Context())
+		if err != nil {
 			t.Fatalf("expected admin user to exist: %v", err)
 		}
-		if user.Role != models.UserRoleAdmin {
-			t.Fatalf("expected role admin, got %q", user.Role)
+		if user.Role != models.UserRoleAdmin || user.UID == "" {
+			t.Fatalf("admin = role %q uid %q, want role admin and a uid", user.Role, user.UID)
 		}
 		if err := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte("Password1!")); err != nil {
 			t.Fatalf("expected hashed password to match input: %v", err)
@@ -34,8 +45,9 @@ func TestEnsureAdminUser(t *testing.T) {
 	})
 
 	t.Run("does nothing when admin already exists", func(t *testing.T) {
-		db := newAdminTestDB(t)
-		if err := db.Create(&models.User{Email: "already-admin@example.com", Password: "hash", Role: models.UserRoleAdmin}).Error; err != nil {
+		db := newMigratedDB(t)
+		existing := models.User{UID: models.NewUID(), Email: "already-admin@example.com", Password: "hash", Role: models.UserRoleAdmin}
+		if err := db.Ant.Users.Insert(t.Context(), &existing); err != nil {
 			t.Fatalf("seed admin: %v", err)
 		}
 
@@ -43,44 +55,35 @@ func TestEnsureAdminUser(t *testing.T) {
 		if err := EnsureAdminUser(t.Context(), env, db); err != nil {
 			t.Fatalf("EnsureAdminUser() unexpected error: %v", err)
 		}
-
-		var count int64
-		if err := db.Model(&models.User{}).Where("role = ?", models.UserRoleAdmin).Count(&count).Error; err != nil {
-			t.Fatalf("count admins: %v", err)
-		}
-		if count != 1 {
+		if count := adminCount(t, db); count != 1 {
 			t.Fatalf("expected admin count to stay at 1, got %d", count)
 		}
 	})
 
 	t.Run("does nothing when env vars are missing", func(t *testing.T) {
-		db := newAdminTestDB(t)
-		env := &appenv.Env{}
+		db := newMigratedDB(t)
 
-		if err := EnsureAdminUser(t.Context(), env, db); err != nil {
+		if err := EnsureAdminUser(t.Context(), &appenv.Env{}, db); err != nil {
 			t.Fatalf("EnsureAdminUser() unexpected error: %v", err)
 		}
-
-		var count int64
-		if err := db.Model(&models.User{}).Where("role = ?", models.UserRoleAdmin).Count(&count).Error; err != nil {
-			t.Fatalf("count admins: %v", err)
-		}
-		if count != 0 {
+		if count := adminCount(t, db); count != 0 {
 			t.Fatalf("expected no admin created, got %d", count)
 		}
 	})
-}
 
-func newAdminTestDB(t *testing.T) *gorm.DB {
-	t.Helper()
+	t.Run("leaves a regular user with the admin email alone", func(t *testing.T) {
+		db := newMigratedDB(t)
+		regular := models.User{UID: models.NewUID(), Email: "admin@example.com", Password: "hash", Role: models.UserRoleUser}
+		if err := db.Ant.Users.Insert(t.Context(), &regular); err != nil {
+			t.Fatalf("seed regular user: %v", err)
+		}
 
-	db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "ensure_admin_test.sqlite")), &gorm.Config{})
-	if err != nil {
-		t.Fatalf("open sqlite: %v", err)
-	}
-	if err := ApplyMigrationsSilent(&Database{DB: db}); err != nil {
-		t.Fatalf("apply migrations: %v", err)
-	}
-
-	return db
+		env := &appenv.Env{AdminUser: "admin@example.com", AdminPassword: "Password1!"}
+		if err := EnsureAdminUser(t.Context(), env, db); err != nil {
+			t.Fatalf("EnsureAdminUser() unexpected error: %v", err)
+		}
+		if count := adminCount(t, db); count != 0 {
+			t.Fatalf("expected no admin created over an existing email, got %d", count)
+		}
+	})
 }
