@@ -1,9 +1,6 @@
 package models
 
-import (
-	"fmt"
-	"time"
-)
+import "time"
 
 type UserRole string
 
@@ -53,7 +50,7 @@ func (u User) Initials() string {
 }
 
 func (u User) ProfilePicPath() string {
-	return fmt.Sprintf("%s?v=%d", u.ProfilePic, time.Now().UnixNano())
+	return u.ProfilePic
 }
 
 func (u User) AvatarPic() string {
