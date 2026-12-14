@@ -2,7 +2,6 @@
 package database
 
 import (
-	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -24,8 +23,11 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-// pingTimeout bounds the connectivity check New runs after opening the pool.
+// pingTimeout is how long New waits for SQLite to answer its first ping.
 const pingTimeout = 5 * time.Second
+
+// ErrPingTimeout reports that the database did not answer a ping in time.
+var ErrPingTimeout = errors.New("database did not answer in time")
 
 // Database is the SQLite connection pool and the Ant handle that runs on it.
 type Database struct {
@@ -61,9 +63,7 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 	}
 	configurePool(pool, env)
 
-	pingCtx, cancel := context.WithTimeout(context.Background(), pingTimeout)
-	defer cancel()
-	if err := pool.PingContext(pingCtx); err != nil {
+	if err := pingWithin(pool, pingTimeout); err != nil {
 		_ = pool.Close()
 		return nil, fmt.Errorf("database: ping sqlite: %w", err)
 	}
@@ -94,6 +94,23 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 
 		statementLevel: statementLevel,
 	}, nil
+}
+
+// pingWithin pings pool and returns ErrPingTimeout when there is no answer
+// after timeout.
+func pingWithin(pool *sql.DB, timeout time.Duration) error {
+	answer := make(chan error, 1)
+	go func() { answer <- pool.Ping() }()
+
+	timer := time.NewTimer(timeout)
+	defer timer.Stop()
+
+	select {
+	case err := <-answer:
+		return err
+	case <-timer.C:
+		return fmt.Errorf("ping after %s: %w", timeout, ErrPingTimeout)
+	}
 }
 
 // SetStatementLogLevel sets the lowest level at which Ant statements are logged

@@ -503,3 +503,96 @@ func TestNewReportsConnectionPoolMetrics(t *testing.T) {
 		t.Errorf("wait duration unit = %q, want nanoseconds", got)
 	}
 }
+
+func TestPingWithinGivesUpWhileTheDriverWaitsForALock(t *testing.T) {
+	dsn := sqliteDSN(filepath.Join(t.TempDir(), "locked.sqlite"), SQLiteOptions{"_journal_mode": "DELETE", "_busy_timeout": "3000"})
+
+	holder, err := sql.Open("sqlite3", dsn)
+	if err != nil {
+		t.Fatalf("open holder pool: %v", err)
+	}
+	t.Cleanup(func() { _ = holder.Close() })
+
+	conn, err := holder.Conn(t.Context())
+	if err != nil {
+		t.Fatalf("take holder connection: %v", err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+
+	if _, err := conn.ExecContext(t.Context(), "CREATE TABLE things (id INTEGER)"); err != nil {
+		t.Fatalf("create table: %v", err)
+	}
+	if _, err := conn.ExecContext(t.Context(), "BEGIN EXCLUSIVE"); err != nil {
+		t.Fatalf("lock the database: %v", err)
+	}
+
+	pool, err := sql.Open("sqlite3", dsn)
+	if err != nil {
+		t.Fatalf("open pool: %v", err)
+	}
+	t.Cleanup(func() { _ = pool.Close() })
+
+	start := time.Now()
+	err = pingWithin(pool, 200*time.Millisecond)
+	elapsed := time.Since(start)
+
+	if !errors.Is(err, ErrPingTimeout) {
+		t.Fatalf("expected ErrPingTimeout, got %v", err)
+	}
+	if elapsed > time.Second {
+		t.Fatalf("expected pingWithin to give up near 200ms, took %s", elapsed)
+	}
+}
+
+func TestPingWithinReturnsTheDriverAnswer(t *testing.T) {
+	pool, err := sql.Open("sqlite3", sqliteDSN(filepath.Join(t.TempDir(), "free.sqlite"), nil))
+	if err != nil {
+		t.Fatalf("open pool: %v", err)
+	}
+	t.Cleanup(func() { _ = pool.Close() })
+
+	if err := pingWithin(pool, 5*time.Second); err != nil {
+		t.Fatalf("expected a free database to answer, got %v", err)
+	}
+}
+
+func TestNewGivesUpOnALockedDatabaseAfterThePingTimeout(t *testing.T) {
+	t.Parallel()
+
+	path := filepath.Join(t.TempDir(), "locked.sqlite")
+	options := SQLiteOptions{"_journal_mode": "DELETE", "_busy_timeout": "15000"}
+
+	holder, err := sql.Open("sqlite3", sqliteDSN(path, options))
+	if err != nil {
+		t.Fatalf("open holder pool: %v", err)
+	}
+	t.Cleanup(func() { _ = holder.Close() })
+
+	conn, err := holder.Conn(t.Context())
+	if err != nil {
+		t.Fatalf("take holder connection: %v", err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+
+	if _, err := conn.ExecContext(t.Context(), "CREATE TABLE things (id INTEGER)"); err != nil {
+		t.Fatalf("create table: %v", err)
+	}
+	if _, err := conn.ExecContext(t.Context(), "BEGIN EXCLUSIVE"); err != nil {
+		t.Fatalf("lock the database: %v", err)
+	}
+
+	start := time.Now()
+	db, err := New(&appenv.Env{DBPath: path}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), options)
+	elapsed := time.Since(start)
+	if err == nil {
+		_ = db.Close()
+		t.Fatal("expected New to fail on a locked database")
+	}
+
+	if !errors.Is(err, ErrPingTimeout) {
+		t.Fatalf("expected ErrPingTimeout, got %v", err)
+	}
+	if elapsed < pingTimeout || elapsed > pingTimeout+2*time.Second {
+		t.Fatalf("expected New to give up near %s, took %s", pingTimeout, elapsed)
+	}
+}
