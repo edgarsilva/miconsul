@@ -1086,3 +1086,53 @@ func TestPatientAppointmentsLinksShowTheMonth(t *testing.T) {
 		}
 	})
 }
+
+func TestAvatarComponentsRenderTheStoredPicOrInitials(t *testing.T) {
+	components := map[string]func(Avatarable) templ.Component{
+		"CmpAvatar":      func(a Avatarable) templ.Component { return CmpAvatar(a) },
+		"CmpLargeAvatar": CmpLargeAvatar,
+	}
+
+	cases := []struct {
+		name     string
+		pic      string
+		wantSrc  string
+		wantText string
+	}{
+		{name: "no picture", wantText: ">SA<"},
+		{name: "asset path", pic: "/assets/user_01abc.png", wantSrc: "/assets/user_01abc.png"},
+		{name: "external url with a query", pic: "https://api.dicebear.com/8.x/avataaars-neutral/svg?seed=sara@example.com", wantSrc: "https://api.dicebear.com/8.x/avataaars-neutral/svg?seed=sara@example.com"},
+	}
+
+	for component, render := range components {
+		for _, tc := range cases {
+			t.Run(component+"/"+tc.name, func(t *testing.T) {
+				user := models.User{Name: "Sara Admin", ProfilePic: tc.pic}
+
+				var first, second strings.Builder
+				if err := render(user).Render(context.Background(), &first); err != nil {
+					t.Fatalf("render avatar: %v", err)
+				}
+				if err := render(user).Render(context.Background(), &second); err != nil {
+					t.Fatalf("render avatar again: %v", err)
+				}
+
+				html := first.String()
+				if tc.wantSrc == "" {
+					if strings.Contains(html, "<img") {
+						t.Fatalf("expected no image without a picture, got %s", html)
+					}
+					if !strings.Contains(html, tc.wantText) {
+						t.Fatalf("expected the initials placeholder, got %s", html)
+					}
+				} else if !strings.Contains(html, `src="`+tc.wantSrc+`"`) {
+					t.Fatalf("expected the stored pic %q as the image source, got %s", tc.wantSrc, html)
+				}
+
+				if html != second.String() {
+					t.Fatalf("expected identical markup on every render:\n%s\n%s", html, second.String())
+				}
+			})
+		}
+	}
+}

@@ -64,8 +64,8 @@ func TestUserServiceDBFlows(t *testing.T) {
 	})
 
 	t.Run("update user profile clears phone, keeps unsent fields and rejects a blank name", func(t *testing.T) {
-		u := ant.Fields[models.User]()
-		if _, err := svc.DB.Ant.Users.Where(ant.Eq(&u.UID, seededUser.UID)).Update(ctx,
+		u := models.Users
+		if _, err := svc.DB.Users.Where(ant.Eq(&u.UID, seededUser.UID)).Update(ctx,
 			ant.Set(&u.Name, "Kept Name"),
 			ant.Set(&u.Email, "kept@example.com"),
 			ant.Set(&u.Phone, "555"),
@@ -97,6 +97,15 @@ func TestUserServiceDBFlows(t *testing.T) {
 		if updated.Email != "kept@example.com" {
 			t.Fatalf("expected email to stay when empty (login identity), got %q", updated.Email)
 		}
+		if updated.Locale != "es-MX" {
+			t.Fatalf("expected locale to stay when unsent, got %q", updated.Locale)
+		}
+	})
+
+	t.Run("remove profile pic requires a uid", func(t *testing.T) {
+		if _, err := svc.RemoveProfilePicByUID(ctx, "  "); !errors.Is(err, ErrIDRequired) {
+			t.Fatalf("remove profile pic without a uid = %v, want ErrIDRequired", err)
+		}
 	})
 }
 
@@ -116,7 +125,7 @@ func newUserServiceForTests(t *testing.T) (service, models.User) {
 	useDiskStore(t, svc, t.TempDir())
 
 	u := models.User{Email: "user@example.com", Password: "hash", Name: "Seed User", Role: models.UserRoleUser}
-	dbtest.Insert(t, &db.Ant.Users, &u)
+	dbtest.Insert(t, &db.Users, &u)
 
 	return svc, u
 }
@@ -129,7 +138,7 @@ func TestFindUsersBySearchTerm(t *testing.T) {
 		{Email: "alma@example.com", Password: "hash", Name: "Alma Rivera", Role: models.UserRoleUser},
 		{Email: "bruno@clinic.test", Password: "hash", Name: "Bruno 100%", Role: models.UserRoleUser},
 	} {
-		dbtest.Insert(t, &svc.DB.Ant.Users, u)
+		dbtest.Insert(t, &svc.DB.Users, u)
 	}
 
 	tests := []struct {
@@ -190,7 +199,7 @@ func TestUserWritesLeaveOtherUsersUntouched(t *testing.T) {
 	ctx := context.Background()
 
 	other := models.User{Email: "other@example.com", Password: "hash", Name: "Other User", ProfilePic: "other.png", Role: models.UserRoleUser}
-	dbtest.Insert(t, &svc.DB.Ant.Users, &other)
+	dbtest.Insert(t, &svc.DB.Users, &other)
 
 	if _, err := svc.UpdateUserProfileByUID(ctx, seeded.UID, models.User{Name: "Renamed", Phone: "5"}); err != nil {
 		t.Fatalf("update user profile: %v", err)

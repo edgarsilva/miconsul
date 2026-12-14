@@ -18,7 +18,7 @@ func seedBystander(t *testing.T, svc *service, user models.User, clinic models.C
 	t.Helper()
 
 	other := models.User{Email: "bystander@example.com", Password: "hash", Role: models.UserRoleUser}
-	dbtest.Insert(t, &svc.DB.Ant.Users, &other)
+	dbtest.Insert(t, &svc.DB.Users, &other)
 
 	bystander := models.Appointment{UserID: other.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(3 * time.Hour), Token: "tok_bystander"}
 	if err := svc.CreateAppointment(t.Context(), &bystander); err != nil {
@@ -101,8 +101,7 @@ func TestAppointmentWritesAreScopedToTheOwnersLiveRows(t *testing.T) {
 			t.Fatalf("take deleted appointment by token = %v, want ant.ErrNotFound", err)
 		}
 
-		f := ant.Fields[models.Appointment]()
-		rows, err := svc.DB.Ant.Appointments.OnlyDeleted().Where(ant.Eq(&f.UID, apnt.UID)).Count(ctx)
+		rows, err := svc.DB.Appointments.OnlyDeleted().Where(ant.Eq(&models.Appointments.UID, apnt.UID)).Count(ctx)
 		if err != nil || rows != 1 {
 			t.Fatalf("deleted appointment rows = %d, %v, want the row kept with deleted_at set", rows, err)
 		}
@@ -155,9 +154,9 @@ func TestFindAppointmentsBySearchMatchesPatientOrClinic(t *testing.T) {
 	ctx := context.Background()
 
 	zebra := models.Patient{UserID: user.ID, Name: "Zebrina Quill", Age: 30, Phone: "556", Email: "z@example.com"}
-	dbtest.Insert(t, &svc.DB.Ant.Patients, &zebra)
+	dbtest.Insert(t, &svc.DB.Patients, &zebra)
 	quokka := models.Clinic{UserID: user.ID, Name: "Quokka Clinic", Email: "q@example.com", Phone: "124"}
-	dbtest.Insert(t, &svc.DB.Ant.Clinics, &quokka)
+	dbtest.Insert(t, &svc.DB.Clinics, &quokka)
 
 	byPatient := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: zebra.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_by_patient"}
 	byClinic := models.Appointment{UserID: user.ID, ClinicID: quokka.ID, PatientID: patient.ID, BookedAt: time.Now().Add(2 * time.Hour), Token: "tok_by_clinic"}
@@ -187,7 +186,7 @@ func TestFindAppointmentsBySearchMatchesPatientOrClinic(t *testing.T) {
 	}
 
 	foreign := models.User{Email: "foreign-search@example.com", Password: "hash", Role: models.UserRoleUser}
-	dbtest.Insert(t, &svc.DB.Ant.Users, &foreign)
+	dbtest.Insert(t, &svc.DB.Users, &foreign)
 	found, err = svc.FindAppointmentsBy(ctx, foreign.ID, appointmentFilter{Timeframe: libtime.TimeframeMonth, SearchTerm: "Zebrin"})
 	if err != nil || len(found) != 0 {
 		t.Fatalf("another user's search = %d, %v, want none", len(found), err)
@@ -317,8 +316,7 @@ func TestInsertedRowsGetUIDs(t *testing.T) {
 	svc.appendNotification(ctx, apnt, models.Notification{Name: "appointment_booked", Medium: models.NotificationMediumEmail, Status: models.NotificationSent})
 	svc.appendNotification(ctx, apnt, models.Notification{Name: "appointment_booked", Medium: models.NotificationMediumEmail, Status: models.NotificationSent})
 
-	n := ant.Fields[models.Notification]()
-	notifications, err := svc.DB.Ant.Notifications.Where(ant.Eq(&n.NotifiableType, "appointments")).All(ctx)
+	notifications, err := svc.DB.Notifications.Where(ant.Eq(&models.Notifications.NotifiableType, "appointments")).All(ctx)
 	if err != nil || len(notifications) != 2 {
 		t.Fatalf("notifications = %d, %v, want two", len(notifications), err)
 	}
@@ -337,8 +335,7 @@ func TestInsertedRowsGetUIDs(t *testing.T) {
 		t.Fatalf("request date change: %v", err)
 	}
 
-	f := ant.Fields[models.FeedEvent]()
-	events, err := svc.DB.Ant.FeedEvents.Where(ant.Eq(&f.FeedEventableID, apnt.UID)).All(ctx)
+	events, err := svc.DB.FeedEvents.Where(ant.Eq(&models.FeedEvents.FeedEventableID, apnt.UID)).All(ctx)
 	if err != nil || len(events) < 3 {
 		t.Fatalf("feed events = %d, %v, want created, updated and changed", len(events), err)
 	}
@@ -368,7 +365,7 @@ func TestCreateAppointmentRequiresUserClinicAndPatient(t *testing.T) {
 		}
 	}
 
-	count, err := svc.DB.Ant.Appointments.Where().Count(ctx)
+	count, err := svc.DB.Appointments.Where().Count(ctx)
 	if err != nil || count != 0 {
 		t.Fatalf("appointments after rejected creates = %d, %v, want none", count, err)
 	}
@@ -390,8 +387,8 @@ func TestTakeAppointmentByTokenToleratesAMissingUser(t *testing.T) {
 func countNotifications(t testing.TB, svc *service, owner models.Notifiable, name string) int64 {
 	t.Helper()
 
-	n := ant.Fields[models.Notification]()
-	count, err := svc.DB.Ant.Notifications.
+	n := models.Notifications
+	count, err := svc.DB.Notifications.
 		Scope(n.Of(owner)).
 		When(name != "", func(q *ant.Query[models.Notification]) *ant.Query[models.Notification] {
 			return q.Where(ant.Eq(&n.Name, name))

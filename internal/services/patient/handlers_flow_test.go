@@ -212,9 +212,9 @@ func TestHandleRemovePicKeepsTheAsset(t *testing.T) {
 	if err := svc.ObjectStore.Put(t.Context(), asset.Key, strings.NewReader("img"), 3, "image/png"); err != nil {
 		t.Fatalf("write picture: %v", err)
 	}
-	dbtest.Insert(t, &svc.DB.Ant.Assets, &asset)
-	p := ant.Fields[models.Patient]()
-	if _, err := svc.DB.Ant.Patients.Where(ant.Eq(&p.UID, seed.UID)).Update(t.Context(), ant.Set(&p.ProfilePic, asset.URL())); err != nil {
+	dbtest.Insert(t, &svc.DB.Assets, &asset)
+	p := models.Patients
+	if _, err := svc.DB.Patients.Where(ant.Eq(&p.UID, seed.UID)).Update(t.Context(), ant.Set(&p.ProfilePic, asset.URL())); err != nil {
 		t.Fatalf("attach picture: %v", err)
 	}
 
@@ -237,8 +237,7 @@ func TestHandleRemovePicKeepsTheAsset(t *testing.T) {
 	}
 	_ = obj.Body.Close()
 
-	a := ant.Fields[models.Asset]()
-	count, err := svc.DB.Ant.Assets.Where(ant.Eq(&a.Key, asset.Key)).Count(t.Context())
+	count, err := svc.DB.Assets.Where(ant.Eq(&models.Assets.Key, asset.Key)).Count(t.Context())
 	if err != nil || count != 1 {
 		t.Errorf("want the asset row kept, got %d err=%v", count, err)
 	}

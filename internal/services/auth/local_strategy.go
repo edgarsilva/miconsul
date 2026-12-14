@@ -100,8 +100,7 @@ func (s LocalStrategy) Metadata() AuthenticatorMeta {
 
 // takeUserByUID returns the user with the uid, or ant.ErrNotFound.
 func (s LocalStrategy) takeUserByUID(ctx context.Context, uid string) (models.User, error) {
-	u := ant.Fields[models.User]()
-	user, err := s.resource.AppDB().Users.Where(ant.Eq(&u.UID, uid)).First(ctx)
+	user, err := s.resource.AppDB().Users.Where(ant.Eq(&models.Users.UID, uid)).First(ctx)
 	if err != nil {
 		return models.User{}, err
 	}

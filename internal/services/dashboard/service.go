@@ -34,8 +34,8 @@ func NewService(s *server.Server) (service, error) {
 }
 
 func (s service) FavoriteClinic(c fiber.Ctx, userID uint) (models.Clinic, error) {
-	cl := ant.Fields[models.Clinic]()
-	clinics, err := s.DB.Ant.Clinics.
+	cl := models.Clinics
+	clinics, err := s.DB.Clinics.
 		Where(ant.Eq(&cl.UserID, userID)).
 		OrderByDesc(&cl.Favorite).
 		ThenBy(&cl.CreatedAt).
@@ -55,8 +55,8 @@ func (s service) FavoriteClinic(c fiber.Ctx, userID uint) (models.Clinic, error)
 // FindAppointmentsBy returns up to 10 of the user's appointments booked
 // in timeframe, filtered by statuses when there are any.
 func (s service) FindAppointmentsBy(ctx context.Context, userID uint, timeframe libtime.Timeframe, statuses []models.AppointmentStatus) ([]models.Appointment, error) {
-	a := ant.Fields[models.Appointment]()
-	rows, err := s.DB.Ant.Appointments.
+	a := models.Appointments
+	rows, err := s.DB.Appointments.
 		Where(ant.Eq(&a.UserID, userID)).
 		Scope(a.BookedIn(timeframe), a.WithStatus(statuses...)).
 		Limit(10).
@@ -80,11 +80,11 @@ func (s service) FindAppointmentsBy(ctx context.Context, userID uint, timeframe 
 // FindFeedEventsByUserID returns the user's newest appointment feed events,
 // at most limit, however old they are.
 func (s service) FindFeedEventsByUserID(ctx context.Context, userID uint, limit int) ([]models.FeedEvent, error) {
-	a := ant.Fields[models.Appointment]()
-	f := ant.Fields[models.FeedEvent]()
-	appointmentUIDs := ant.SubOf(s.DB.Ant.Appointments.WithDeleted().Where(ant.Eq(&a.UserID, userID)), &a.UID)
+	a := models.Appointments
+	f := models.FeedEvents
+	appointmentUIDs := ant.SubOf(s.DB.Appointments.WithDeleted().Where(ant.Eq(&a.UserID, userID)), &a.UID)
 
-	rows, err := s.DB.Ant.FeedEvents.
+	rows, err := s.DB.FeedEvents.
 		Where(ant.Eq(&f.FeedEventableType, "appointments"), ant.InSub(&f.FeedEventableID, appointmentUIDs)).
 		OrderByDesc(&f.OcurredAt).
 		Limit(limit).
@@ -175,8 +175,8 @@ func (s service) CalcPatientStats(ctx context.Context, cu models.User) (view.Das
 	ctx, span := s.Trace(ctx, "dashboard/services:CalcPatientStats")
 	defer span.End()
 
-	p := ant.Fields[models.Patient]()
-	patients := s.DB.Ant.Patients.Where(ant.Eq(&p.UserID, cu.ID))
+	p := models.Patients
+	patients := s.DB.Patients.Where(ant.Eq(&p.UserID, cu.ID))
 
 	return monthlyStat(ctx, patients, ant.Lt(&p.CreatedAt, startOfMonthUTC()))
 }
@@ -187,8 +187,8 @@ func (s service) CalcAppointmentStats(ctx context.Context, cu models.User) (view
 	ctx, span := s.Trace(ctx, "dashboard/services:CalcAppointmentStats")
 	defer span.End()
 
-	a := ant.Fields[models.Appointment]()
-	appointments := s.DB.Ant.Appointments.Where(ant.Eq(&a.UserID, cu.ID))
+	a := models.Appointments
+	appointments := s.DB.Appointments.Where(ant.Eq(&a.UserID, cu.ID))
 
 	return monthlyStat(ctx, appointments, ant.Lt(&a.CreatedAt, startOfMonthUTC()))
 }
@@ -208,8 +208,8 @@ func (s service) CalcMonthRevenue(ctx context.Context, cu models.User, now time.
 		prevEnd = monthStart
 	}
 
-	a := ant.Fields[models.Appointment]()
-	done := s.DB.Ant.Appointments.Where(
+	a := models.Appointments
+	done := s.DB.Appointments.Where(
 		ant.Eq(&a.UserID, cu.ID),
 		ant.Eq(&a.Status, models.AppointmentDone),
 	)
@@ -281,7 +281,7 @@ func startOfMonthUTC() time.Time {
 // sumRevenue sums the price of the done appointments in base booked in
 // [start, end), in cents.
 func sumRevenue(ctx context.Context, done *ant.Query[models.Appointment], start, end time.Time) (int, error) {
-	a := ant.Fields[models.Appointment]()
+	a := models.Appointments
 	booked := done.Where(ant.Gte(&a.BookedAt, start.UTC()), ant.Lt(&a.BookedAt, end.UTC()))
 
 	total, err := ant.SumOf(ctx, booked, &a.Price)
@@ -310,14 +310,12 @@ func (s service) findAppointmentRelations(ctx context.Context, appointments []mo
 	patientIDs = slices.Compact(patientIDs)
 	clinicIDs = slices.Compact(clinicIDs)
 
-	p := ant.Fields[models.Patient]()
-	patients, err := s.DB.Ant.Patients.Where(ant.In(&p.ID, patientIDs...)).All(ctx)
+	patients, err := s.DB.Patients.Where(ant.In(&models.Patients.ID, patientIDs...)).All(ctx)
 	if err != nil {
 		return fmt.Errorf("find patients: %w", err)
 	}
 
-	cl := ant.Fields[models.Clinic]()
-	clinics, err := s.DB.Ant.Clinics.Where(ant.In(&cl.ID, clinicIDs...)).All(ctx)
+	clinics, err := s.DB.Clinics.Where(ant.In(&models.Clinics.ID, clinicIDs...)).All(ctx)
 	if err != nil {
 		return fmt.Errorf("find clinics: %w", err)
 	}

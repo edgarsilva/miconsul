@@ -42,17 +42,16 @@ func TestSeedFeedEventsReplacesEventsOfSoftDeletedAppointments(t *testing.T) {
 		t.Fatalf("first baseline run failed: %v", err)
 	}
 
-	a := ant.Fields[models.Appointment]()
-	f := ant.Fields[models.FeedEvent]()
-	appt, err := db.Ant.Appointments.First(t.Context())
+	f := models.FeedEvents
+	appt, err := db.Appointments.First(t.Context())
 	if err != nil {
 		t.Fatalf("take appointment: %v", err)
 	}
-	if _, err := db.Ant.Appointments.Where(ant.Eq(&a.ID, appt.ID)).Delete(t.Context()); err != nil {
+	if _, err := db.Appointments.Where(ant.Eq(&models.Appointments.ID, appt.ID)).Delete(t.Context()); err != nil {
 		t.Fatalf("soft delete appointment: %v", err)
 	}
 
-	owner, err := db.Ant.Users.First(t.Context())
+	owner, err := db.Users.First(t.Context())
 	if err != nil {
 		t.Fatalf("take owner: %v", err)
 	}
@@ -60,12 +59,47 @@ func TestSeedFeedEventsReplacesEventsOfSoftDeletedAppointments(t *testing.T) {
 		t.Fatalf("seed feed events: %v", err)
 	}
 
-	stale, err := db.Ant.FeedEvents.Where(ant.Eq(&f.FeedEventableType, "appointments"), ant.Eq(&f.FeedEventableID, appt.UID)).Count(t.Context())
+	stale, err := db.FeedEvents.Where(ant.Eq(&f.FeedEventableType, "appointments"), ant.Eq(&f.FeedEventableID, appt.UID)).Count(t.Context())
 	if err != nil {
 		t.Fatalf("count feed events: %v", err)
 	}
 	if stale != 0 {
 		t.Fatalf("feed events of the soft-deleted appointment = %d, want 0", stale)
+	}
+}
+
+func TestSeedFeedEventsKeepsOtherUsersEvents(t *testing.T) {
+	db := newSeederDB(t)
+	if _, err := Run(t.Context(), db, Options{}); err != nil {
+		t.Fatalf("baseline run failed: %v", err)
+	}
+	owner, err := db.Users.First(t.Context())
+	if err != nil {
+		t.Fatalf("take owner: %v", err)
+	}
+
+	other := models.User{Email: "other-feed@example.com", Password: "hash", Role: models.UserRoleUser}
+	dbtest.Insert(t, &db.Users, &other)
+	theirs := models.Appointment{UserID: other.ID, ClinicID: 1, PatientID: 1, BookedAt: time.Now(), Token: "tok_other_feed"}
+	dbtest.Insert(t, &db.Appointments, &theirs)
+	dbtest.Insert(t, &db.FeedEvents, &models.FeedEvent{
+		Name:              "created",
+		SubjectID:         other.UID,
+		SubjectType:       "users",
+		Target:            "Appointment",
+		TargetID:          theirs.UID,
+		FeedEventableID:   theirs.UID,
+		FeedEventableType: "appointments",
+		OcurredAt:         time.Now(),
+	})
+
+	if _, err := seedFeedEvents(t.Context(), db, *owner); err != nil {
+		t.Fatalf("seed feed events: %v", err)
+	}
+
+	kept, err := db.FeedEvents.Where(ant.Eq(&models.FeedEvents.FeedEventableID, theirs.UID)).Count(t.Context())
+	if err != nil || kept != 1 {
+		t.Fatalf("other user's feed events = %d, %v, want 1 kept", kept, err)
 	}
 }
 
@@ -147,7 +181,7 @@ func TestRunWithBaselineAndLargeBulk(t *testing.T) {
 func TestCreateBulkAppointmentsGuards(t *testing.T) {
 	db := newSeederDB(t)
 	owner := models.User{Email: "owner-guard@example.com", Password: "hash", Role: models.UserRoleUser}
-	dbtest.Insert(t, &db.Ant.Users, &owner)
+	dbtest.Insert(t, &db.Users, &owner)
 
 	created, err := createBulkAppointments(t.Context(), db, owner, nil, 1, nil, nil, 5)
 	if err != nil {
@@ -177,8 +211,7 @@ func newSeederDB(t *testing.T) *database.Database {
 func assertBaselineClinicExists(t *testing.T, db *database.Database) {
 	t.Helper()
 
-	c := ant.Fields[models.Clinic]()
-	if _, err := db.Ant.Clinics.Where(ant.Eq(&c.ExtID, baselineClinicExtID)).First(t.Context()); err != nil {
+	if _, err := db.Clinics.Where(ant.Eq(&models.Clinics.ExtID, baselineClinicExtID)).First(t.Context()); err != nil {
 		t.Fatalf("expected baseline clinic %q to exist: %v", baselineClinicExtID, err)
 	}
 }
@@ -186,9 +219,8 @@ func assertBaselineClinicExists(t *testing.T, db *database.Database) {
 func assertBaselinePatientsExist(t *testing.T, db *database.Database) {
 	t.Helper()
 
-	p := ant.Fields[models.Patient]()
 	for _, extID := range baselinePatientExtIDs {
-		if _, err := db.Ant.Patients.Where(ant.Eq(&p.ExtID, extID)).First(t.Context()); err != nil {
+		if _, err := db.Patients.Where(ant.Eq(&models.Patients.ExtID, extID)).First(t.Context()); err != nil {
 			t.Fatalf("expected baseline patient %q to exist: %v", extID, err)
 		}
 	}
@@ -197,9 +229,8 @@ func assertBaselinePatientsExist(t *testing.T, db *database.Database) {
 func assertBaselineAppointmentsExist(t *testing.T, db *database.Database) {
 	t.Helper()
 
-	a := ant.Fields[models.Appointment]()
 	for _, extID := range baselineAppointmentExtIDs {
-		if _, err := db.Ant.Appointments.Where(ant.Eq(&a.ExtID, extID)).First(t.Context()); err != nil {
+		if _, err := db.Appointments.Where(ant.Eq(&models.Appointments.ExtID, extID)).First(t.Context()); err != nil {
 			t.Fatalf("expected baseline appointment %q to exist: %v", extID, err)
 		}
 	}
@@ -208,11 +239,11 @@ func assertBaselineAppointmentsExist(t *testing.T, db *database.Database) {
 func TestCreateBulkPastAppointments(t *testing.T) {
 	db := newSeederDB(t)
 	owner := models.User{Email: "owner-past@example.com", Password: "hash", Role: models.UserRoleUser}
-	dbtest.Insert(t, &db.Ant.Users, &owner)
+	dbtest.Insert(t, &db.Users, &owner)
 	clinic := models.Clinic{UserID: owner.ID, Name: "Past Clinic"}
 	patient := models.Patient{UserID: owner.ID, Name: "Past Patient", Age: 30, Phone: "555", Email: "past@example.com"}
-	dbtest.Insert(t, &db.Ant.Clinics, &clinic)
-	dbtest.Insert(t, &db.Ant.Patients, &patient)
+	dbtest.Insert(t, &db.Clinics, &clinic)
+	dbtest.Insert(t, &db.Patients, &patient)
 
 	mx, err := time.LoadLocation(models.DefaultTimezone)
 	if err != nil {
@@ -229,8 +260,7 @@ func TestCreateBulkPastAppointments(t *testing.T) {
 		t.Fatalf("created = %d, want 200", created)
 	}
 
-	apnt := ant.Fields[models.Appointment]()
-	rows, err := db.Ant.Appointments.Where(ant.Eq(&apnt.UserID, owner.ID)).All(t.Context())
+	rows, err := db.Appointments.Where(ant.Eq(&models.Appointments.UserID, owner.ID)).All(t.Context())
 	if err != nil {
 		t.Fatalf("load appointments: %v", err)
 	}

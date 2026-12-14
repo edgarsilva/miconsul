@@ -246,13 +246,13 @@ func newAppointmentServiceForTests(t *testing.T) (*service, models.User, models.
 	}
 
 	u := models.User{Email: "appt@example.com", Password: "hash", Role: models.UserRoleUser}
-	dbtest.Insert(t, &db.Ant.Users, &u)
+	dbtest.Insert(t, &db.Users, &u)
 
 	cl := models.Clinic{UserID: u.ID, Name: "Clinic", Email: "c@example.com", Phone: "123"}
-	dbtest.Insert(t, &db.Ant.Clinics, &cl)
+	dbtest.Insert(t, &db.Clinics, &cl)
 
 	pt := models.Patient{UserID: u.ID, Name: "Patient", Age: 30, Phone: "555", Email: "p@example.com"}
-	dbtest.Insert(t, &db.Ant.Patients, &pt)
+	dbtest.Insert(t, &db.Patients, &pt)
 
 	return svc, u, cl, pt
 }
@@ -273,8 +273,8 @@ func TestPatientLinkActionsAreIdempotent(t *testing.T) {
 	}
 
 	countEvents := func(action models.EventAction) int64 {
-		f := ant.Fields[models.FeedEvent]()
-		n, err := svc.DB.Ant.FeedEvents.Where(ant.Eq(&f.Action, string(action)), ant.Eq(&f.FeedEventableID, apnt.UID)).Count(ctx)
+		f := models.FeedEvents
+		n, err := svc.DB.FeedEvents.Where(ant.Eq(&f.Action, string(action)), ant.Eq(&f.FeedEventableID, apnt.UID)).Count(ctx)
 		if err != nil {
 			t.Fatalf("count feed events: %v", err)
 		}
@@ -343,8 +343,8 @@ func TestRequestDateChangeRecordsFeedEvent(t *testing.T) {
 		t.Fatalf("request date change: %v", err)
 	}
 
-	f := ant.Fields[models.FeedEvent]()
-	n, err := svc.DB.Ant.FeedEvents.Where(ant.Eq(&f.Action, string(models.EventActionChanged)), ant.Eq(&f.FeedEventableID, apnt.UID)).Count(ctx)
+	f := models.FeedEvents
+	n, err := svc.DB.FeedEvents.Where(ant.Eq(&f.Action, string(models.EventActionChanged)), ant.Eq(&f.FeedEventableID, apnt.UID)).Count(ctx)
 	if err != nil {
 		t.Fatalf("count feed events: %v", err)
 	}
@@ -372,8 +372,8 @@ func TestPatientActionRefusedAfterConcurrentChange(t *testing.T) {
 	if err != nil {
 		t.Fatalf("take: %v", err)
 	}
-	a := ant.Fields[models.Appointment]()
-	if _, err := svc.DB.Ant.Appointments.Where(ant.Eq(&a.ID, apnt.ID)).Update(ctx, ant.Set(&a.Status, models.AppointmentCanceled)); err != nil {
+	a := models.Appointments
+	if _, err := svc.DB.Appointments.Where(ant.Eq(&a.ID, apnt.ID)).Update(ctx, ant.Set(&a.Status, models.AppointmentCanceled)); err != nil {
 		t.Fatalf("cancel underneath: %v", err)
 	}
 
@@ -471,6 +471,100 @@ func TestTakeAppointmentByUIDLoadsSoftDeletedPatient(t *testing.T) {
 	}
 }
 
+func TestAppointmentWritesRejectInvalidInput(t *testing.T) {
+	svc, user, clinic, patient := newAppointmentServiceForTests(t)
+	ctx := t.Context()
+
+	bogus := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now(), Status: "bogus"}
+	if err := svc.CreateAppointment(ctx, &bogus); err == nil {
+		t.Fatal("create with an unknown status succeeded, want an error")
+	}
+
+	apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now(), Token: "tok_invalid_input"}
+	if err := svc.CreateAppointment(ctx, &apnt); err != nil {
+		t.Fatalf("create appointment: %v", err)
+	}
+	for name, updates := range map[string]appointmentUpdates{
+		"no clinic":  {PatientID: patient.ID},
+		"no patient": {ClinicID: clinic.ID},
+	} {
+		if err := svc.UpdateAppointmentByID(ctx, user.ID, apnt.UID, updates); !errors.Is(err, ErrInvalidAppointment) {
+			t.Fatalf("update with %s = %v, want ErrInvalidAppointment", name, err)
+		}
+	}
+
+	if err := svc.UpdateAppointmentSessionByID(ctx, user.ID, " ", appointmentSessionUpdates{}); !errors.Is(err, ErrIDRequired) {
+		t.Fatalf("update session without an id = %v, want ErrIDRequired", err)
+	}
+	if err := svc.StartAppointmentSessionByID(ctx, user.ID, " "); !errors.Is(err, ErrIDRequired) {
+		t.Fatalf("start session without an id = %v, want ErrIDRequired", err)
+	}
+	if err := svc.PauseAppointmentSessionByID(ctx, user.ID, " "); !errors.Is(err, ErrIDRequired) {
+		t.Fatalf("pause session without an id = %v, want ErrIDRequired", err)
+	}
+
+	got, err := svc.TakeAppointmentByUIDAndUserID(ctx, user.ID, apnt.UID)
+	if err != nil || got.ClinicID != clinic.ID || got.PatientID != patient.ID {
+		t.Fatalf("appointment = %+v, %v, want the clinic and patient kept", got, err)
+	}
+}
+
+func TestFindAppointmentsByFiltersOnDeletedRecordsAndTheTimeframe(t *testing.T) {
+	svc, user, clinic, patient := newAppointmentServiceForTests(t)
+	ctx := t.Context()
+
+	today := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now(), Token: "tok_today"}
+	later := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().AddDate(0, 2, 0), Token: "tok_later"}
+	for _, apnt := range []*models.Appointment{&today, &later} {
+		if err := svc.CreateAppointment(ctx, apnt); err != nil {
+			t.Fatalf("create appointment: %v", err)
+		}
+	}
+
+	day, err := svc.FindAppointmentsBy(ctx, user.ID, appointmentFilter{Timeframe: libtime.TimeframeDay})
+	if err != nil || len(day) != 1 || day[0].ID != today.ID {
+		t.Fatalf("day = %+v, %v, want only today's appointment", day, err)
+	}
+
+	execSQL(t, svc, "UPDATE patients SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", patient.ID)
+	execSQL(t, svc, "UPDATE clinics SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", clinic.ID)
+
+	for name, filter := range map[string]appointmentFilter{
+		"deleted patient": {PatientUID: patient.UID, Timeframe: libtime.TimeframeDay},
+		"deleted clinic":  {ClinicUID: clinic.UID, Timeframe: libtime.TimeframeDay},
+	} {
+		got, err := svc.FindAppointmentsBy(ctx, user.ID, filter)
+		if err != nil || len(got) != 1 || got[0].ID != today.ID {
+			t.Fatalf("filter by %s = %+v, %v, want today's appointment", name, got, err)
+		}
+	}
+}
+
+func TestPatientActionWithoutAPatientRecordsNoFeedEvent(t *testing.T) {
+	svc, user, clinic, patient := newAppointmentServiceForTests(t)
+	ctx := t.Context()
+
+	apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(24 * time.Hour), Token: "tok_no_patient"}
+	if err := svc.CreateAppointment(ctx, &apnt); err != nil {
+		t.Fatalf("create appointment: %v", err)
+	}
+	execSQL(t, svc, "UPDATE patients SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", patient.ID)
+
+	loaded, err := svc.TakeAppointmentByToken(ctx, apnt.Token)
+	if err != nil {
+		t.Fatalf("take by token: %v", err)
+	}
+	if _, err := svc.ConfirmAppointment(ctx, loaded); !errors.Is(err, errFeedEventNoPatient) {
+		t.Fatalf("confirm without a patient = %v, want errFeedEventNoPatient", err)
+	}
+
+	f := models.FeedEvents
+	n, err := svc.DB.FeedEvents.Where(ant.Eq(&f.Action, string(models.EventActionConfirmed)), ant.Eq(&f.FeedEventableID, apnt.UID)).Count(ctx)
+	if err != nil || n != 0 {
+		t.Fatalf("confirmed feed events = %d, %v, want none", n, err)
+	}
+}
+
 func execSQL(t testing.TB, svc *service, query string, args ...any) {
 	t.Helper()
 
@@ -501,8 +595,8 @@ func queryString(t testing.TB, svc *service, query string, args ...any) string {
 func enableEmailNotifications(t testing.TB, svc *service, patient *models.Patient) {
 	t.Helper()
 
-	p := ant.Fields[models.Patient]()
-	if _, err := svc.DB.Ant.Patients.Where(ant.Eq(&p.ID, patient.ID)).Update(t.Context(), ant.Set(&p.EnableNotifications, true), ant.Set(&p.ViaEmail, true)); err != nil {
+	p := models.Patients
+	if _, err := svc.DB.Patients.Where(ant.Eq(&p.ID, patient.ID)).Update(t.Context(), ant.Set(&p.EnableNotifications, true), ant.Set(&p.ViaEmail, true)); err != nil {
 		t.Fatalf("enable patient notifications: %v", err)
 	}
 	patient.EnableNotifications = true

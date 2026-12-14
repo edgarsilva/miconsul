@@ -22,8 +22,8 @@ func newPatientLinkAppointment(t *testing.T, h *testHarness, bookedAt time.Time)
 	a := h.createAppointment(u.ID, p.ID, c.ID)
 	a.Token = rand.Text()
 	a.BookedAt = bookedAt.UTC()
-	if _, err := h.db.Ant.Appointments.Where(ant.Eq(&ant.Fields[models.Appointment]().ID, a.ID)).
-		Update(t.Context(), ant.Set(&ant.Fields[models.Appointment]().Token, a.Token), ant.Set(&ant.Fields[models.Appointment]().BookedAt, a.BookedAt)); err != nil {
+	if _, err := h.db.Appointments.Where(ant.Eq(&models.Appointments.ID, a.ID)).
+		Update(t.Context(), ant.Set(&models.Appointments.Token, a.Token), ant.Set(&models.Appointments.BookedAt, a.BookedAt)); err != nil {
 		t.Fatalf("set appointment token: %v", err)
 	}
 
@@ -33,7 +33,7 @@ func newPatientLinkAppointment(t *testing.T, h *testHarness, bookedAt time.Time)
 func appointmentStatus(t *testing.T, h *testHarness, id uint) models.AppointmentStatus {
 	t.Helper()
 
-	a, err := h.db.Ant.Appointments.Where(ant.Eq(&ant.Fields[models.Appointment]().ID, id)).First(t.Context())
+	a, err := h.db.Appointments.Where(ant.Eq(&models.Appointments.ID, id)).First(t.Context())
 	if err != nil {
 		t.Fatalf("load appointment: %v", err)
 	}
@@ -89,7 +89,7 @@ func TestDoctorAppointmentRoutesStillRequireLogin(t *testing.T) {
 func setAppointmentStatus(t *testing.T, h *testHarness, id uint, status models.AppointmentStatus) {
 	t.Helper()
 
-	if _, err := h.db.Ant.Appointments.Where(ant.Eq(&ant.Fields[models.Appointment]().ID, id)).Update(t.Context(), ant.Set(&ant.Fields[models.Appointment]().Status, status)); err != nil {
+	if _, err := h.db.Appointments.Where(ant.Eq(&models.Appointments.ID, id)).Update(t.Context(), ant.Set(&models.Appointments.Status, status)); err != nil {
 		t.Fatalf("set status: %v", err)
 	}
 }

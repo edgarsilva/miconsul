@@ -25,11 +25,11 @@ func newShapesFixture(t *testing.T) shapesFixture {
 	db := dbtest.New(t)
 
 	user := models.User{Email: "shapes@example.com", Password: "hash", Role: models.UserRoleUser}
-	dbtest.Insert(t, &db.Ant.Users, &user)
+	dbtest.Insert(t, &db.Users, &user)
 	clinic := models.Clinic{UserID: user.ID, Name: "Shapes Clinic", Email: "c@example.com", Phone: "123"}
-	dbtest.Insert(t, &db.Ant.Clinics, &clinic)
+	dbtest.Insert(t, &db.Clinics, &clinic)
 
-	return shapesFixture{db: db, ant: db.Ant, user: user, clinic: clinic}
+	return shapesFixture{db: db, ant: db.AppDB, user: user, clinic: clinic}
 }
 
 func TestAntReadsEveryModelTable(t *testing.T) {
@@ -81,8 +81,7 @@ func TestAntReadsAppointmentRows(t *testing.T) {
 	appointment := models.Appointment{UserID: f.user.ID, ClinicID: f.clinic.ID, PatientID: patient.ID, BookedAt: booked, Status: models.AppointmentPending}
 	dbtest.Insert(t, &f.ant.Appointments, &appointment)
 
-	p := ant.Fields[models.Appointment]()
-	got, err := f.ant.Appointments.Where(ant.Eq(&p.UID, appointment.UID)).First(ctx)
+	got, err := f.ant.Appointments.Where(ant.Eq(&models.Appointments.UID, appointment.UID)).First(ctx)
 	if err != nil {
 		t.Fatalf("ant first appointment: %v", err)
 	}
@@ -108,8 +107,7 @@ func TestAntKeepsTheDeletedAtOfSoftDeletedRows(t *testing.T) {
 		t.Fatalf("soft delete patient: %v", err)
 	}
 
-	p := ant.Fields[models.Patient]()
-	got, err := f.ant.Patients.WithDeleted().Where(ant.Eq(&p.UID, patient.UID)).First(ctx)
+	got, err := f.ant.Patients.WithDeleted().Where(ant.Eq(&models.Patients.UID, patient.UID)).First(ctx)
 	if err != nil {
 		t.Fatalf("ant first soft-deleted patient: %v", err)
 	}

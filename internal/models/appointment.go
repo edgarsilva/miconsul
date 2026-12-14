@@ -81,6 +81,9 @@ type Appointment struct {
 	NotificationFlags
 }
 
+// Appointments is the field probe of Appointment: its field addresses name the columns of Appointment.
+var Appointments = ant.Fields[Appointment]()
+
 func (a *Appointment) PriceInputValue() string {
 	return amount.InputValue(a.Price)
 }
@@ -149,7 +152,7 @@ func (a Appointment) NotifiableType() string {
 // as the probe from ant.Fields.
 func (Appointment) BookedIn(timeframe libtime.Timeframe) func(*ant.Query[Appointment]) *ant.Query[Appointment] {
 	return func(q *ant.Query[Appointment]) *ant.Query[Appointment] {
-		a := ant.Fields[Appointment]()
+		a := Appointments
 		start, end := libtime.TimeframeBounds(time.Now(), DefaultTimezone, timeframe)
 
 		return q.Where(ant.Gte(&a.BookedAt, start.UTC()), ant.Lt(&a.BookedAt, end.UTC()))
@@ -182,7 +185,7 @@ func (a Appointment) BookedThisMonth() func(*ant.Query[Appointment]) *ant.Query[
 // the probe from ant.Fields.
 func (Appointment) WithStatus(statuses ...AppointmentStatus) func(*ant.Query[Appointment]) *ant.Query[Appointment] {
 	return func(q *ant.Query[Appointment]) *ant.Query[Appointment] {
-		a := ant.Fields[Appointment]()
+		a := Appointments
 
 		return q.When(len(statuses) > 0, func(q *ant.Query[Appointment]) *ant.Query[Appointment] {
 			return q.Where(ant.In(&a.Status, statuses...))

@@ -3,6 +3,8 @@ package models
 import (
 	"errors"
 	"strings"
+
+	"github.com/skudra-go/ant"
 )
 
 const (
@@ -25,6 +27,9 @@ type Asset struct {
 	OwnerID     uint
 	ModelBase
 }
+
+// Assets is the field probe of Asset: its field addresses name the columns of Asset.
+var Assets = ant.Fields[Asset]()
 
 // URL returns the path that serves the asset.
 func (a Asset) URL() string {

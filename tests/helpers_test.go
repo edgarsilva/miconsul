@@ -156,7 +156,7 @@ func (h *testHarness) createUser(role models.UserRole) models.User {
 		Email: "test-" + time.Now().Format("150405.000000") + "@example.com",
 		Role:  role,
 	}
-	dbtest.Insert(h.t, &h.db.Ant.Users, &u)
+	dbtest.Insert(h.t, &h.db.Users, &u)
 
 	return u
 }
@@ -180,7 +180,7 @@ func (h *testHarness) createAuthUser(email, password string, role models.UserRol
 		Role:              role,
 		ConfirmEmailToken: "",
 	}
-	dbtest.Insert(h.t, &h.db.Ant.Users, &u)
+	dbtest.Insert(h.t, &h.db.Users, &u)
 
 	return u
 }
@@ -189,7 +189,7 @@ func (h *testHarness) createPatient(userID uint, name string) models.Patient {
 	h.t.Helper()
 
 	p := models.Patient{Name: name, Phone: "555-0100", Age: 30, UserID: userID}
-	dbtest.Insert(h.t, &h.db.Ant.Patients, &p)
+	dbtest.Insert(h.t, &h.db.Patients, &p)
 
 	return p
 }
@@ -198,7 +198,7 @@ func (h *testHarness) createClinic(userID uint, name string) models.Clinic {
 	h.t.Helper()
 
 	c := models.Clinic{Name: name, UserID: userID}
-	dbtest.Insert(h.t, &h.db.Ant.Clinics, &c)
+	dbtest.Insert(h.t, &h.db.Clinics, &c)
 
 	return c
 }
@@ -217,7 +217,7 @@ func (h *testHarness) createAppointment(userID, patientID, clinicID uint) models
 		BookedDay:   time.Now().UTC().Day(),
 		BookedHour:  time.Now().UTC().Hour(),
 	}
-	dbtest.Insert(h.t, &h.db.Ant.Appointments, &a)
+	dbtest.Insert(h.t, &h.db.Appointments, &a)
 
 	return a
 }

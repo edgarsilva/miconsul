@@ -29,17 +29,17 @@ func TestHandleShow(t *testing.T) {
 	alice := models.User{Email: "alice@example.com", Password: "hash", Role: models.UserRoleUser}
 	bob := models.User{Email: "bob@example.com", Password: "hash", Role: models.UserRoleUser}
 	admin := models.User{Email: "admin@example.com", Password: "hash", Role: models.UserRoleAdmin}
-	dbtest.Insert(t, &svc.DB.Ant.Users, &alice, &bob, &admin)
+	dbtest.Insert(t, &svc.DB.Users, &alice, &bob, &admin)
 	clinic := models.Clinic{UserID: alice.ID, Name: "Alpha"}
-	dbtest.Insert(t, &svc.DB.Ant.Clinics, &clinic)
+	dbtest.Insert(t, &svc.DB.Clinics, &clinic)
 	patient := models.Patient{UserID: alice.ID, Name: "Pat", Age: 30, Phone: "1"}
-	dbtest.Insert(t, &svc.DB.Ant.Patients, &patient)
+	dbtest.Insert(t, &svc.DB.Patients, &patient)
 
 	put := func(owner string, ownerID uint, uid string) models.Asset {
 		t.Helper()
 
 		asset := models.Asset{UID: uid, Key: owner + "s/" + uid + ".png", ContentType: "image/png", OwnerType: owner, OwnerID: ownerID}
-		dbtest.Insert(t, &svc.DB.Ant.Assets, &asset)
+		dbtest.Insert(t, &svc.DB.Assets, &asset)
 		if err := svc.ObjectStore.Put(ctx, asset.Key, strings.NewReader("png-bytes"), 9, "image/png"); err != nil {
 			t.Fatalf("put object: %v", err)
 		}
@@ -51,9 +51,9 @@ func TestHandleShow(t *testing.T) {
 	put(models.AssetOwnerUser, alice.ID, "a1")
 
 	goneClinic := models.Clinic{UserID: alice.ID, Name: "Gone"}
-	dbtest.Insert(t, &svc.DB.Ant.Clinics, &goneClinic)
+	dbtest.Insert(t, &svc.DB.Clinics, &goneClinic)
 	gonePatient := models.Patient{UserID: alice.ID, Name: "Gone", Age: 30, Phone: "2"}
-	dbtest.Insert(t, &svc.DB.Ant.Patients, &gonePatient)
+	dbtest.Insert(t, &svc.DB.Patients, &gonePatient)
 	put(models.AssetOwnerClinic, goneClinic.ID, "gonec")
 	put(models.AssetOwnerPatient, gonePatient.ID, "gonep")
 	sqlDB, err := svc.DB.SQLDB()
@@ -68,7 +68,7 @@ func TestHandleShow(t *testing.T) {
 	}
 
 	noObject := models.Asset{UID: "c2", Key: "clinics/c2.png", ContentType: "image/png", OwnerType: models.AssetOwnerClinic, OwnerID: clinic.ID}
-	dbtest.Insert(t, &svc.DB.Ant.Assets, &noObject)
+	dbtest.Insert(t, &svc.DB.Assets, &noObject)
 	if err := svc.ObjectStore.Put(ctx, "users/a1_preview", strings.NewReader("preview"), 7, "image/png"); err != nil {
 		t.Fatalf("put preview: %v", err)
 	}

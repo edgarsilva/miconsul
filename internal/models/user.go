@@ -1,8 +1,9 @@
 package models
 
 import (
-	"fmt"
 	"time"
+
+	"github.com/skudra-go/ant"
 )
 
 type UserRole string
@@ -39,6 +40,9 @@ type User struct {
 	Appointments []Appointment `ant:"-"`
 }
 
+// Users is the field probe of User: its field addresses name the columns of User.
+var Users = ant.Fields[User]()
+
 func (u User) IsLoggedIn() bool {
 	return u.UID != ""
 }
@@ -53,7 +57,7 @@ func (u User) Initials() string {
 }
 
 func (u User) ProfilePicPath() string {
-	return fmt.Sprintf("%s?v=%d", u.ProfilePic, time.Now().UnixNano())
+	return u.ProfilePic
 }
 
 func (u User) AvatarPic() string {

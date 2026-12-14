@@ -23,17 +23,17 @@ func TestGlobalFTSKeepsPatientsAndClinicsApart(t *testing.T) {
 	}
 
 	user := models.User{UID: models.NewUID(), Email: "doc@example.com", Role: models.UserRoleUser}
-	if err := adb.Ant.Users.Insert(t.Context(), &user); err != nil {
+	if err := adb.Users.Insert(t.Context(), &user); err != nil {
 		t.Fatalf("create user: %v", err)
 	}
 
 	clinic := models.Clinic{UID: models.NewUID(), UserID: user.ID, Name: "Clinica Norte", Phone: "5550001"}
-	if err := adb.Ant.Clinics.Insert(t.Context(), &clinic); err != nil {
+	if err := adb.Clinics.Insert(t.Context(), &clinic); err != nil {
 		t.Fatalf("create clinic: %v", err)
 	}
 
 	patient := models.Patient{UID: models.NewUID(), UserID: user.ID, Name: "Alma Rivera", Age: 34, Phone: "5559876", Email: "alma@example.com", FamilyHistory: "diabetes"}
-	if err := adb.Ant.Patients.Insert(t.Context(), &patient); err != nil {
+	if err := adb.Patients.Insert(t.Context(), &patient); err != nil {
 		t.Fatalf("create patient: %v", err)
 	}
 
@@ -78,8 +78,8 @@ func TestGlobalFTSKeepsPatientsAndClinicsApart(t *testing.T) {
 	})
 
 	t.Run("editing and deleting a clinic keeps the patient searchable", func(t *testing.T) {
-		c := ant.Fields[models.Clinic]()
-		if _, err := adb.Ant.Clinics.Where(ant.Eq(&c.ID, clinic.ID)).Update(t.Context(), ant.Set(&c.Name, "Clinica Sur")); err != nil {
+		c := models.Clinics
+		if _, err := adb.Clinics.Where(ant.Eq(&c.ID, clinic.ID)).Update(t.Context(), ant.Set(&c.Name, "Clinica Sur")); err != nil {
 			t.Fatalf("update clinic: %v", err)
 		}
 		if got := searchClinicUIDs(t, adb, "sur"); !slices.Equal(got, []string{clinic.UID}) {
@@ -162,8 +162,8 @@ func newMigratedDB(t *testing.T) *Database {
 func searchPatientUIDs(t *testing.T, db *Database, term string) []string {
 	t.Helper()
 
-	p := ant.Fields[models.Patient]()
-	rows, err := db.Ant.Patients.Scope(p.Matching(term)).When(term == "", func(q *ant.Query[models.Patient]) *ant.Query[models.Patient] {
+	p := models.Patients
+	rows, err := db.Patients.Scope(p.Matching(term)).When(term == "", func(q *ant.Query[models.Patient]) *ant.Query[models.Patient] {
 		return q.OrderByDesc(&p.CreatedAt)
 	}).All(t.Context())
 	if err != nil {
@@ -181,8 +181,8 @@ func searchPatientUIDs(t *testing.T, db *Database, term string) []string {
 func searchClinicUIDs(t *testing.T, db *Database, term string) []string {
 	t.Helper()
 
-	c := ant.Fields[models.Clinic]()
-	rows, err := db.Ant.Clinics.Scope(c.Matching(term)).When(term == "", func(q *ant.Query[models.Clinic]) *ant.Query[models.Clinic] {
+	c := models.Clinics
+	rows, err := db.Clinics.Scope(c.Matching(term)).When(term == "", func(q *ant.Query[models.Clinic]) *ant.Query[models.Clinic] {
 		return q.OrderByDesc(&c.CreatedAt)
 	}).All(t.Context())
 	if err != nil {

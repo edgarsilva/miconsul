@@ -63,7 +63,7 @@ func TestPatientHandlers(t *testing.T) {
 			t.Fatalf("expected HX-Redirect to be set for htmx patient update")
 		}
 
-		updated, err := h.db.Ant.Patients.Where(ant.Eq(&ant.Fields[models.Patient]().ID, patient.ID)).First(t.Context())
+		updated, err := h.db.Patients.Where(ant.Eq(&models.Patients.ID, patient.ID)).First(t.Context())
 		if err != nil {
 			t.Fatalf("load updated patient: %v", err)
 		}
@@ -184,7 +184,7 @@ func TestPatientHandlers(t *testing.T) {
 			t.Fatalf("expected 204 for cross-user patient delete redirect, got %d", resp.StatusCode)
 		}
 
-		unchanged, err := h.db.Ant.Patients.Where(ant.Eq(&ant.Fields[models.Patient]().ID, ownerPatient.ID)).First(t.Context())
+		unchanged, err := h.db.Patients.Where(ant.Eq(&models.Patients.ID, ownerPatient.ID)).First(t.Context())
 		if err != nil {
 			t.Fatalf("load owner patient after cross-user attempts: %v", err)
 		}

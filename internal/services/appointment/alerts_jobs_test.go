@@ -126,8 +126,8 @@ func TestAppendNotificationPersistsPrimaryKeyNotifiableID(t *testing.T) {
 		To:     patient.Email,
 	})
 
-	n := ant.Fields[models.Notification]()
-	notification, err := svc.DB.Ant.Notifications.
+	n := models.Notifications
+	notification, err := svc.DB.Notifications.
 		Where(ant.Eq(&n.Name, "appointment_booked"), ant.Eq(&n.To, patient.Email)).
 		OrderByDesc(&n.ID).
 		First(t.Context())
@@ -168,7 +168,7 @@ func TestNotificationSentAnyMediumUsesPrimaryKeyNotifiableID(t *testing.T) {
 		NotifiableType: "appointments",
 		UID:            models.NewUID(),
 	}
-	dbtest.Insert(t, &svc.DB.Ant.Notifications, &legacy)
+	dbtest.Insert(t, &svc.DB.Notifications, &legacy)
 
 	sent, err := svc.notificationSentAnyMedium(t.Context(), apnt, "appointment_reminder")
 	if err != nil {
@@ -512,5 +512,47 @@ func TestRescheduledAlertJobSkipsCanceledAppointments(t *testing.T) {
 	attempts := countNotifications(t, svc, apnt, "")
 	if attempts != 0 {
 		t.Fatalf("expected no notice for a canceled appointment, got %d", attempts)
+	}
+}
+
+func TestNotificationSentSinceCountsOnlyThatAppointment(t *testing.T) {
+	svc, user, clinic, patient := newAppointmentServiceForTests(t)
+
+	notified := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_since_notified"}
+	quiet := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_since_quiet"}
+	for _, apnt := range []*models.Appointment{&notified, &quiet} {
+		if err := svc.CreateAppointment(t.Context(), apnt); err != nil {
+			t.Fatalf("create appointment: %v", err)
+		}
+	}
+	svc.appendNotification(t.Context(), notified, models.Notification{
+		Medium: models.NotificationMediumEmail,
+		Name:   "appointment_rescheduled",
+		Status: models.NotificationSent,
+		To:     patient.Email,
+	})
+
+	since := time.Now().Add(-time.Hour)
+	if sent, err := svc.notificationSentSince(t.Context(), notified, "appointment_rescheduled", since); err != nil || !sent {
+		t.Fatalf("notified appointment sent = %t, %v, want true", sent, err)
+	}
+	if sent, err := svc.notificationSentSince(t.Context(), quiet, "appointment_rescheduled", since); err != nil || sent {
+		t.Fatalf("quiet appointment sent = %t, %v, want false", sent, err)
+	}
+}
+
+func TestAppendNotificationSkipsAnUnsavedAppointment(t *testing.T) {
+	svc, _, _, patient := newAppointmentServiceForTests(t)
+
+	svc.appendNotification(t.Context(), models.Appointment{}, models.Notification{
+		Medium: models.NotificationMediumEmail,
+		Name:   "appointment_booked",
+		Status: models.NotificationSent,
+		To:     patient.Email,
+	})
+
+	n, err := svc.DB.Notifications.Where().Count(t.Context())
+	if err != nil || n != 0 {
+		t.Fatalf("notifications = %d, %v, want none for an appointment without an id", n, err)
 	}
 }

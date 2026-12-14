@@ -24,10 +24,10 @@ func TestAppointmentBookedInMatchesUTCStorage(t *testing.T) {
 		"start of next day":    end,
 	}
 	for name, bookedAt := range bookings {
-		createAppointment(t, &db.Ant.Appointments, models.Appointment{BookedAt: bookedAt, Token: "tok_" + name})
+		createAppointment(t, &db.Appointments, models.Appointment{BookedAt: bookedAt, Token: "tok_" + name})
 	}
 
-	rows, err := db.Ant.Appointments.Scope(models.Appointment{}.BookedIn(libtime.TimeframeDay)).All(t.Context())
+	rows, err := db.Appointments.Scope(models.Appointment{}.BookedIn(libtime.TimeframeDay)).All(t.Context())
 	if err != nil {
 		t.Fatalf("find appointments: %v", err)
 	}
@@ -46,13 +46,13 @@ func TestAppointmentWithStatus(t *testing.T) {
 	db := dbtest.New(t)
 
 	for i, status := range []models.AppointmentStatus{models.AppointmentPending, models.AppointmentConfirmed, models.AppointmentDone, models.AppointmentCanceled} {
-		createAppointment(t, &db.Ant.Appointments, models.Appointment{Status: status, Token: fmt.Sprintf("tok_status_%d", i)})
+		createAppointment(t, &db.Appointments, models.Appointment{Status: status, Token: fmt.Sprintf("tok_status_%d", i)})
 	}
 
 	statusesOf := func(statuses ...models.AppointmentStatus) []string {
 		t.Helper()
 
-		rows, err := db.Ant.Appointments.Scope(models.Appointment{}.WithStatus(statuses...)).All(t.Context())
+		rows, err := db.Appointments.Scope(models.Appointment{}.WithStatus(statuses...)).All(t.Context())
 		if err != nil {
 			t.Fatalf("find appointments: %v", err)
 		}
@@ -106,7 +106,7 @@ func TestAppointmentBookedThisPeriodScopes(t *testing.T) {
 		"before day":  dayStart.Add(-time.Second),
 	}
 	for name, bookedAt := range bookings {
-		createAppointment(t, &db.Ant.Appointments, models.Appointment{BookedAt: bookedAt, Token: name})
+		createAppointment(t, &db.Appointments, models.Appointment{BookedAt: bookedAt, Token: name})
 	}
 
 	cases := map[string]struct {
@@ -118,7 +118,7 @@ func TestAppointmentBookedThisPeriodScopes(t *testing.T) {
 		"month": {models.Appointment{}.BookedThisMonth(), tokensIn(bookings, monthStart, monthEnd)},
 	}
 	for name, tc := range cases {
-		rows, err := db.Ant.Appointments.Scope(tc.scope).All(t.Context())
+		rows, err := db.Appointments.Scope(tc.scope).All(t.Context())
 		if err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}

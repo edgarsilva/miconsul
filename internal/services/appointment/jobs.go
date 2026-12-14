@@ -206,9 +206,8 @@ func (s *service) handleRescheduledAlertJob(ctx context.Context, job jobs.Job) e
 }
 
 func (s *service) takeAppointmentByUID(ctx context.Context, appointmentUID string) (models.Appointment, error) {
-	a := ant.Fields[models.Appointment]()
-	row, err := s.DB.Ant.Appointments.
-		Where(ant.Eq(&a.UID, appointmentUID)).
+	row, err := s.DB.Appointments.
+		Where(ant.Eq(&models.Appointments.UID, appointmentUID)).
 		First(ctx)
 	if err != nil {
 		return models.Appointment{}, fmt.Errorf("take appointment: %w", err)
@@ -223,8 +222,8 @@ func (s *service) takeAppointmentByUID(ctx context.Context, appointmentUID strin
 }
 
 func (s *service) notificationSentAnyMedium(ctx context.Context, appointment models.Appointment, name string) (bool, error) {
-	n := ant.Fields[models.Notification]()
-	count, err := s.DB.Ant.Notifications.
+	n := models.Notifications
+	count, err := s.DB.Notifications.
 		Where(ant.Eq(&n.Name, name), ant.In(&n.Status, models.NotificationSent, models.NotificationSuccess)).
 		Scope(n.Of(appointment)).
 		Count(ctx)
@@ -238,8 +237,8 @@ func (s *service) notificationSentAnyMedium(ctx context.Context, appointment mod
 // notificationSentSince reports whether a notification with the given name was
 // sent for the appointment after since.
 func (s *service) notificationSentSince(ctx context.Context, appointment models.Appointment, name string, since time.Time) (bool, error) {
-	n := ant.Fields[models.Notification]()
-	sent, err := s.DB.Ant.Notifications.
+	n := models.Notifications
+	sent, err := s.DB.Notifications.
 		Where(ant.Eq(&n.Name, name), ant.In(&n.Status, models.NotificationSent, models.NotificationSuccess)).
 		Scope(n.Of(appointment)).
 		All(ctx)
@@ -278,8 +277,8 @@ func (s *service) appointmentsToRemind(ctx context.Context, appointments []model
 		return nil, nil
 	}
 
-	n := ant.Fields[models.Notification]()
-	reminders, err := s.DB.Ant.Notifications.
+	n := models.Notifications
+	reminders, err := s.DB.Notifications.
 		Where(
 			ant.Eq(&n.NotifiableType, "appointments"),
 			ant.Eq(&n.Name, "appointment_reminder"),
@@ -319,8 +318,8 @@ func (s *service) findAppointmentsDueForReminder(ctx context.Context, now time.T
 	start := now.UTC()
 	end := start.Truncate(time.Minute).Add(reminderWindow)
 
-	a := ant.Fields[models.Appointment]()
-	rows, err := s.DB.Ant.Appointments.
+	a := models.Appointments
+	rows, err := s.DB.Appointments.
 		Where(
 			ant.Gt(&a.BookedAt, start),
 			ant.Lte(&a.BookedAt, end),

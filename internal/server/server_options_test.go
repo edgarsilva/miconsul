@@ -98,7 +98,7 @@ func TestServerHelperPassthroughs(t *testing.T) {
 	if got := s.AppEnv(); got != env {
 		t.Fatalf("expected AppEnv passthrough")
 	}
-	if got := s.AppDB(); got != s.DB.Ant {
+	if got := s.AppDB(); got != s.DB.AppDB {
 		t.Fatalf("expected the ant handle of the database")
 	}
 }

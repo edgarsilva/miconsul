@@ -62,8 +62,8 @@ func (s *service) TakePatientByUIDAndUserID(ctx context.Context, userID uint, pa
 		return models.Patient{}, ErrIDRequired
 	}
 
-	p := ant.Fields[models.Patient]()
-	patient, err := s.DB.Ant.Patients.
+	p := models.Patients
+	patient, err := s.DB.Patients.
 		Where(ant.Eq(&p.UID, patientUID), ant.Eq(&p.UserID, userID)).
 		First(ctx)
 	if err != nil {
@@ -79,8 +79,8 @@ func (s *service) TakeClinicByUIDAndUserID(ctx context.Context, userID uint, cli
 		return models.Clinic{}, ErrIDRequired
 	}
 
-	c := ant.Fields[models.Clinic]()
-	clinic, err := s.DB.Ant.Clinics.
+	c := models.Clinics
+	clinic, err := s.DB.Clinics.
 		Where(ant.Eq(&c.UID, clinicUID), ant.Eq(&c.UserID, userID)).
 		First(ctx)
 	if err != nil {
@@ -109,7 +109,7 @@ func (s *service) CreateAppointment(ctx context.Context, appointment *models.App
 
 	appointment.UID = models.NewUID()
 	appointment.BookedAt = appointment.BookedAt.UTC()
-	if err := s.DB.Ant.Appointments.Insert(ctx, appointment); err != nil {
+	if err := s.DB.Appointments.Insert(ctx, appointment); err != nil {
 		return fmt.Errorf("create appointment: %w", err)
 	}
 
@@ -124,8 +124,8 @@ func (s *service) TakeAppointmentByUIDAndUserID(ctx context.Context, userID uint
 		return models.Appointment{}, ErrIDRequired
 	}
 
-	a := ant.Fields[models.Appointment]()
-	row, err := s.DB.Ant.Appointments.
+	a := models.Appointments
+	row, err := s.DB.Appointments.
 		Where(ant.Eq(&a.UID, appointmentUID), ant.Eq(&a.UserID, userID)).
 		First(ctx)
 	if err != nil {
@@ -243,8 +243,8 @@ func (s *service) CancelAppointmentByID(ctx context.Context, userID uint, appoin
 }
 
 func (s *service) applyAppointmentUpdates(ctx context.Context, userID uint, appointmentID string, updates appointmentAssigner) error {
-	a := ant.Fields[models.Appointment]()
-	rowsAffected, err := s.DB.Ant.Appointments.
+	a := models.Appointments
+	rowsAffected, err := s.DB.Appointments.
 		Where(ant.Eq(&a.UID, appointmentID), ant.Eq(&a.UserID, userID)).
 		Update(ctx, updates.assignments()...)
 	if err != nil {
@@ -265,8 +265,8 @@ func (s *service) DeleteAppointmentByID(ctx context.Context, userID uint, appoin
 
 	s.recordFeedEvent(ctx, userID, appointmentID, models.EventActionDeleted)
 
-	a := ant.Fields[models.Appointment]()
-	rowsAffected, err := s.DB.Ant.Appointments.
+	a := models.Appointments
+	rowsAffected, err := s.DB.Appointments.
 		Where(ant.Eq(&a.UID, appointmentID), ant.Eq(&a.UserID, userID)).
 		Delete(ctx)
 	if err != nil {
@@ -285,8 +285,8 @@ func (s *service) TakeAppointmentByToken(ctx context.Context, token string) (mod
 		return models.Appointment{}, ErrTokenRequired
 	}
 
-	a := ant.Fields[models.Appointment]()
-	row, err := s.DB.Ant.Appointments.
+	a := models.Appointments
+	row, err := s.DB.Appointments.
 		Where(ant.Eq(&a.Token, token), ant.Gt(&a.BookedAt, patientLinkValidAfter())).
 		First(ctx)
 	if err != nil {
@@ -299,8 +299,7 @@ func (s *service) TakeAppointmentByToken(ctx context.Context, token string) (mod
 	}
 	appointment := loaded[0]
 
-	u := ant.Fields[models.User]()
-	user, err := s.DB.Ant.Users.Where(ant.Eq(&u.ID, appointment.UserID)).First(ctx)
+	user, err := s.DB.Users.Where(ant.Eq(&models.Users.ID, appointment.UserID)).First(ctx)
 	if err != nil && !errors.Is(err, ant.ErrNotFound) {
 		return models.Appointment{}, fmt.Errorf("take appointment user: %w", err)
 	}
@@ -381,8 +380,7 @@ func (s *service) recordFeedEvent(ctx context.Context, userID uint, appointmentU
 
 	var actorName, actorID string
 	if userID > 0 {
-		u := ant.Fields[models.User]()
-		user, err := s.DB.Ant.Users.Where(ant.Eq(&u.ID, userID)).First(ctx)
+		user, err := s.DB.Users.Where(ant.Eq(&models.Users.ID, userID)).First(ctx)
 		if err == nil {
 			actorName = user.Name
 			actorID = user.UID
@@ -399,7 +397,7 @@ func (s *service) recordFeedEvent(ctx context.Context, userID uint, appointmentU
 
 	event := models.NewFeedEvent(action, actorName, actorID, "/users/"+actorID, appointment)
 	event.UID = models.NewUID()
-	if err := s.DB.Ant.FeedEvents.Insert(ctx, &event); err != nil {
+	if err := s.DB.FeedEvents.Insert(ctx, &event); err != nil {
 		log.Warnf("record %s feed event for appointment %s: %v", action, appointmentUID, err)
 	}
 }
@@ -417,18 +415,18 @@ type appointmentFilter struct {
 // FindAppointmentsBy returns up to 20 of the user's appointments matching f,
 // newest first.
 func (s *service) FindAppointmentsBy(ctx context.Context, userID uint, f appointmentFilter) ([]models.Appointment, error) {
-	a := ant.Fields[models.Appointment]()
-	query := s.DB.Ant.Appointments.Where(ant.Eq(&a.UserID, userID))
+	a := models.Appointments
+	query := s.DB.Appointments.Where(ant.Eq(&a.UserID, userID))
 
 	if f.PatientUID != "" {
-		p := ant.Fields[models.Patient]()
-		patientIDs := ant.SubOf(s.DB.Ant.Patients.WithDeleted().Where(ant.Eq(&p.UID, f.PatientUID)), &p.ID)
+		p := models.Patients
+		patientIDs := ant.SubOf(s.DB.Patients.WithDeleted().Where(ant.Eq(&p.UID, f.PatientUID)), &p.ID)
 		query = query.Where(ant.InSub(&a.PatientID, patientIDs))
 	}
 
 	if f.ClinicUID != "" {
-		c := ant.Fields[models.Clinic]()
-		clinicIDs := ant.SubOf(s.DB.Ant.Clinics.WithDeleted().Where(ant.Eq(&c.UID, f.ClinicUID)), &c.ID)
+		c := models.Clinics
+		clinicIDs := ant.SubOf(s.DB.Clinics.WithDeleted().Where(ant.Eq(&c.UID, f.ClinicUID)), &c.ID)
 		query = query.Where(ant.InSub(&a.ClinicID, clinicIDs))
 	}
 
@@ -476,8 +474,8 @@ func (s *service) findPatientIDsBySearchTerm(ctx context.Context, userID uint, s
 		return []uint{}, nil
 	}
 
-	p := ant.Fields[models.Patient]()
-	rows, err := s.DB.Ant.Patients.
+	p := models.Patients
+	rows, err := s.DB.Patients.
 		Where(ant.Eq(&p.UserID, userID)).
 		Scope(p.Matching(searchTerm)).
 		Limit(50).
@@ -499,8 +497,8 @@ func (s *service) findClinicIDsBySearchTerm(ctx context.Context, userID uint, se
 		return []uint{}, nil
 	}
 
-	c := ant.Fields[models.Clinic]()
-	rows, err := s.DB.Ant.Clinics.
+	c := models.Clinics
+	rows, err := s.DB.Clinics.
 		Where(ant.Eq(&c.UserID, userID)).
 		Scope(c.Matching(searchTerm)).
 		Limit(50).
@@ -520,8 +518,8 @@ func (s *service) findClinicIDsBySearchTerm(ctx context.Context, userID uint, se
 func (s *service) FindClinicsBySearchTerm(ctx context.Context, userID uint, searchTerm string) ([]models.Clinic, error) {
 	searchTerm = strings.TrimSpace(searchTerm)
 
-	c := ant.Fields[models.Clinic]()
-	rows, err := s.DB.Ant.Clinics.
+	c := models.Clinics
+	rows, err := s.DB.Clinics.
 		Where(ant.Eq(&c.UserID, userID)).
 		Scope(c.Matching(searchTerm)).
 		When(searchTerm == "", func(q *ant.Query[models.Clinic]) *ant.Query[models.Clinic] {
@@ -542,8 +540,8 @@ func (s *service) FindClinicsBySearchTerm(ctx context.Context, userID uint, sear
 }
 
 func (s *service) FindRecentClinicsByUserID(ctx context.Context, userID uint, limit int) ([]models.Clinic, error) {
-	c := ant.Fields[models.Clinic]()
-	rows, err := s.DB.Ant.Clinics.
+	c := models.Clinics
+	rows, err := s.DB.Clinics.
 		Where(ant.Eq(&c.UserID, userID)).
 		OrderByDesc(&c.CreatedAt).
 		Limit(limit).
@@ -563,8 +561,8 @@ func (s *service) FindRecentClinicsByUserID(ctx context.Context, userID uint, li
 func (s *service) FindPatientsBySearchTerm(ctx context.Context, userID uint, searchTerm string) ([]models.Patient, error) {
 	searchTerm = strings.TrimSpace(searchTerm)
 
-	p := ant.Fields[models.Patient]()
-	rows, err := s.DB.Ant.Patients.
+	p := models.Patients
+	rows, err := s.DB.Patients.
 		Where(ant.Eq(&p.UserID, userID)).
 		Scope(p.Matching(searchTerm)).
 		When(searchTerm == "", func(q *ant.Query[models.Patient]) *ant.Query[models.Patient] {
@@ -585,8 +583,8 @@ func (s *service) FindPatientsBySearchTerm(ctx context.Context, userID uint, sea
 }
 
 func (s *service) FindRecentPatientsByUserID(ctx context.Context, userID uint, limit int) ([]models.Patient, error) {
-	p := ant.Fields[models.Patient]()
-	rows, err := s.DB.Ant.Patients.
+	p := models.Patients
+	rows, err := s.DB.Patients.
 		Where(ant.Eq(&p.UserID, userID)).
 		OrderByDesc(&p.CreatedAt).
 		Limit(limit).
@@ -612,8 +610,8 @@ func patientLinkValidAfter() time.Time {
 // setAppointmentStatus sets status and stamps the time field stamp selects with
 // at, only while the appointment still has the status it was loaded with.
 func (s *service) setAppointmentStatus(ctx context.Context, appointment models.Appointment, status models.AppointmentStatus, stamp func(*models.Appointment) *time.Time, at time.Time) error {
-	a := ant.Fields[models.Appointment]()
-	rowsAffected, err := s.DB.Ant.Appointments.
+	a := models.Appointments
+	rowsAffected, err := s.DB.Appointments.
 		Where(ant.Eq(&a.ID, appointment.ID), ant.Eq(&a.Status, appointment.Status)).
 		Update(ctx, ant.Set(&a.Status, status), ant.Set(stamp(a), at))
 	if err != nil {
@@ -639,7 +637,7 @@ func (s *service) recordPatientFeedEvent(ctx context.Context, appointment models
 
 	event := models.NewFeedEvent(action, actorName, appointment.Patient.UID, "/patients/"+appointment.Patient.UID, appointment)
 	event.UID = models.NewUID()
-	if err := s.DB.Ant.FeedEvents.Insert(ctx, &event); err != nil {
+	if err := s.DB.FeedEvents.Insert(ctx, &event); err != nil {
 		return fmt.Errorf("record feed event: %w", err)
 	}
 
@@ -665,8 +663,7 @@ func (s *service) findAppointmentRelations(ctx context.Context, appointments []m
 	patientIDs = slices.Compact(patientIDs)
 	clinicIDs = slices.Compact(clinicIDs)
 
-	p := ant.Fields[models.Patient]()
-	patientQuery := s.DB.Ant.Patients.Where(ant.In(&p.ID, patientIDs...))
+	patientQuery := s.DB.Patients.Where(ant.In(&models.Patients.ID, patientIDs...))
 	if withDeletedPatients {
 		patientQuery = patientQuery.WithDeleted()
 	}
@@ -675,8 +672,7 @@ func (s *service) findAppointmentRelations(ctx context.Context, appointments []m
 		return fmt.Errorf("find appointment patients: %w", err)
 	}
 
-	c := ant.Fields[models.Clinic]()
-	clinics, err := s.DB.Ant.Clinics.Where(ant.In(&c.ID, clinicIDs...)).All(ctx)
+	clinics, err := s.DB.Clinics.Where(ant.In(&models.Clinics.ID, clinicIDs...)).All(ctx)
 	if err != nil {
 		return fmt.Errorf("find appointment clinics: %w", err)
 	}

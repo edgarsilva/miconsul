@@ -101,8 +101,8 @@ func TestSaveLogtoUserPaths(t *testing.T) {
 		u := seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "logto-existing@example.com", Password: "Password1!"})
 		u.ExtID = "logto_123"
 		u.Name = "Existing Name"
-		f := ant.Fields[models.User]()
-		if _, err := svc.DB.Ant.Users.Where(ant.Eq(&f.ID, u.ID)).Update(context.Background(), ant.Set(&f.ExtID, u.ExtID), ant.Set(&f.Name, u.Name)); err != nil {
+		f := models.Users
+		if _, err := svc.DB.Users.Where(ant.Eq(&f.ID, u.ID)).Update(context.Background(), ant.Set(&f.ExtID, u.ExtID), ant.Set(&f.Name, u.Name)); err != nil {
 			t.Fatalf("update seed user: %v", err)
 		}
 
@@ -152,7 +152,7 @@ func TestSaveLogtoUserPaths(t *testing.T) {
 	t.Run("updates existing user ext id and fills missing password", func(t *testing.T) {
 		svc := newAuthServiceForTests(t)
 		u := models.User{Email: "logto-update@example.com", Password: "", Role: models.UserRoleUser}
-		dbtest.Insert(t, &svc.DB.Ant.Users, &u)
+		dbtest.Insert(t, &svc.DB.Users, &u)
 
 		err := svc.saveLogtoUser(context.Background(), LogtoUser{UID: "logto_updated", Email: "logto-update@example.com", Name: "Updated"})
 		if err != nil {
@@ -515,6 +515,24 @@ func TestConfirmTokenLifecycle(t *testing.T) {
 		}
 	})
 
+	t.Run("clearing a token leaves other pending users alone", func(t *testing.T) {
+		svc := newAuthServiceForTests(t)
+		seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "ana@example.com", Password: "Password1!", ConfirmToken: "ana-token"})
+		seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "bob@example.com", Password: "Password1!", ConfirmToken: "bob-token"})
+
+		if err := svc.clearUserConfirmToken(context.Background(), "ana-token"); err != nil {
+			t.Fatalf("clearUserConfirmToken: %v", err)
+		}
+
+		bob, err := svc.takeUserByEmail(context.Background(), "bob@example.com")
+		if err != nil {
+			t.Fatalf("take user: %v", err)
+		}
+		if bob.ConfirmEmailToken != "bob-token" {
+			t.Fatalf("bob confirm token = %q, want bob-token kept", bob.ConfirmEmailToken)
+		}
+	})
+
 	t.Run("an expired token finds nobody and is not cleared", func(t *testing.T) {
 		svc := newAuthServiceForTests(t)
 		seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "ana@example.com", Password: "Password1!", ConfirmToken: "confirm-token", ConfirmTokenExpiresAt: time.Now().UTC().Add(-time.Minute)})
@@ -539,7 +557,7 @@ func TestConfirmTokenLifecycle(t *testing.T) {
 func TestSaveLogtoUserGivesAnExistingUserWithoutARoleTheUserRole(t *testing.T) {
 	svc := newAuthServiceForTests(t)
 	roleless := models.User{UID: models.NewUID(), Email: "roleless@example.com", Password: "hash"}
-	if err := svc.DB.Ant.Users.Insert(context.Background(), &roleless); err != nil {
+	if err := svc.DB.Users.Insert(context.Background(), &roleless); err != nil {
 		t.Fatalf("insert user: %v", err)
 	}
 
@@ -585,6 +603,14 @@ func TestUserWritesLeaveOtherUsersUntouched(t *testing.T) {
 		}
 		if got := take(t, svc, "bob@example.com"); got.ResetToken != "" || !got.ResetTokenExpiresAt.IsZero() {
 			t.Fatalf("bob reset token = %q expires %v, want untouched", got.ResetToken, got.ResetTokenExpiresAt)
+		}
+	})
+
+	t.Run("saving a reset token for a missing user returns ant.ErrNotFound", func(t *testing.T) {
+		svc, ana, bob := setup(t)
+
+		if err := svc.updateUserResetToken(context.Background(), ana.ID+bob.ID, "nobody-reset"); !errors.Is(err, ant.ErrNotFound) {
+			t.Fatalf("updateUserResetToken for a missing user = %v, want ant.ErrNotFound", err)
 		}
 	})
 

@@ -39,8 +39,8 @@ func (s service) TakeClinicByUIDAndUserID(ctx context.Context, userID uint, clin
 		return models.Clinic{}, ErrIDRequired
 	}
 
-	c := ant.Fields[models.Clinic]()
-	clinic, err := s.DB.Ant.Clinics.
+	c := models.Clinics
+	clinic, err := s.DB.Clinics.
 		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID)).
 		First(ctx)
 	if err != nil {
@@ -53,8 +53,8 @@ func (s service) TakeClinicByUIDAndUserID(ctx context.Context, userID uint, clin
 func (s service) FindClinicsBySearchTerm(ctx context.Context, cu models.User, searchTerm string) ([]models.Clinic, error) {
 	searchTerm = strings.TrimSpace(searchTerm)
 
-	c := ant.Fields[models.Clinic]()
-	rows, err := s.DB.Ant.Clinics.
+	c := models.Clinics
+	rows, err := s.DB.Clinics.
 		Where(ant.Eq(&c.UserID, cu.ID)).
 		Scope(c.Matching(searchTerm)).
 		When(searchTerm == "", func(q *ant.Query[models.Clinic]) *ant.Query[models.Clinic] {
@@ -87,7 +87,7 @@ func (s service) CreateClinic(ctx context.Context, clinic *models.Clinic) error 
 	}
 
 	clinic.UID = models.NewUID()
-	err = s.DB.Ant.Clinics.Insert(ctx, clinic)
+	err = s.DB.Clinics.Insert(ctx, clinic)
 	if err != nil {
 		return fmt.Errorf("create clinic: %w", err)
 	}
@@ -111,8 +111,8 @@ func (s service) UpdateClinicByID(ctx context.Context, userID uint, clinicID str
 		return fmt.Errorf("%w: %w", ErrInvalidClinic, err)
 	}
 
-	c := ant.Fields[models.Clinic]()
-	rowsAffected, err := s.DB.Ant.Clinics.
+	c := models.Clinics
+	rowsAffected, err := s.DB.Clinics.
 		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID)).
 		Update(ctx, clinicFormAssignments(clinic)...)
 	if err != nil {
@@ -141,8 +141,8 @@ func (s service) DeleteClinicByID(ctx context.Context, userID uint, clinicID str
 		return ErrIDRequired
 	}
 
-	c := ant.Fields[models.Clinic]()
-	rowsAffected, err := s.DB.Ant.Clinics.
+	c := models.Clinics
+	rowsAffected, err := s.DB.Clinics.
 		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID)).
 		Delete(ctx)
 	if err != nil {
@@ -161,8 +161,8 @@ func (s service) existsClinicByUIDAndUserID(ctx context.Context, userID uint, cl
 		return false, ErrIDRequired
 	}
 
-	c := ant.Fields[models.Clinic]()
-	exists, err := s.DB.Ant.Clinics.
+	c := models.Clinics
+	exists, err := s.DB.Clinics.
 		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID)).
 		Exists(ctx)
 	if err != nil {
@@ -175,7 +175,7 @@ func (s service) existsClinicByUIDAndUserID(ctx context.Context, userID uint, cl
 // clinicFormAssignments returns the columns the clinic form writes, zero values
 // included.
 func clinicFormAssignments(clinic models.Clinic) []ant.Assignment {
-	c := ant.Fields[models.Clinic]()
+	c := models.Clinics
 
 	return []ant.Assignment{
 		ant.Set(&c.Name, clinic.Name),

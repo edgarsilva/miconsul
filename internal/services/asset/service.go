@@ -26,8 +26,7 @@ func NewService(s *server.Server) (service, error) {
 
 // TakeAssetByKey returns the asset stored under key, or ant.ErrNotFound.
 func (s service) TakeAssetByKey(ctx context.Context, key string) (models.Asset, error) {
-	a := ant.Fields[models.Asset]()
-	asset, err := s.DB.Ant.Assets.Where(ant.Eq(&a.Key, key)).First(ctx)
+	asset, err := s.DB.Assets.Where(ant.Eq(&models.Assets.Key, key)).First(ctx)
 	if err != nil {
 		return models.Asset{}, fmt.Errorf("take asset: %w", err)
 	}
@@ -44,13 +43,13 @@ func (s service) CanViewAsset(ctx context.Context, user models.User, asset model
 
 	switch asset.OwnerType {
 	case models.AssetOwnerClinic:
-		c := ant.Fields[models.Clinic]()
-		count, err = s.DB.Ant.Clinics.
+		c := models.Clinics
+		count, err = s.DB.Clinics.
 			Where(ant.Eq(&c.ID, asset.OwnerID), ant.Eq(&c.UserID, user.ID)).
 			Count(ctx)
 	case models.AssetOwnerPatient:
-		p := ant.Fields[models.Patient]()
-		count, err = s.DB.Ant.Patients.
+		p := models.Patients
+		count, err = s.DB.Patients.
 			Where(ant.Eq(&p.ID, asset.OwnerID), ant.Eq(&p.UserID, user.ID)).
 			Count(ctx)
 	case models.AssetOwnerUser:

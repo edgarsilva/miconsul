@@ -117,7 +117,7 @@ func newClinicServiceForTests(t *testing.T) (service, models.User) {
 	useDiskStore(t, svc, t.TempDir())
 
 	u := models.User{Email: "clinic@example.com", Password: "hash", Role: models.UserRoleUser}
-	dbtest.Insert(t, &db.Ant.Users, &u)
+	dbtest.Insert(t, &db.Users, &u)
 
 	return svc, u
 }
@@ -148,7 +148,7 @@ func newOtherUser(t *testing.T, svc service) models.User {
 	t.Helper()
 
 	u := models.User{Email: "other-" + t.Name() + "@example.com", Password: "hash", Role: models.UserRoleUser}
-	dbtest.Insert(t, &svc.DB.Ant.Users, &u)
+	dbtest.Insert(t, &svc.DB.Users, &u)
 
 	return u
 }
@@ -219,8 +219,7 @@ func TestDeleteClinicKeepsTheRowAndHidesItFromEveryQuery(t *testing.T) {
 		t.Fatalf("delete clinic: %v", err)
 	}
 
-	c := ant.Fields[models.Clinic]()
-	kept, err := svc.DB.Ant.Clinics.WithDeleted().Where(ant.Eq(&c.UID, clinic.UID)).First(ctx)
+	kept, err := svc.DB.Clinics.WithDeleted().Where(ant.Eq(&models.Clinics.UID, clinic.UID)).First(ctx)
 	if err != nil || !kept.DeletedAt.Valid {
 		t.Fatalf("stored clinic = %+v, %v, want the row kept with deleted_at set", kept, err)
 	}
@@ -251,7 +250,7 @@ func TestFindClinicsBySearchTermRanksMatchesAndKeepsKindsApart(t *testing.T) {
 		}
 	}
 	patient := models.Patient{UserID: user.ID, Name: "Alma Rivera", Age: 34, Phone: "5559876", Email: "alma@example.com"}
-	dbtest.Insert(t, &svc.DB.Ant.Patients, &patient)
+	dbtest.Insert(t, &svc.DB.Patients, &patient)
 
 	found, err := svc.FindClinicsBySearchTerm(ctx, user, "alma")
 	if err != nil {
@@ -285,4 +284,46 @@ func execSQL(t *testing.T, db *database.Database, query string, args ...any) {
 	if _, err := sqlDB.ExecContext(context.Background(), query, args...); err != nil {
 		t.Fatalf("exec %q: %v", query, err)
 	}
+}
+
+func TestClinicSearchFollowsRenamesAndDeletes(t *testing.T) {
+	svc, user := newClinicServiceForTests(t)
+	ctx := context.Background()
+
+	clinic := models.Clinic{UserID: user.ID, Name: "Alfa Norte"}
+	if err := svc.CreateClinic(ctx, &clinic); err != nil {
+		t.Fatalf("create clinic: %v", err)
+	}
+	if err := svc.UpdateClinicByID(ctx, user.ID, clinic.UID, models.Clinic{Name: "Bravo Sur"}); err != nil {
+		t.Fatalf("rename clinic: %v", err)
+	}
+
+	for term, want := range map[string]int{"bravo": 1, "alfa": 0} {
+		found, err := svc.FindClinicsBySearchTerm(ctx, user, term)
+		if err != nil || len(found) != want {
+			t.Fatalf("search %q after the rename = %v, %v, want %d", term, found, err, want)
+		}
+	}
+
+	if _, err := svc.DB.Clinics.Where(ant.Eq(&models.Clinics.UID, clinic.UID)).ForceDelete(ctx); err != nil {
+		t.Fatalf("remove clinic: %v", err)
+	}
+	if n := countSearchMatches(t, svc.DB, "bravo"); n != 0 {
+		t.Fatalf("search matches for a removed clinic = %d, want 0", n)
+	}
+}
+
+func countSearchMatches(t *testing.T, db *database.Database, term string) int {
+	t.Helper()
+
+	sqlDB, err := db.SQLDB()
+	if err != nil {
+		t.Fatalf("sql db: %v", err)
+	}
+	var n int
+	if err := sqlDB.QueryRowContext(context.Background(), "SELECT count(*) FROM global_fts WHERE global_fts MATCH ?", term).Scan(&n); err != nil {
+		t.Fatalf("count search matches: %v", err)
+	}
+
+	return n
 }

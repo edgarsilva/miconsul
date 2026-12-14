@@ -89,7 +89,7 @@ func TestHandleToggle(t *testing.T) {
 func TestHandleToggleSavesSignedInUserTheme(t *testing.T) {
 	appDB := dbtest.New(t)
 	user := models.User{UID: "usr_theme", Email: "theme@example.com", Role: models.UserRoleUser, Theme: "light"}
-	dbtest.Insert(t, &appDB.Ant.Users, &user)
+	dbtest.Insert(t, &appDB.Users, &user)
 
 	svc := service{Server: &server.Server{DB: appDB}}
 	app := fiber.New()
@@ -105,8 +105,7 @@ func TestHandleToggleSavesSignedInUserTheme(t *testing.T) {
 		t.Fatalf("request failed: %v", err)
 	}
 
-	u := ant.Fields[models.User]()
-	saved, err := appDB.Ant.Users.Where(ant.Eq(&u.ID, user.ID)).First(t.Context())
+	saved, err := appDB.Users.Where(ant.Eq(&models.Users.ID, user.ID)).First(t.Context())
 	if err != nil {
 		t.Fatalf("load user: %v", err)
 	}

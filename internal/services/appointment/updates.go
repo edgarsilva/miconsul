@@ -58,7 +58,7 @@ type appointmentPauseUpdates struct {
 }
 
 func (u appointmentUpdates) assignments() []ant.Assignment {
-	a := ant.Fields[models.Appointment]()
+	a := models.Appointments
 	assignments := []ant.Assignment{
 		ant.Set(&a.BookedAt, u.BookedAt.UTC()),
 		ant.Set(&a.BookedYear, u.BookedYear),
@@ -79,7 +79,7 @@ func (u appointmentUpdates) assignments() []ant.Assignment {
 }
 
 func (u appointmentCompleteUpdates) assignments() []ant.Assignment {
-	a := ant.Fields[models.Appointment]()
+	a := models.Appointments
 
 	return []ant.Assignment{
 		ant.Set(&a.Status, u.Status),
@@ -92,7 +92,7 @@ func (u appointmentCompleteUpdates) assignments() []ant.Assignment {
 }
 
 func (u appointmentSessionUpdates) assignments() []ant.Assignment {
-	a := ant.Fields[models.Appointment]()
+	a := models.Appointments
 
 	return []ant.Assignment{
 		ant.Set(&a.Observations, u.Observations),
@@ -103,13 +103,12 @@ func (u appointmentSessionUpdates) assignments() []ant.Assignment {
 }
 
 func (u appointmentStartUpdates) assignments() []ant.Assignment {
-	a := ant.Fields[models.Appointment]()
 
-	return []ant.Assignment{ant.Set(&a.Status, u.Status)}
+	return []ant.Assignment{ant.Set(&models.Appointments.Status, u.Status)}
 }
 
 func (u appointmentPauseUpdates) assignments() []ant.Assignment {
-	a := ant.Fields[models.Appointment]()
+	a := models.Appointments
 
 	return []ant.Assignment{
 		ant.Set(&a.Status, u.Status),
@@ -118,7 +117,7 @@ func (u appointmentPauseUpdates) assignments() []ant.Assignment {
 }
 
 func (u appointmentCancelUpdates) assignments() []ant.Assignment {
-	a := ant.Fields[models.Appointment]()
+	a := models.Appointments
 
 	return []ant.Assignment{
 		ant.Set(&a.Status, u.Status),

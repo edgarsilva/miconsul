@@ -65,13 +65,13 @@ func (s service) attachProfilePic(ctx context.Context, user models.User, upload 
 	asset.Width = pic.Width
 	asset.Height = pic.Height
 
-	err = s.DB.Ant.Tx(ctx, func(tx *database.AppDB) error {
+	err = s.DB.Tx(ctx, func(tx *database.AppDB) error {
 		err := tx.Assets.Insert(ctx, &asset)
 		if err != nil {
 			return fmt.Errorf("create asset: %w", err)
 		}
 
-		u := ant.Fields[models.User]()
+		u := models.Users
 		rowsAffected, err := tx.Users.
 			Where(ant.Eq(&u.ID, user.ID)).
 			Update(ctx, ant.Set(&u.ProfilePic, asset.URL()))

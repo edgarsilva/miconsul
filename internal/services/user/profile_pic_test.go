@@ -22,8 +22,8 @@ import (
 func seedAvatar(t *testing.T, svc service, user models.User, path string) models.User {
 	t.Helper()
 
-	u := ant.Fields[models.User]()
-	if _, err := svc.DB.Ant.Users.Where(ant.Eq(&u.ID, user.ID)).Update(t.Context(), ant.Set(&u.ProfilePic, path)); err != nil {
+	u := models.Users
+	if _, err := svc.DB.Users.Where(ant.Eq(&u.ID, user.ID)).Update(t.Context(), ant.Set(&u.ProfilePic, path)); err != nil {
 		t.Fatalf("seed avatar: %v", err)
 	}
 	user.ProfilePic = path
@@ -40,7 +40,7 @@ func TestAttachProfilePicWithoutUploadKeepsTheCurrentPicture(t *testing.T) {
 		t.Fatalf("path = %q, %v, want the current path and no error", got, err)
 	}
 
-	rows, err := svc.DB.Ant.Assets.Query().All(t.Context())
+	rows, err := svc.DB.Assets.Query().All(t.Context())
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("assets = %d, %v, want none", len(rows), err)
 	}
@@ -55,7 +55,7 @@ func TestAttachProfilePicStoresTheObjectAndRecordsTheAssetAndThePath(t *testing.
 		t.Fatalf("attachProfilePic: %v", err)
 	}
 
-	rows, err := svc.DB.Ant.Assets.Query().All(t.Context())
+	rows, err := svc.DB.Assets.Query().All(t.Context())
 	if err != nil || len(rows) != 1 {
 		t.Fatalf("assets = %d, %v, want one row", len(rows), err)
 	}
@@ -103,7 +103,7 @@ func TestAttachProfilePicRecordsAFailedPut(t *testing.T) {
 		t.Fatalf("spans = %d, want one user/attachProfilePic span with an error status", len(spans))
 	}
 
-	rows, err := svc.DB.Ant.Assets.Query().All(t.Context())
+	rows, err := svc.DB.Assets.Query().All(t.Context())
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("assets = %d, %v, want none after a failed put", len(rows), err)
 	}
@@ -156,6 +156,15 @@ func TestUploadFailureMessageKeepsTheFallbackForOtherFailures(t *testing.T) {
 	}
 }
 
+func TestPutProfilePicPreviewRequiresTheUserUID(t *testing.T) {
+	svc, user := newUserServiceForTests(t)
+	user.UID = ""
+
+	if _, err := putProfilePicPreview(t.Context(), svc.ObjectStore, user, pictureUpload(t, "me.png", testPNG(t, 4, 4))); err == nil {
+		t.Fatal("putProfilePicPreview without a user UID succeeded, want an error")
+	}
+}
+
 func TestAttachProfilePicRollsBackTheAssetWhenTheUserIsMissing(t *testing.T) {
 	svc, user := newUserServiceForTests(t)
 	user.ID += 100
@@ -165,8 +174,36 @@ func TestAttachProfilePicRollsBackTheAssetWhenTheUserIsMissing(t *testing.T) {
 		t.Fatalf("attachProfilePic = %v, want ant.ErrNotFound", err)
 	}
 
-	rows, err := svc.DB.Ant.Assets.Query().All(t.Context())
+	rows, err := svc.DB.Assets.Query().All(t.Context())
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("assets = %d, %v, want none after the rollback", len(rows), err)
+	}
+}
+
+func TestAttachProfilePicReturnsAFailedWriteAndRollsBack(t *testing.T) {
+	for name, trigger := range map[string]string{
+		"asset insert": "CREATE TRIGGER fail_write BEFORE INSERT ON assets BEGIN SELECT RAISE(ABORT, 'write failed'); END",
+		"user update":  "CREATE TRIGGER fail_write BEFORE UPDATE OF profile_pic ON users BEGIN SELECT RAISE(ABORT, 'write failed'); END",
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, user := newUserServiceForTests(t)
+			user = seedAvatar(t, svc, user, "/assets/users/current.png")
+			sqlDB, err := svc.DB.SQLDB()
+			if err != nil {
+				t.Fatalf("sql db: %v", err)
+			}
+			if _, err := sqlDB.ExecContext(t.Context(), trigger); err != nil {
+				t.Fatalf("create failing trigger: %v", err)
+			}
+
+			got, err := svc.attachProfilePic(t.Context(), user, pictureUpload(t, "me.png", testPNG(t, 5, 5)))
+			if err == nil || got != "/assets/users/current.png" {
+				t.Fatalf("attachProfilePic = %q, %v, want the current picture and the write error", got, err)
+			}
+			rows, err := svc.DB.Assets.Query().All(t.Context())
+			if err != nil || len(rows) != 0 {
+				t.Fatalf("assets = %d, %v, want none after the rollback", len(rows), err)
+			}
+		})
 	}
 }

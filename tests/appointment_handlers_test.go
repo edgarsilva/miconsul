@@ -112,7 +112,7 @@ func TestAppointmentHandlers(t *testing.T) {
 			t.Fatalf("expected 204 for appointment cancel redirect, got %d", resp.StatusCode)
 		}
 
-		updated, err := h.db.Ant.Appointments.Where(ant.Eq(&ant.Fields[models.Appointment]().ID, appt.ID)).First(t.Context())
+		updated, err := h.db.Appointments.Where(ant.Eq(&models.Appointments.ID, appt.ID)).First(t.Context())
 		if err != nil {
 			t.Fatalf("load canceled appointment: %v", err)
 		}
@@ -145,7 +145,7 @@ func TestAppointmentHandlers(t *testing.T) {
 			t.Fatalf("expected 204 for appointment complete redirect, got %d", resp.StatusCode)
 		}
 
-		updated, err := h.db.Ant.Appointments.Where(ant.Eq(&ant.Fields[models.Appointment]().ID, appt.ID)).First(t.Context())
+		updated, err := h.db.Appointments.Where(ant.Eq(&models.Appointments.ID, appt.ID)).First(t.Context())
 		if err != nil {
 			t.Fatalf("load completed appointment: %v", err)
 		}
@@ -243,7 +243,7 @@ func TestAppointmentHandlers(t *testing.T) {
 			t.Fatalf("HX-Redirect = %q, want /appointments", got)
 		}
 
-		unchanged, err := h.db.Ant.Appointments.Where(ant.Eq(&ant.Fields[models.Appointment]().ID, ownerAppt.ID)).First(t.Context())
+		unchanged, err := h.db.Appointments.Where(ant.Eq(&models.Appointments.ID, ownerAppt.ID)).First(t.Context())
 		if err != nil {
 			t.Fatalf("load owner appointment after cross-user attempts: %v", err)
 		}

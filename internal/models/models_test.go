@@ -104,8 +104,15 @@ func TestClinicAndPatientValidationAndHelpers(t *testing.T) {
 	if !usr.IsLoggedIn() {
 		t.Fatalf("expected uid to indicate logged in")
 	}
-	if !strings.HasPrefix(usr.ProfilePicPath(), "u.png?v=") || !strings.HasPrefix(usr.AvatarPic(), "u.png?v=") {
+	if usr.ProfilePicPath() != "u.png" || usr.AvatarPic() != "u.png" {
 		t.Fatalf("unexpected user avatar/profile methods")
+	}
+}
+
+func TestUserAvatarPicEmptyWithoutProfilePic(t *testing.T) {
+	usr := User{}
+	if usr.ProfilePicPath() != "" || usr.AvatarPic() != "" {
+		t.Fatalf("expected no avatar for a user without a profile pic, got %q", usr.AvatarPic())
 	}
 }
 

@@ -59,7 +59,7 @@ func TestAttachProfilePic(t *testing.T) {
 				t.Fatalf("attachProfilePic: %v", err)
 			}
 
-			assets, err := svc.DB.Ant.Assets.Where().All(c.Context())
+			assets, err := svc.DB.Assets.Where().All(c.Context())
 			if err != nil || len(assets) != 1 {
 				t.Fatalf("assets = %d, %v, want one row", len(assets), err)
 			}
@@ -150,7 +150,7 @@ func TestAttachProfilePicWithoutUploadKeepsTheCurrentPicture(t *testing.T) {
 		t.Fatalf("ProfilePic = %q, %v, want old.png and no error", got, err)
 	}
 
-	assets, err := svc.DB.Ant.Assets.Where().All(t.Context())
+	assets, err := svc.DB.Assets.Where().All(t.Context())
 	if err != nil || len(assets) != 0 {
 		t.Fatalf("assets = %d, %v, want none", len(assets), err)
 	}
@@ -178,7 +178,7 @@ func TestAttachProfilePicRollsBackTheAssetWhenTheClinicIsMissing(t *testing.T) {
 		}
 	})
 
-	rows, err := svc.DB.Ant.Assets.Where().All(t.Context())
+	rows, err := svc.DB.Assets.Where().All(t.Context())
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("assets = %d, %v, want none after the rollback", len(rows), err)
 	}
@@ -203,8 +203,39 @@ func TestAttachProfilePicRollsBackTheAssetWhenTheClinicIsDeleted(t *testing.T) {
 		}
 	})
 
-	rows, err := svc.DB.Ant.Assets.Where().All(t.Context())
+	rows, err := svc.DB.Assets.Where().All(t.Context())
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("assets = %d, %v, want none after the rollback", len(rows), err)
+	}
+}
+
+func TestAttachProfilePicReturnsAFailedWriteAndRollsBack(t *testing.T) {
+	for name, trigger := range map[string]string{
+		"asset insert":  "CREATE TRIGGER fail_write BEFORE INSERT ON assets BEGIN SELECT RAISE(ABORT, 'write failed'); END",
+		"clinic update": "CREATE TRIGGER fail_write BEFORE UPDATE OF profile_pic ON clinics BEGIN SELECT RAISE(ABORT, 'write failed'); END",
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, user := newClinicServiceForTests(t)
+			clinic := models.Clinic{UserID: user.ID, Name: "Seed", ProfilePic: "old.png"}
+			if err := svc.CreateClinic(t.Context(), &clinic); err != nil {
+				t.Fatalf("seed clinic: %v", err)
+			}
+			execSQL(t, svc.DB, trigger)
+
+			var got string
+			var attachErr error
+			runClinicCtx(t, "logo.png", testPNG(t, 4, 4), func(c fiber.Ctx) {
+				upload, _ := c.FormFile("profilePic")
+				got, attachErr = svc.attachProfilePic(c.Context(), user.ID, clinic, upload)
+			})
+
+			if attachErr == nil || got != "old.png" {
+				t.Fatalf("attachProfilePic = %q, %v, want the old picture and the write error", got, attachErr)
+			}
+			assets, err := svc.DB.Assets.Where().All(t.Context())
+			if err != nil || len(assets) != 0 {
+				t.Fatalf("assets = %d, %v, want none after the rollback", len(assets), err)
+			}
+		})
 	}
 }

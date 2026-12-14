@@ -52,8 +52,8 @@ This file provides repo-specific guidance for coding assistants working on this 
   - Do not prefix wrapped/internal errors with "failed to" — it is redundant in an `error` and compounds noisily across the wrap chain.
   - Reserve natural, conversational sentences (`"could not send email, please try again"`) for user-facing messages rendered to templates/HTTP responses — not internal plumbing.
   - Sentinels: `var ErrX = errors.New("lowercase message")`; compare with `errors.Is` / `errors.As`.
-  - Ant API: read and write through `s.DB.Ant.<Table>` with `ant.Fields[models.X]()` probes and `ant.Eq`-style conditions. Every call takes the context and returns its error; check it.
-  - Single writes run without a wrapping transaction. Writes that must succeed or fail together go in an explicit `s.DB.Ant.Tx(ctx, func(tx *database.AppDB) error { ... })`.
+  - Ant API: read and write through `s.DB.<Table>` with the shared `models.<Table>` field probes and `ant.Eq`-style conditions. Every call takes the context and returns its error; check it.
+  - Single writes run without a wrapping transaction. Writes that must succeed or fail together go in an explicit `s.DB.Tx(ctx, func(tx *database.AppDB) error { ... })`.
   - Keep transactions to the fewest, fastest writes. SQLite has one writer and a transaction holds the write lock from `BEGIN` to commit, so never upload, call a third-party service or do slow work inside one; do that first (`attachProfilePic` puts the object before its transaction) and batch large writes in chunks of a few hundred rows.
   - Discard an error with `_ =` only for best-effort work whose failure must not change the outcome; otherwise return it, or log it and tell the user.
 

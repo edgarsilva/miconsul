@@ -64,7 +64,7 @@ func TestAttachProfilePicWithoutUploadKeepsTheCurrentPicture(t *testing.T) {
 		t.Fatalf("ProfilePic = %q, %v, want old.png and no error", got, err)
 	}
 
-	assets, err := svc.DB.Ant.Assets.Where().All(t.Context())
+	assets, err := svc.DB.Assets.Where().All(t.Context())
 	if err != nil || len(assets) != 0 {
 		t.Fatalf("assets = %d, %v, want none", len(assets), err)
 	}

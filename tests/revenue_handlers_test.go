@@ -20,8 +20,8 @@ func TestRevenueHandlers(t *testing.T) {
 		clinic := h.createClinic(u.ID, "Revenue Clinic")
 		patient := h.createPatient(u.ID, "Revenue Patient")
 		apnt := h.createAppointment(u.ID, patient.ID, clinic.ID)
-		f := ant.Fields[models.Appointment]()
-		_, err := h.db.Ant.Appointments.Where(ant.Eq(&f.ID, apnt.ID)).
+		f := models.Appointments
+		_, err := h.db.Appointments.Where(ant.Eq(&f.ID, apnt.ID)).
 			Update(t.Context(), ant.Set(&f.Status, models.AppointmentDone), ant.Set(&f.Price, 2450000), ant.Set(&f.BookedAt, time.Now().UTC().Add(-time.Minute)))
 		if err != nil {
 			t.Fatalf("mark appointment done: %v", err)
