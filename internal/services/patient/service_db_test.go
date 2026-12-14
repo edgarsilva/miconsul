@@ -7,6 +7,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
@@ -478,6 +479,8 @@ func TestAttachProfilePicReturnsAFailedWriteAndRollsBack(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			svc, user := newPatientServiceForTests(t)
 			t.Chdir(t.TempDir())
+			objects := t.TempDir()
+			useDiskStore(t, svc, objects)
 			patient := models.Patient{UserID: user.ID, Name: "Seed", Age: 30, Phone: "111", ProfilePic: "old.png"}
 			if err := svc.CreatePatient(t.Context(), &patient); err != nil {
 				t.Fatalf("seed patient: %v", err)
@@ -510,12 +513,16 @@ func TestAttachProfilePicReturnsAFailedWriteAndRollsBack(t *testing.T) {
 				t.Fatalf("attach picture: %v", err)
 			}
 
-			if attachErr == nil || got != "old.png" {
+			if attachErr == nil || !strings.Contains(attachErr.Error(), "write failed") || got != "old.png" {
 				t.Fatalf("attachProfilePic = %q, %v, want the old picture and the write error", got, attachErr)
 			}
 			assets, err := svc.DB.Assets.Where().All(t.Context())
 			if err != nil || len(assets) != 0 {
 				t.Fatalf("assets = %d, %v, want none after the rollback", len(assets), err)
+			}
+			files, err := filepath.Glob(filepath.Join(objects, "patients", "*.png"))
+			if err != nil || len(files) != 0 {
+				t.Fatalf("uploaded objects = %v, %v, want none after the rollback", files, err)
 			}
 		})
 	}

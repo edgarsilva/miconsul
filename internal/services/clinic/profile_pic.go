@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"mime/multipart"
+	"time"
 
 	"miconsul/internal/database"
 	"miconsul/internal/lib/picture"
@@ -81,6 +82,11 @@ func (s service) attachProfilePic(ctx context.Context, userID uint, clinic model
 		return nil
 	})
 	if err != nil {
+		cleanupCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if deleteErr := s.ObjectStore.Delete(cleanupCtx, asset.Key); deleteErr != nil {
+			span.RecordError(fmt.Errorf("delete uploaded profile pic: %w", deleteErr), trace.WithAttributes(attribute.String("object.key", asset.Key)))
+		}
 		return clinic.ProfilePic, failSpan(span, fmt.Errorf("record profile pic: %w", err))
 	}
 
