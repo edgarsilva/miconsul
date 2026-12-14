@@ -380,7 +380,7 @@ func ensureBaselineAppointments(ctx context.Context, db *database.Database, owne
 func seedFeedEvents(ctx context.Context, db *database.Database, owner models.User) (int, error) {
 	a := ant.Fields[models.Appointment]()
 	f := ant.Fields[models.FeedEvent]()
-	ownerAppointmentUIDs := ant.SubOf(db.Ant.Appointments.Where(ant.Eq(&a.UserID, owner.ID)), &a.UID)
+	ownerAppointmentUIDs := ant.SubOf(db.Ant.Appointments.WithDeleted().Where(ant.Eq(&a.UserID, owner.ID)), &a.UID)
 	if _, err := db.Ant.FeedEvents.
 		Where(ant.Eq(&f.FeedEventableType, "appointments"), ant.InSub(&f.FeedEventableID, ownerAppointmentUIDs)).
 		Delete(ctx); err != nil {

@@ -36,6 +36,39 @@ func TestRunSeedsBaselineAndIsIdempotent(t *testing.T) {
 	}
 }
 
+func TestSeedFeedEventsReplacesEventsOfSoftDeletedAppointments(t *testing.T) {
+	db := newSeederDB(t)
+	if _, err := Run(t.Context(), db, Options{}); err != nil {
+		t.Fatalf("first baseline run failed: %v", err)
+	}
+
+	a := ant.Fields[models.Appointment]()
+	f := ant.Fields[models.FeedEvent]()
+	appt, err := db.Ant.Appointments.First(t.Context())
+	if err != nil {
+		t.Fatalf("take appointment: %v", err)
+	}
+	if _, err := db.Ant.Appointments.Where(ant.Eq(&a.ID, appt.ID)).Delete(t.Context()); err != nil {
+		t.Fatalf("soft delete appointment: %v", err)
+	}
+
+	owner, err := db.Ant.Users.First(t.Context())
+	if err != nil {
+		t.Fatalf("take owner: %v", err)
+	}
+	if _, err := seedFeedEvents(t.Context(), db, *owner); err != nil {
+		t.Fatalf("seed feed events: %v", err)
+	}
+
+	stale, err := db.Ant.FeedEvents.Where(ant.Eq(&f.FeedEventableType, "appointments"), ant.Eq(&f.FeedEventableID, appt.UID)).Count(t.Context())
+	if err != nil {
+		t.Fatalf("count feed events: %v", err)
+	}
+	if stale != 0 {
+		t.Fatalf("feed events of the soft-deleted appointment = %d, want 0", stale)
+	}
+}
+
 func TestRunWithOwnerOptionsBranches(t *testing.T) {
 	db := newSeederDB(t)
 
