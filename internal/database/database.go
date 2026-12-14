@@ -2,6 +2,7 @@
 package database
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -9,17 +10,22 @@ import (
 	"net/url"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"miconsul/goose/migrations"
 	"miconsul/internal/lib/appenv"
 
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/pressly/goose/v3"
+	"github.com/uptrace/opentelemetry-go-extra/otelsql"
 	"go.opentelemetry.io/otel/attribute"
 	otellog "go.opentelemetry.io/otel/log"
 	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 	"go.opentelemetry.io/otel/trace"
 )
+
+// pingTimeout bounds the connectivity check New runs after opening the pool.
+const pingTimeout = 5 * time.Second
 
 // Database is the SQLite connection pool and the Ant handle that runs on it.
 type Database struct {
@@ -55,6 +61,13 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 	}
 	configurePool(pool, env)
 
+	pingCtx, cancel := context.WithTimeout(context.Background(), pingTimeout)
+	defer cancel()
+	if err := pool.PingContext(pingCtx); err != nil {
+		_ = pool.Close()
+		return nil, fmt.Errorf("database: ping sqlite: %w", err)
+	}
+
 	var spanAttrs []attribute.KeyValue
 	dbName := filepath.Base(env.DBPath)
 	if dbName != "" && dbName != "." {
@@ -68,8 +81,11 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 		withOtelLogger(otelLogger),
 	)
 	if err != nil {
+		_ = pool.Close()
 		return nil, err
 	}
+
+	otelsql.ReportDBStatsMetrics(pool)
 
 	return &Database{
 		pool:       pool,

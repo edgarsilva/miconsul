@@ -17,7 +17,10 @@ import (
 	"miconsul/internal/models"
 
 	"github.com/skudra-go/ant"
+	"go.opentelemetry.io/otel"
 	lognoop "go.opentelemetry.io/otel/log/noop"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
@@ -447,5 +450,56 @@ func TestAntStampsTimestampsInUTC(t *testing.T) {
 		if !strings.HasSuffix(v, "+00:00") {
 			t.Errorf("timestamp %q is not stored in UTC", v)
 		}
+	}
+}
+
+func TestNewFailsOnUnopenablePath(t *testing.T) {
+	env := &appenv.Env{DBPath: filepath.Join(t.TempDir(), "missing", "dir", "app.sqlite")}
+
+	db, err := New(env, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
+	if err == nil {
+		_ = db.Close()
+		t.Fatal("New returned nil error for a path whose directory does not exist")
+	}
+}
+
+func TestNewReportsConnectionPoolMetrics(t *testing.T) {
+	reader := sdkmetric.NewManualReader()
+	previous := otel.GetMeterProvider()
+	otel.SetMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))
+	t.Cleanup(func() { otel.SetMeterProvider(previous) })
+
+	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "metrics.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
+	if err != nil {
+		t.Fatalf("new database: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+
+	var rm metricdata.ResourceMetrics
+	if err := reader.Collect(t.Context(), &rm); err != nil {
+		t.Fatalf("collect metrics: %v", err)
+	}
+
+	units := map[string]string{}
+	for _, sm := range rm.ScopeMetrics {
+		for _, m := range sm.Metrics {
+			units[m.Name] = m.Unit
+		}
+	}
+
+	for _, name := range []string{
+		"go.sql.connections_max_open",
+		"go.sql.connections_open",
+		"go.sql.connections_in_use",
+		"go.sql.connections_idle",
+		"go.sql.connections_wait_count",
+		"go.sql.connections_wait_duration",
+	} {
+		if _, ok := units[name]; !ok {
+			t.Errorf("metric %q not reported", name)
+		}
+	}
+	if got := units["go.sql.connections_wait_duration"]; got != "nanoseconds" {
+		t.Errorf("wait duration unit = %q, want nanoseconds", got)
 	}
 }
