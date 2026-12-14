@@ -104,7 +104,7 @@ Name data-access methods `<Verb><Model>[By<Field>]`, verb first. Exported or une
 ## Data Rules
 
 - Association ids (`user_id`, `clinic_id`, `patient_id`, `owner_id`) are `NOT NULL` with no default, so the database rejects a missing one. Other columns are `NOT NULL DEFAULT ''`/`0`.
-- Models hold plain values, never pointers; the service or model validates that every association id is non-zero before writing, whichever ORM writes.
+- Models hold plain values, never pointers; the service or model validates that every association id is non-zero before writing.
 
 ## Code Rules
 

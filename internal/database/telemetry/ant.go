@@ -27,8 +27,7 @@ var collectionRE = regexp.MustCompile(`(?i)\b(?:FROM|INTO|UPDATE)\s+"?([A-Za-z0-
 type antSpanKey struct{}
 
 // AntTracer is an ant.Interceptor that records one client span per statement,
-// named "db.<operation>" after the statement's kind, as OpenTelemetry's Ant
-// contrib module names them.
+// named "db.<operation>" after the statement's kind.
 type AntTracer struct {
 	tracer     trace.Tracer
 	attrs      []attribute.KeyValue

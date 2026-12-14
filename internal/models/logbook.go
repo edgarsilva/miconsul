@@ -1,8 +1,6 @@
 // Logbook saves the purpose of storing error/info/warn logs.
 package models
 
-import ()
-
 type LogLevel string
 
 const (

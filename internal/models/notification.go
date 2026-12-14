@@ -42,10 +42,6 @@ type Notification struct {
 	ModelBase
 }
 
-func (Notification) TableName() string {
-	return "notifications"
-}
-
 // Notifiable is a record that notifications belong to.
 type Notifiable interface {
 	NotifiableID() string
