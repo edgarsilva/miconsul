@@ -612,7 +612,7 @@ func patientLinkValidAfter() time.Time {
 func (s *service) setAppointmentStatus(ctx context.Context, appointment models.Appointment, status models.AppointmentStatus, stamp func(*models.Appointment) *time.Time, at time.Time) error {
 	a := models.Appointments
 	rowsAffected, err := s.DB.Appointments.
-		Where(ant.Eq(&a.ID, appointment.ID), ant.Eq(&a.Status, appointment.Status)).
+		Where(ant.Eq(&a.ID, appointment.ID), ant.Eq(&a.UserID, appointment.UserID), ant.Eq(&a.Status, appointment.Status)).
 		Update(ctx, ant.Set(&a.Status, status), ant.Set(stamp(a), at))
 	if err != nil {
 		return fmt.Errorf("set appointment status: %w", err)
