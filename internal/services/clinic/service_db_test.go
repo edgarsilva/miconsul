@@ -285,3 +285,45 @@ func execSQL(t *testing.T, db *database.Database, query string, args ...any) {
 		t.Fatalf("exec %q: %v", query, err)
 	}
 }
+
+func TestClinicSearchFollowsRenamesAndDeletes(t *testing.T) {
+	svc, user := newClinicServiceForTests(t)
+	ctx := context.Background()
+
+	clinic := models.Clinic{UserID: user.ID, Name: "Alfa Norte"}
+	if err := svc.CreateClinic(ctx, &clinic); err != nil {
+		t.Fatalf("create clinic: %v", err)
+	}
+	if err := svc.UpdateClinicByID(ctx, user.ID, clinic.UID, models.Clinic{Name: "Bravo Sur"}); err != nil {
+		t.Fatalf("rename clinic: %v", err)
+	}
+
+	for term, want := range map[string]int{"bravo": 1, "alfa": 0} {
+		found, err := svc.FindClinicsBySearchTerm(ctx, user, term)
+		if err != nil || len(found) != want {
+			t.Fatalf("search %q after the rename = %v, %v, want %d", term, found, err, want)
+		}
+	}
+
+	if _, err := svc.DB.Clinics.Where(ant.Eq(&models.Clinics.UID, clinic.UID)).ForceDelete(ctx); err != nil {
+		t.Fatalf("remove clinic: %v", err)
+	}
+	if n := countSearchMatches(t, svc.DB, "bravo"); n != 0 {
+		t.Fatalf("search matches for a removed clinic = %d, want 0", n)
+	}
+}
+
+func countSearchMatches(t *testing.T, db *database.Database, term string) int {
+	t.Helper()
+
+	sqlDB, err := db.SQLDB()
+	if err != nil {
+		t.Fatalf("sql db: %v", err)
+	}
+	var n int
+	if err := sqlDB.QueryRowContext(context.Background(), "SELECT count(*) FROM global_fts WHERE global_fts MATCH ?", term).Scan(&n); err != nil {
+		t.Fatalf("count search matches: %v", err)
+	}
+
+	return n
+}

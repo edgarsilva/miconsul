@@ -97,6 +97,15 @@ func TestUserServiceDBFlows(t *testing.T) {
 		if updated.Email != "kept@example.com" {
 			t.Fatalf("expected email to stay when empty (login identity), got %q", updated.Email)
 		}
+		if updated.Locale != "es-MX" {
+			t.Fatalf("expected locale to stay when unsent, got %q", updated.Locale)
+		}
+	})
+
+	t.Run("remove profile pic requires a uid", func(t *testing.T) {
+		if _, err := svc.RemoveProfilePicByUID(ctx, "  "); !errors.Is(err, ErrIDRequired) {
+			t.Fatalf("remove profile pic without a uid = %v, want ErrIDRequired", err)
+		}
 	})
 }
 

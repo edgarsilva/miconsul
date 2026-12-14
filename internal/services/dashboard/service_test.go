@@ -210,6 +210,29 @@ func TestFindFeedEventsByUserID(t *testing.T) {
 	}
 }
 
+func TestFindFeedEventsByUserIDKeepsEventsOfDeletedAppointments(t *testing.T) {
+	svc, _ := newStatsServiceForTests(t)
+
+	removed := models.Appointment{UserID: 1, ClinicID: 1, PatientID: 1, BookedAt: time.Now(), Token: "tok_feed_removed"}
+	dbtest.Insert(t, &svc.DB.Appointments, &removed)
+	dbtest.Insert(t, &svc.DB.FeedEvents, &models.FeedEvent{
+		Name:              "deleted",
+		SubjectID:         "user_1",
+		SubjectType:       "users",
+		Target:            "Appointment",
+		TargetID:          removed.UID,
+		FeedEventableID:   removed.UID,
+		FeedEventableType: "appointments",
+		OcurredAt:         time.Now(),
+	})
+	execSQL(t, svc.DB, "UPDATE appointments SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", removed.ID)
+
+	got, err := svc.FindFeedEventsByUserID(t.Context(), 1, 10)
+	if err != nil || len(got) != 1 || got[0].FeedEventableID != removed.UID {
+		t.Fatalf("events = %+v, %v, want the deleted appointment's event", got, err)
+	}
+}
+
 // newStatsServiceForTests returns a dashboard service with a migrated
 // database and an in-memory cache.
 func newStatsServiceForTests(t *testing.T) (service, *inMemoryCache) {

@@ -418,6 +418,16 @@ func TestDecodeAuthSnapshotQuery(t *testing.T) {
 		if ok {
 			t.Fatalf("expected decode failure when user id is missing")
 		}
+
+		for missing, raw := range map[string]string{
+			"token":    "id=1&uid=u1&cat=123",
+			"user uid": "t=token&id=1&cat=123",
+			"user id":  "t=token&id=0&uid=u1&cat=123",
+		} {
+			if _, ok := DecodeAuthSnapshotQuery(raw); ok {
+				t.Fatalf("expected decode failure when the %s is missing from %q", missing, raw)
+			}
+		}
 	})
 }
 

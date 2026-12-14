@@ -219,14 +219,16 @@ func TestAuthHandlersSigninAndAPI(t *testing.T) {
 			t.Fatalf("expected 400 for invalid json, got %d", badResp.StatusCode)
 		}
 
-		blankReq := httptest.NewRequest(http.MethodPost, "/api/auth/signin", strings.NewReader("{}"))
-		blankReq.Header.Set("Content-Type", "application/json")
-		blankResp, err := app.Test(blankReq)
-		if err != nil {
-			t.Fatalf("request failed: %v", err)
-		}
-		if blankResp.StatusCode != fiber.StatusBadRequest {
-			t.Fatalf("expected 400 for blank fields, got %d", blankResp.StatusCode)
+		for _, body := range []string{`{}`, `{"password":"Password1!"}`, `{"email":"ana@example.com"}`} {
+			blankReq := httptest.NewRequest(http.MethodPost, "/api/auth/signin", strings.NewReader(body))
+			blankReq.Header.Set("Content-Type", "application/json")
+			blankResp, err := app.Test(blankReq)
+			if err != nil {
+				t.Fatalf("request failed: %v", err)
+			}
+			if blankResp.StatusCode != fiber.StatusBadRequest {
+				t.Fatalf("expected 400 for blank fields in %s, got %d", body, blankResp.StatusCode)
+			}
 		}
 	})
 

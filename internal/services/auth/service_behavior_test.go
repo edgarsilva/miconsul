@@ -515,6 +515,24 @@ func TestConfirmTokenLifecycle(t *testing.T) {
 		}
 	})
 
+	t.Run("clearing a token leaves other pending users alone", func(t *testing.T) {
+		svc := newAuthServiceForTests(t)
+		seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "ana@example.com", Password: "Password1!", ConfirmToken: "ana-token"})
+		seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "bob@example.com", Password: "Password1!", ConfirmToken: "bob-token"})
+
+		if err := svc.clearUserConfirmToken(context.Background(), "ana-token"); err != nil {
+			t.Fatalf("clearUserConfirmToken: %v", err)
+		}
+
+		bob, err := svc.takeUserByEmail(context.Background(), "bob@example.com")
+		if err != nil {
+			t.Fatalf("take user: %v", err)
+		}
+		if bob.ConfirmEmailToken != "bob-token" {
+			t.Fatalf("bob confirm token = %q, want bob-token kept", bob.ConfirmEmailToken)
+		}
+	})
+
 	t.Run("an expired token finds nobody and is not cleared", func(t *testing.T) {
 		svc := newAuthServiceForTests(t)
 		seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "ana@example.com", Password: "Password1!", ConfirmToken: "confirm-token", ConfirmTokenExpiresAt: time.Now().UTC().Add(-time.Minute)})
@@ -585,6 +603,14 @@ func TestUserWritesLeaveOtherUsersUntouched(t *testing.T) {
 		}
 		if got := take(t, svc, "bob@example.com"); got.ResetToken != "" || !got.ResetTokenExpiresAt.IsZero() {
 			t.Fatalf("bob reset token = %q expires %v, want untouched", got.ResetToken, got.ResetTokenExpiresAt)
+		}
+	})
+
+	t.Run("saving a reset token for a missing user returns ant.ErrNotFound", func(t *testing.T) {
+		svc, ana, bob := setup(t)
+
+		if err := svc.updateUserResetToken(context.Background(), ana.ID+bob.ID, "nobody-reset"); !errors.Is(err, ant.ErrNotFound) {
+			t.Fatalf("updateUserResetToken for a missing user = %v, want ant.ErrNotFound", err)
 		}
 	})
 

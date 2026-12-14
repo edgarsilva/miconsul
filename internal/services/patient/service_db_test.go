@@ -434,3 +434,89 @@ func execSQL(t *testing.T, db *database.Database, query string, args ...any) {
 		t.Fatalf("exec %q: %v", query, err)
 	}
 }
+
+func TestPatientSearchFollowsRenamesAndDeletes(t *testing.T) {
+	svc, user := newPatientServiceForTests(t)
+	ctx := context.Background()
+
+	patient := models.Patient{UserID: user.ID, Name: "Alfa Rivera", Age: 30, Phone: "111"}
+	if err := svc.CreatePatient(ctx, &patient); err != nil {
+		t.Fatalf("create patient: %v", err)
+	}
+	if err := svc.UpdatePatientByID(ctx, user.ID, patient.UID, models.Patient{Name: "Bravo Soto", Age: 30, Phone: "111"}); err != nil {
+		t.Fatalf("rename patient: %v", err)
+	}
+
+	for term, want := range map[string]int{"bravo": 1, "alfa": 0} {
+		found, err := svc.FindPatientsBySearchTerm(ctx, user, term, 10)
+		if err != nil || len(found) != want {
+			t.Fatalf("search %q after the rename = %v, %v, want %d", term, found, err, want)
+		}
+	}
+
+	if _, err := svc.DB.Patients.Where(ant.Eq(&models.Patients.UID, patient.UID)).ForceDelete(ctx); err != nil {
+		t.Fatalf("remove patient: %v", err)
+	}
+	sqlDB, err := svc.DB.SQLDB()
+	if err != nil {
+		t.Fatalf("sql db: %v", err)
+	}
+	var matches int
+	if err := sqlDB.QueryRowContext(ctx, "SELECT count(*) FROM global_fts WHERE global_fts MATCH ?", "bravo").Scan(&matches); err != nil {
+		t.Fatalf("count search matches: %v", err)
+	}
+	if matches != 0 {
+		t.Fatalf("search matches for a removed patient = %d, want 0", matches)
+	}
+}
+
+func TestAttachProfilePicReturnsAFailedWriteAndRollsBack(t *testing.T) {
+	for name, trigger := range map[string]string{
+		"asset insert":   "CREATE TRIGGER fail_write BEFORE INSERT ON assets BEGIN SELECT RAISE(ABORT, 'write failed'); END",
+		"patient update": "CREATE TRIGGER fail_write BEFORE UPDATE OF profile_pic ON patients BEGIN SELECT RAISE(ABORT, 'write failed'); END",
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, user := newPatientServiceForTests(t)
+			t.Chdir(t.TempDir())
+			patient := models.Patient{UserID: user.ID, Name: "Seed", Age: 30, Phone: "111", ProfilePic: "old.png"}
+			if err := svc.CreatePatient(t.Context(), &patient); err != nil {
+				t.Fatalf("seed patient: %v", err)
+			}
+			execSQL(t, svc.DB, trigger)
+
+			var got string
+			var attachErr error
+			app := fiber.New()
+			app.Post("/pic", func(c fiber.Ctx) error {
+				upload, _ := c.FormFile("profilePic")
+				got, attachErr = svc.attachProfilePic(c.Context(), user.ID, patient, upload)
+				return c.SendStatus(fiber.StatusNoContent)
+			})
+			body := &bytes.Buffer{}
+			writer := multipart.NewWriter(body)
+			part, err := writer.CreateFormFile("profilePic", "avatar.png")
+			if err != nil {
+				t.Fatalf("create multipart file: %v", err)
+			}
+			if _, err := part.Write(testPNG(t, 4, 4)); err != nil {
+				t.Fatalf("write multipart file: %v", err)
+			}
+			if err := writer.Close(); err != nil {
+				t.Fatalf("close multipart writer: %v", err)
+			}
+			req := httptest.NewRequest(http.MethodPost, "/pic", body)
+			req.Header.Set("Content-Type", writer.FormDataContentType())
+			if _, err := app.Test(req); err != nil {
+				t.Fatalf("attach picture: %v", err)
+			}
+
+			if attachErr == nil || got != "old.png" {
+				t.Fatalf("attachProfilePic = %q, %v, want the old picture and the write error", got, attachErr)
+			}
+			assets, err := svc.DB.Assets.Where().All(t.Context())
+			if err != nil || len(assets) != 0 {
+				t.Fatalf("assets = %d, %v, want none after the rollback", len(assets), err)
+			}
+		})
+	}
+}

@@ -68,6 +68,41 @@ func TestSeedFeedEventsReplacesEventsOfSoftDeletedAppointments(t *testing.T) {
 	}
 }
 
+func TestSeedFeedEventsKeepsOtherUsersEvents(t *testing.T) {
+	db := newSeederDB(t)
+	if _, err := Run(t.Context(), db, Options{}); err != nil {
+		t.Fatalf("baseline run failed: %v", err)
+	}
+	owner, err := db.Users.First(t.Context())
+	if err != nil {
+		t.Fatalf("take owner: %v", err)
+	}
+
+	other := models.User{Email: "other-feed@example.com", Password: "hash", Role: models.UserRoleUser}
+	dbtest.Insert(t, &db.Users, &other)
+	theirs := models.Appointment{UserID: other.ID, ClinicID: 1, PatientID: 1, BookedAt: time.Now(), Token: "tok_other_feed"}
+	dbtest.Insert(t, &db.Appointments, &theirs)
+	dbtest.Insert(t, &db.FeedEvents, &models.FeedEvent{
+		Name:              "created",
+		SubjectID:         other.UID,
+		SubjectType:       "users",
+		Target:            "Appointment",
+		TargetID:          theirs.UID,
+		FeedEventableID:   theirs.UID,
+		FeedEventableType: "appointments",
+		OcurredAt:         time.Now(),
+	})
+
+	if _, err := seedFeedEvents(t.Context(), db, *owner); err != nil {
+		t.Fatalf("seed feed events: %v", err)
+	}
+
+	kept, err := db.FeedEvents.Where(ant.Eq(&models.FeedEvents.FeedEventableID, theirs.UID)).Count(t.Context())
+	if err != nil || kept != 1 {
+		t.Fatalf("other user's feed events = %d, %v, want 1 kept", kept, err)
+	}
+}
+
 func TestRunWithOwnerOptionsBranches(t *testing.T) {
 	db := newSeederDB(t)
 

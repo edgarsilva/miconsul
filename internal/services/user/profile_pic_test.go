@@ -156,6 +156,15 @@ func TestUploadFailureMessageKeepsTheFallbackForOtherFailures(t *testing.T) {
 	}
 }
 
+func TestPutProfilePicPreviewRequiresTheUserUID(t *testing.T) {
+	svc, user := newUserServiceForTests(t)
+	user.UID = ""
+
+	if _, err := putProfilePicPreview(t.Context(), svc.ObjectStore, user, pictureUpload(t, "me.png", testPNG(t, 4, 4))); err == nil {
+		t.Fatal("putProfilePicPreview without a user UID succeeded, want an error")
+	}
+}
+
 func TestAttachProfilePicRollsBackTheAssetWhenTheUserIsMissing(t *testing.T) {
 	svc, user := newUserServiceForTests(t)
 	user.ID += 100
@@ -168,5 +177,33 @@ func TestAttachProfilePicRollsBackTheAssetWhenTheUserIsMissing(t *testing.T) {
 	rows, err := svc.DB.Assets.Query().All(t.Context())
 	if err != nil || len(rows) != 0 {
 		t.Fatalf("assets = %d, %v, want none after the rollback", len(rows), err)
+	}
+}
+
+func TestAttachProfilePicReturnsAFailedWriteAndRollsBack(t *testing.T) {
+	for name, trigger := range map[string]string{
+		"asset insert": "CREATE TRIGGER fail_write BEFORE INSERT ON assets BEGIN SELECT RAISE(ABORT, 'write failed'); END",
+		"user update":  "CREATE TRIGGER fail_write BEFORE UPDATE OF profile_pic ON users BEGIN SELECT RAISE(ABORT, 'write failed'); END",
+	} {
+		t.Run(name, func(t *testing.T) {
+			svc, user := newUserServiceForTests(t)
+			user = seedAvatar(t, svc, user, "/assets/users/current.png")
+			sqlDB, err := svc.DB.SQLDB()
+			if err != nil {
+				t.Fatalf("sql db: %v", err)
+			}
+			if _, err := sqlDB.ExecContext(t.Context(), trigger); err != nil {
+				t.Fatalf("create failing trigger: %v", err)
+			}
+
+			got, err := svc.attachProfilePic(t.Context(), user, pictureUpload(t, "me.png", testPNG(t, 5, 5)))
+			if err == nil || got != "/assets/users/current.png" {
+				t.Fatalf("attachProfilePic = %q, %v, want the current picture and the write error", got, err)
+			}
+			rows, err := svc.DB.Assets.Query().All(t.Context())
+			if err != nil || len(rows) != 0 {
+				t.Fatalf("assets = %d, %v, want none after the rollback", len(rows), err)
+			}
+		})
 	}
 }

@@ -210,6 +210,41 @@ func TestReportListsTheTenMostRecentPatients(t *testing.T) {
 	}
 }
 
+func TestReportNamesOnlyTheUsersOwnPatientsAndClinics(t *testing.T) {
+	svc := newRevenueServiceForTests(t)
+	mx, err := time.LoadLocation(models.DefaultTimezone)
+	if err != nil {
+		t.Fatalf("load %s: %v", models.DefaultTimezone, err)
+	}
+	now := time.Date(2026, time.November, 20, 13, 0, 0, 0, mx)
+
+	theirClinic := models.Clinic{UserID: 2, Name: "Their Clinic"}
+	dbtest.Insert(t, &svc.DB.Clinics, &theirClinic)
+	theirPatient := models.Patient{UserID: 2, Name: "Their Patient", Age: 30, Phone: "555", Email: "their@example.com"}
+	dbtest.Insert(t, &svc.DB.Patients, &theirPatient)
+	crossed := models.Appointment{
+		UserID:    1,
+		ClinicID:  theirClinic.ID,
+		PatientID: theirPatient.ID,
+		BookedAt:  time.Date(2026, time.November, 3, 9, 0, 0, 0, mx),
+		Status:    models.AppointmentDone,
+		Price:     10000,
+		Token:     "tok_crossed",
+	}
+	dbtest.Insert(t, &svc.DB.Appointments, &crossed)
+
+	report, err := svc.Report(t.Context(), 1, now, time.Time{})
+	if err != nil {
+		t.Fatalf("Report: %v", err)
+	}
+	if len(report.Patients) != 1 || report.Patients[0].Name != "" || report.Patients[0].UID != "" {
+		t.Errorf("patients = %+v, want one without another user's patient name", report.Patients)
+	}
+	if len(report.Clinics) != 1 || report.Clinics[0].Name != "" {
+		t.Errorf("clinics = %+v, want one without another user's clinic name", report.Clinics)
+	}
+}
+
 func TestParseMonth(t *testing.T) {
 	start, ok := ParseMonth("2026-10")
 	if !ok || start.Format("2006-01-02 15:04 MST") != "2026-10-01 00:00 CST" {
