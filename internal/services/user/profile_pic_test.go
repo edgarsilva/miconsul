@@ -6,6 +6,7 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -187,6 +188,8 @@ func TestAttachProfilePicReturnsAFailedWriteAndRollsBack(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			svc, user := newUserServiceForTests(t)
+			objects := t.TempDir()
+			useDiskStore(t, svc, objects)
 			user = seedAvatar(t, svc, user, "/assets/users/current.png")
 			sqlDB, err := svc.DB.SQLDB()
 			if err != nil {
@@ -197,12 +200,16 @@ func TestAttachProfilePicReturnsAFailedWriteAndRollsBack(t *testing.T) {
 			}
 
 			got, err := svc.attachProfilePic(t.Context(), user, pictureUpload(t, "me.png", testPNG(t, 5, 5)))
-			if err == nil || got != "/assets/users/current.png" {
+			if err == nil || !strings.Contains(err.Error(), "write failed") || got != "/assets/users/current.png" {
 				t.Fatalf("attachProfilePic = %q, %v, want the current picture and the write error", got, err)
 			}
 			rows, err := svc.DB.Assets.Query().All(t.Context())
 			if err != nil || len(rows) != 0 {
 				t.Fatalf("assets = %d, %v, want none after the rollback", len(rows), err)
+			}
+			files, err := filepath.Glob(filepath.Join(objects, "users", "*.png"))
+			if err != nil || len(files) != 0 {
+				t.Fatalf("uploaded objects = %v, %v, want none after the rollback", files, err)
 			}
 		})
 	}

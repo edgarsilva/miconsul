@@ -602,7 +602,7 @@ func (s *service) PatientForStartPage(ctx context.Context, userID, patientID uin
 
 	a := models.Appointments
 	appointments, err := s.DB.Appointments.
-		Where(ant.Eq(&a.PatientID, patientID), ant.Eq(&a.Status, models.AppointmentDone)).
+		Where(ant.Eq(&a.UserID, userID), ant.Eq(&a.PatientID, patientID), ant.Eq(&a.Status, models.AppointmentDone)).
 		OrderByDesc(&a.BookedAt).
 		Limit(1).
 		All(ctx)

@@ -390,11 +390,6 @@ func (s *service) recordFeedEvent(ctx context.Context, userID uint, appointmentU
 		actorName = "Miconsul"
 	}
 
-	if appointment.Patient.ID == 0 {
-		log.Warnf("record %s feed event for appointment %s: %v", action, appointmentUID, errFeedEventNoPatient)
-		return
-	}
-
 	event := models.NewFeedEvent(action, actorName, actorID, "/users/"+actorID, appointment)
 	event.UID = models.NewUID()
 	if err := s.DB.FeedEvents.Insert(ctx, &event); err != nil {
@@ -612,7 +607,7 @@ func patientLinkValidAfter() time.Time {
 func (s *service) setAppointmentStatus(ctx context.Context, appointment models.Appointment, status models.AppointmentStatus, stamp func(*models.Appointment) *time.Time, at time.Time) error {
 	a := models.Appointments
 	rowsAffected, err := s.DB.Appointments.
-		Where(ant.Eq(&a.ID, appointment.ID), ant.Eq(&a.Status, appointment.Status)).
+		Where(ant.Eq(&a.ID, appointment.ID), ant.Eq(&a.UserID, appointment.UserID), ant.Eq(&a.Status, appointment.Status)).
 		Update(ctx, ant.Set(&a.Status, status), ant.Set(stamp(a), at))
 	if err != nil {
 		return fmt.Errorf("set appointment status: %w", err)

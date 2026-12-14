@@ -11,6 +11,7 @@ import (
 
 	"miconsul/internal/database/dbtest"
 	"miconsul/internal/models"
+	"miconsul/internal/server/servertest"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/skudra-go/ant"
@@ -49,7 +50,7 @@ func TestPatientHandlersFlows(t *testing.T) {
 		c.Locals("current_user", user)
 		return svc.HandleRemovePic(c)
 	})
-	app.Post("/patients/:id/delete", func(c fiber.Ctx) error {
+	app.Delete("/patients/:id", func(c fiber.Ctx) error {
 		c.Locals("current_user", user)
 		return svc.HandleDelete(c)
 	})
@@ -101,14 +102,31 @@ func TestPatientHandlersFlows(t *testing.T) {
 		t.Fatalf("remove pic expected 200 for htmx, got status=%d err=%v", resp5.StatusCode, err)
 	}
 
-	req6 := httptest.NewRequest(http.MethodPost, "/patients/"+seed.UID+"/delete", nil)
-	req6.Header.Set("HX-Request", "true")
-	resp6, err := app.Test(req6)
-	if err != nil || resp6.StatusCode != fiber.StatusNoContent {
-		t.Fatalf("delete patient expected 204 for htmx, got status=%d err=%v", resp6.StatusCode, err)
+	for _, want := range []struct{ message, level string }{
+		{"Patient deleted", "success"},
+		{"Patient does not exist", "warning"},
+	} {
+		req := httptest.NewRequest(http.MethodDelete, "/patients/"+seed.UID, nil)
+		req.Header.Set("HX-Request", "true")
+		resp, err := app.Test(req)
+		if err != nil {
+			t.Fatalf("delete patient: %v", err)
+		}
+		if resp.StatusCode != fiber.StatusNoContent || resp.Header.Get("HX-Redirect") != "/patients" {
+			t.Fatalf("delete patient: got status %d and HX-Redirect %q, want 204 and /patients",
+				resp.StatusCode, resp.Header.Get("HX-Redirect"))
+		}
+		if msg, level := servertest.FlashToast(t, resp); msg != want.message || level != want.level {
+			t.Fatalf("delete toast = %q (%s), want %q (%s)", msg, level, want.message, want.level)
+		}
 	}
-	if got := resp6.Header.Get("HX-Redirect"); got != "/patients" {
-		t.Fatalf("delete patient expected HX-Redirect /patients, got %q", got)
+
+	stored, err := svc.DB.Patients.WithDeleted().Where(ant.Eq(&models.Patients.UID, seed.UID)).First(t.Context())
+	if err != nil {
+		t.Fatalf("read deleted patient: %v", err)
+	}
+	if !stored.DeletedAt.Valid {
+		t.Fatal("expected the stored patient to have a deletion timestamp")
 	}
 
 	resp8, err := app.Test(httptest.NewRequest(http.MethodGet, "/patients/search?searchTerm=", nil))

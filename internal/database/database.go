@@ -31,7 +31,6 @@ var ErrPingTimeout = errors.New("database did not answer in time")
 
 // Database is the SQLite connection pool and the Ant handle that runs on it.
 type Database struct {
-	pool *sql.DB
 	*AppDB
 	otelLogger otellog.Logger
 
@@ -88,7 +87,6 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 	otelsql.ReportDBStatsMetrics(pool)
 
 	return &Database{
-		pool:       pool,
 		AppDB:      appDB,
 		otelLogger: otelLogger,
 
@@ -190,11 +188,15 @@ var ErrNoDatabase = errors.New("database is not initialized")
 
 // SQLDB returns the connection pool, or ErrNoDatabase when there is none.
 func (d *Database) SQLDB() (*sql.DB, error) {
-	if d == nil || d.pool == nil {
+	if d == nil || d.AppDB == nil {
 		return nil, ErrNoDatabase
 	}
 
-	return d.pool, nil
+	pool := d.AppDB.DB()
+	if pool == nil {
+		return nil, ErrNoDatabase
+	}
+	return pool, nil
 }
 
 func (d *Database) Close() error {

@@ -55,6 +55,22 @@ func TestNormalizePatientWriteInput(t *testing.T) {
 		}
 	})
 
+	t.Run("accepts max lengths", func(t *testing.T) {
+		patient := models.Patient{
+			Name:  strings.Repeat("n", 120),
+			Email: strings.Repeat("e", 254),
+			Phone: strings.Repeat("p", 40),
+		}
+		want := patient
+
+		if err := normalizePatient(&patient); err != nil {
+			t.Fatalf("expected fields at their max length to pass: %v", err)
+		}
+		if patient.Name != want.Name || patient.Email != want.Email || patient.Phone != want.Phone {
+			t.Fatalf("expected fields at their max length to be preserved")
+		}
+	})
+
 	t.Run("rejects over max lengths", func(t *testing.T) {
 		cases := []struct {
 			name    string
