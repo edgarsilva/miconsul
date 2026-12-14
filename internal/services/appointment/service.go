@@ -390,11 +390,6 @@ func (s *service) recordFeedEvent(ctx context.Context, userID uint, appointmentU
 		actorName = "Miconsul"
 	}
 
-	if appointment.Patient.ID == 0 {
-		log.Warnf("record %s feed event for appointment %s: %v", action, appointmentUID, errFeedEventNoPatient)
-		return
-	}
-
 	event := models.NewFeedEvent(action, actorName, actorID, "/users/"+actorID, appointment)
 	event.UID = models.NewUID()
 	if err := s.DB.FeedEvents.Insert(ctx, &event); err != nil {
