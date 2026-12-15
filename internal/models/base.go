@@ -139,20 +139,20 @@ func (SearchDoc) Configure(b *ant.ModelBuilder[SearchDoc]) {
 // SearchDocs is the shared probe for SearchDoc columns.
 var SearchDocs = ant.Fields[SearchDoc]()
 
-// SearchFTS is a row of global_fts, the FTS5 index over global_search_docs;
+// SearchEntry is a row of global_fts, the FTS5 index over global_search_docs;
 // its rowid is the SearchDoc ID.
-type SearchFTS struct {
+type SearchEntry struct {
 	RowID int64 `ant:"column=rowid"`
 }
 
-// Configure maps SearchFTS to the global_fts virtual table, read only.
-func (SearchFTS) Configure(b *ant.ModelBuilder[SearchFTS]) {
+// Configure maps SearchEntry to the global_fts virtual table, read only.
+func (SearchEntry) Configure(b *ant.ModelBuilder[SearchEntry]) {
 	b.View("global_fts")
 	b.NoKey()
 }
 
-// SearchFTSRows is the shared probe for SearchFTS columns.
-var SearchFTSRows = ant.Fields[SearchFTS]()
+// SearchEntries is the shared probe for SearchEntry columns.
+var SearchEntries = ant.Fields[SearchEntry]()
 
 // globalSearch returns the rows of q whose uid matches term in
 // global_search_docs, best match first. term is matched as a literal prefix
@@ -163,10 +163,10 @@ func globalSearch[T any](q *ant.Query[T], uid *string, term string) *ant.Project
 
 	return q.
 		JoinOn[SearchDoc](ant.EqCol(&d.GID, uid)).
-		JoinOn[SearchFTS](ant.EqCol(&SearchFTSRows.RowID, &d.ID)).
+		JoinOn[SearchEntry](ant.EqCol(&SearchEntries.RowID, &d.ID)).
 		Where(ant.SQLCond("global_fts MATCH ?", globalFTSPhrase(term))).
 		Order(ant.SQL[float64]("bm25(global_fts, 5, 3, 2)").Asc()).
-		Select(func(row *T, _ *SearchDoc, _ *SearchFTS) T { return *row })
+		Select(func(row *T, _ *SearchDoc, _ *SearchEntry) T { return *row })
 }
 
 func globalFTSPhrase(term string) string {

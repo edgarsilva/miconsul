@@ -34,10 +34,10 @@ type Patient struct {
 // Patients is the field probe of Patient: its field addresses name the columns of Patient.
 var Patients = ant.Fields[Patient]()
 
-// Search returns the patients of q that match term in the global search, best
-// match first. term must not be empty. It does not read its receiver; call it
-// on any Patient, such as the probe from ant.Fields.
-func (Patient) Search(q *ant.Query[Patient], term string) *ant.Projection[Patient] {
+// SearchByTerm returns the patients of q that match term in the global search,
+// best match first. term must not be empty. It does not read its receiver; call
+// it on any Patient, such as the probe from ant.Fields.
+func (Patient) SearchByTerm(q *ant.Query[Patient], term string) *ant.Projection[Patient] {
 	return globalSearch(q, &Patients.UID, term)
 }
 

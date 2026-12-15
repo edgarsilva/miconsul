@@ -62,7 +62,7 @@ func (s service) FindPatientsBySearchTerm(ctx context.Context, cu models.User, s
 	p := models.Patients
 	query := s.DB.Patients.Where(ant.Eq(&p.UserID, cu.ID)).Limit(limit)
 	if searchTerm != "" {
-		patients, err := p.Search(query, searchTerm).All(ctx)
+		patients, err := p.SearchByTerm(query, searchTerm).All(ctx)
 		if err != nil {
 			return []models.Patient{}, fmt.Errorf("search patients: %w", err)
 		}

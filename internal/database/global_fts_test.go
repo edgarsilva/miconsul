@@ -178,7 +178,7 @@ func searchPatientUIDs(t *testing.T, db *Database, term string) []string {
 	t.Helper()
 
 	p := models.Patients
-	rows, err := p.Search(db.Patients.Query(), term).All(t.Context())
+	rows, err := p.SearchByTerm(db.Patients.Query(), term).All(t.Context())
 	if err != nil {
 		t.Fatalf("search patients for %q: %v", term, err)
 	}
@@ -195,7 +195,7 @@ func searchClinicUIDs(t *testing.T, db *Database, term string) []string {
 	t.Helper()
 
 	c := models.Clinics
-	rows, err := c.Search(db.Clinics.Query(), term).All(t.Context())
+	rows, err := c.SearchByTerm(db.Clinics.Query(), term).All(t.Context())
 	if err != nil {
 		t.Fatalf("search clinics for %q: %v", term, err)
 	}

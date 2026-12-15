@@ -42,10 +42,10 @@ func (c *Clinic) IsValid() error {
 	return nil
 }
 
-// Search returns the clinics of q that match term in the global search, best
-// match first. term must not be empty. It does not read its receiver; call it
-// on any Clinic, such as the probe from ant.Fields.
-func (Clinic) Search(q *ant.Query[Clinic], term string) *ant.Projection[Clinic] {
+// SearchByTerm returns the clinics of q that match term in the global search,
+// best match first. term must not be empty. It does not read its receiver; call
+// it on any Clinic, such as the probe from ant.Fields.
+func (Clinic) SearchByTerm(q *ant.Query[Clinic], term string) *ant.Projection[Clinic] {
 	return globalSearch(q, &Clinics.UID, term)
 }
 

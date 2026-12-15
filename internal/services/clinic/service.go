@@ -56,7 +56,7 @@ func (s service) FindClinicsBySearchTerm(ctx context.Context, cu models.User, se
 	c := models.Clinics
 	query := s.DB.Clinics.Where(ant.Eq(&c.UserID, cu.ID)).Limit(QUERY_LIMIT)
 	if searchTerm != "" {
-		clinics, err := c.Search(query, searchTerm).All(ctx)
+		clinics, err := c.SearchByTerm(query, searchTerm).All(ctx)
 		if err != nil {
 			return []models.Clinic{}, fmt.Errorf("search clinics: %w", err)
 		}

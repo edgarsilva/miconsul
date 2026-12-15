@@ -470,7 +470,7 @@ func (s *service) findPatientIDsBySearchTerm(ctx context.Context, userID uint, s
 	}
 
 	p := models.Patients
-	rows, err := p.Search(s.DB.Patients.Where(ant.Eq(&p.UserID, userID)).Limit(50), searchTerm).All(ctx)
+	rows, err := p.SearchByTerm(s.DB.Patients.Where(ant.Eq(&p.UserID, userID)).Limit(50), searchTerm).All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("find patient ids by search: %w", err)
 	}
@@ -489,7 +489,7 @@ func (s *service) findClinicIDsBySearchTerm(ctx context.Context, userID uint, se
 	}
 
 	c := models.Clinics
-	rows, err := c.Search(s.DB.Clinics.Where(ant.Eq(&c.UserID, userID)).Limit(50), searchTerm).All(ctx)
+	rows, err := c.SearchByTerm(s.DB.Clinics.Where(ant.Eq(&c.UserID, userID)).Limit(50), searchTerm).All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("find clinic ids by search: %w", err)
 	}
@@ -508,7 +508,7 @@ func (s *service) FindClinicsBySearchTerm(ctx context.Context, userID uint, sear
 	c := models.Clinics
 	query := s.DB.Clinics.Where(ant.Eq(&c.UserID, userID)).Limit(10)
 	if searchTerm != "" {
-		clinics, err := c.Search(query, searchTerm).All(ctx)
+		clinics, err := c.SearchByTerm(query, searchTerm).All(ctx)
 		if err != nil {
 			return []models.Clinic{}, fmt.Errorf("search clinics: %w", err)
 		}
@@ -554,7 +554,7 @@ func (s *service) FindPatientsBySearchTerm(ctx context.Context, userID uint, sea
 	p := models.Patients
 	query := s.DB.Patients.Where(ant.Eq(&p.UserID, userID)).Limit(10)
 	if searchTerm != "" {
-		patients, err := p.Search(query, searchTerm).All(ctx)
+		patients, err := p.SearchByTerm(query, searchTerm).All(ctx)
 		if err != nil {
 			return []models.Patient{}, fmt.Errorf("search patients: %w", err)
 		}
