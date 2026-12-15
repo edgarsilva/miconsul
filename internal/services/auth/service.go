@@ -32,8 +32,8 @@ type service struct {
 const (
 	passwordHashCost = 12
 
-	// unknownUserPasswordHash is the hash of a discarded random password, at
-	// passwordHashCost.
+	// unknownUserPasswordHash is compared with the password given for an email that
+	// has no user, so both cases take the same time. It matches no known password.
 	unknownUserPasswordHash = "$2a$12$Q44gJFq0pqCCjJqfmP1UP.fsfOutjka3cy6OwyRSh93Gjn.ohwbNu"
 )
 
