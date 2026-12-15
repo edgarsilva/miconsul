@@ -29,7 +29,7 @@ Expect: /dashboard?timeframe=day; the navbar has "Sign out" and no "Admin" link;
 
 ## 7. Reset the password
 Do: sign out, open /signin, click "Forgot password?", fill the email `verify.user@seed.local`, click "Reset my password"
-Expect: the path stays /resetpassword with "check your email for a reset password link"; the user has a `reset_token`; then open /resetpassword/change/<token>, fill both text boxes with `New-Pass-456`, click "Change password": the path is /signin
+Expect: the path stays /resetpassword with "check your email for next steps. If nothing arrives, check the address you typed"; an email without an account gets the same message; the user has a `reset_token`; then open /resetpassword/change/<token>, fill both text boxes with `New-Pass-456`, click "Change password": the path is /signin
 
 ## 8. Sign in with the new password
 Do: sign in as `verify.user@seed.local` / `New-Pass-456`
