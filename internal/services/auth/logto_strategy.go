@@ -72,7 +72,7 @@ func (s LogtoStrategy) Authenticate(c fiber.Ctx) (models.User, error) {
 
 	user, err := TakeUserByExtID(ctx, s.runtime, claims.Sub)
 	if err != nil {
-		return user, errors.New("authenticate user")
+		return models.User{}, signedInUserError(err)
 	}
 
 	sess.Set(authSessionKey, newAuthSnapshot(user, idToken).EncodeQuery())

@@ -64,6 +64,14 @@ This file provides repo-specific guidance for coding assistants working on this 
 - `internal/views` and `internal/mailer` are presentation only. They render the values they are given and never query the database or call services. The service loads and preloads, then passes the finished models in.
 - If task is not templ-related, skip it to keep context focused.
 
+## Ant Guidance Source
+
+- For a signature, use `go doc`: `go doc github.com/skudra-go/ant.Query.When`.
+- For how a feature works, use the local docs in `~/.config/agents/docs/ant/`, or `https://skudra.net/<page>.md` when they are missing. Grep `llms.txt` for the page, then print only that page:
+  `awk -v p="/queries/joins" '/^Source: /{on=($2 ~ p"$")} on' ~/.config/agents/docs/ant/llms-full.txt`
+- Read the page before writing a new kind of Ant query or saying Ant can't do something. Never read `llms-full.txt` whole (144,000 tokens).
+- The local docs match Ant v0.8.0. When `go.mod` moves to another version, download `https://skudra.net/llms.txt` and `https://skudra.net/llms-full.txt` again.
+
 ## templ Naming
 
 One rule: namespace + what + kind. The namespace is the domain, singular and named like its `services/<pkg>`, whenever there is one; `Cmp` only for truly generic components. Spell words out (allowed: `Btn`, `Li`, `Nav`, `Img`, `Oob`, and other daisyUI/Tailwind/htmx vocabulary), and drop words the kind or types already imply.

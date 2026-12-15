@@ -2,14 +2,12 @@ package database
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
 	"miconsul/internal/lib/appenv"
 	"miconsul/internal/models"
 
-	"github.com/mattn/go-sqlite3"
 	"github.com/skudra-go/ant"
 	"golang.org/x/crypto/bcrypt"
 )
@@ -46,7 +44,7 @@ func EnsureAdminUser(ctx context.Context, env *appenv.Env, db *Database) error {
 		ConfirmEmailToken: "",
 	}
 	if err := db.Users.Insert(ctx, &user); err != nil {
-		if isUniqueViolation(err) {
+		if ant.IsUniqueViolation(err) {
 			return nil
 		}
 
@@ -54,10 +52,4 @@ func EnsureAdminUser(ctx context.Context, env *appenv.Env, db *Database) error {
 	}
 
 	return nil
-}
-
-func isUniqueViolation(err error) bool {
-	var sqliteErr sqlite3.Error
-
-	return errors.As(err, &sqliteErr) && sqliteErr.ExtendedCode == sqlite3.ErrConstraintUnique
 }

@@ -3,6 +3,8 @@
 package middleware
 
 import (
+	"errors"
+
 	"miconsul/internal/lib/preferences"
 	"miconsul/internal/models"
 	"miconsul/internal/services/auth"
@@ -12,11 +14,16 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
+// MustAuthenticate lets only signed-in users through. It sends anyone else to
+// sign out, and returns auth.ErrUserLookup when the database can't tell.
 func MustAuthenticate(authRuntime auth.Runtime) fiber.Handler {
 	return func(c fiber.Ctx) error {
 		cu, err := auth.Authenticate(c, authRuntime)
 		if err == nil && cu.ID == 0 {
 			err = fiber.ErrUnauthorized
+		}
+		if errors.Is(err, auth.ErrUserLookup) {
+			return err
 		}
 		if err != nil {
 			markDenied(c, "unauthenticated")
@@ -42,6 +49,9 @@ func MustBeAdmin(authRuntime auth.Runtime) fiber.Handler {
 		cu, err := auth.Authenticate(c, authRuntime)
 		if err == nil && cu.ID == 0 {
 			err = fiber.ErrUnauthorized
+		}
+		if errors.Is(err, auth.ErrUserLookup) {
+			return err
 		}
 		if err != nil {
 			markDenied(c, "unauthenticated")

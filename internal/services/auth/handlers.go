@@ -152,8 +152,13 @@ func (s *service) HandleSignup(c fiber.Ctx) error {
 		if err := s.signup(ctx, email, password); err != nil {
 			span.RecordError(err)
 			span.SetStatus(codes.Error, "signup failed")
-			if errors.Is(err, errAuthConfirmEmailSend) {
+			switch {
+			case errors.Is(err, errAuthConfirmEmailSend):
+				log.Error("sign up:", err)
 				err = errors.New("failed to send confirmation email, please try again")
+			case errors.Is(err, errAuthSaveUser):
+				log.Error("sign up:", err)
+				err = errors.New("failed to save email or password, try again")
 			}
 			return view.Render(c, view.AuthSignupPage(vc, email, err))
 		}
@@ -270,6 +275,10 @@ func (s *service) HandleChangePasswordPage(c fiber.Ctx) error {
 	}
 
 	email, err := s.resetPasswordVerifyToken(c.Context(), token)
+	if err != nil && !errors.Is(err, ant.ErrNotFound) {
+		log.Error("verify reset password token:", err)
+		return s.RedirectWithAlert(c, "/resetpassword", "could not check your link, please try again", view.LevelError)
+	}
 	if err != nil {
 		return s.RedirectWithAlert(c, "/resetpassword", "invalid email or token", view.LevelError)
 	}
@@ -292,6 +301,10 @@ func (s *service) HandleResetPasswordUpdate(c fiber.Ctx) error {
 	}
 
 	_, err = s.resetPasswordVerifyToken(c.Context(), token)
+	if err != nil && !errors.Is(err, ant.ErrNotFound) {
+		log.Error("verify reset password token:", err)
+		return s.RedirectWithAlert(c, "/resetpassword", "could not check your link, please try again", view.LevelError)
+	}
 	if err != nil {
 		return s.RedirectWithAlert(c, "/resetpassword", "seems like your token has expired, try again!", view.LevelError)
 	}
@@ -311,6 +324,7 @@ func (s *service) HandleResetPasswordUpdate(c fiber.Ctx) error {
 
 	_, err = s.updateUserPassword(c.Context(), email, password, token)
 	if err != nil {
+		log.Error("reset password:", err)
 		return s.RedirectWithAlert(c, "/resetpassword", "something went wrong, try again!", view.LevelError)
 	}
 
