@@ -116,7 +116,7 @@ func (s LocalStrategy) authenticateWithJWT(c fiber.Ctx, token string) (models.Us
 
 	user, err := s.takeUserByUID(c.Context(), claims.UID)
 	if err != nil {
-		return user, errors.New("find user with UID in JWT token")
+		return models.User{}, signedInUserError(err)
 	}
 
 	return user, nil
@@ -149,7 +149,7 @@ func (s LocalStrategy) authenticateWithSession(c fiber.Ctx) (models.User, error)
 			return models.User{}, errors.New("signed-in user not found")
 		}
 		if err != nil {
-			return models.User{}, fmt.Errorf("find signed-in user: %w", err)
+			return models.User{}, signedInUserError(err)
 		}
 
 		snapshot = newAuthSnapshot(user, snapshot.Token)

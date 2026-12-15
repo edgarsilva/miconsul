@@ -442,3 +442,42 @@ func TestAuthOutcomeOnRequestSpan(t *testing.T) {
 		})
 	}
 }
+
+func TestAuthenticationDoesNotSignOutOnADatabaseError(t *testing.T) {
+	guards := map[string]func(auth.Runtime) fiber.Handler{
+		"MustAuthenticate": MustAuthenticate,
+		"MustBeAdmin":      MustBeAdmin,
+	}
+	for name, guard := range guards {
+		t.Run(name, func(t *testing.T) {
+			rt, _, _, _, token := newMiddlewareAdminRuntime(t)
+			pool, err := rt.db.SQLDB()
+			if err != nil {
+				t.Fatalf("get sql db handle: %v", err)
+			}
+			if _, err := pool.ExecContext(t.Context(), "ALTER TABLE users RENAME TO users_unreachable"); err != nil {
+				t.Fatalf("rename users table: %v", err)
+			}
+
+			app := fiber.New()
+			app.Get("/protected", guard(rt), func(c fiber.Ctx) error { return c.SendStatus(http.StatusNoContent) })
+
+			for _, htmx := range []string{"", "true"} {
+				req := httptest.NewRequest(http.MethodGet, "/protected", nil)
+				req.Header.Set("Accept", "text/html")
+				req.Header.Set("Authorization", "Bearer "+token)
+				req.Header.Set("HX-Request", htmx)
+				resp, err := app.Test(req)
+				if err != nil {
+					t.Fatalf("request failed: %v", err)
+				}
+				if resp.StatusCode != http.StatusInternalServerError {
+					t.Errorf("HX-Request %q: status = %d, want 500", htmx, resp.StatusCode)
+				}
+				if location := resp.Header.Get("Location") + resp.Header.Get("HX-Redirect"); location != "" {
+					t.Errorf("HX-Request %q: redirected to %q, want no sign out", htmx, location)
+				}
+			}
+		})
+	}
+}

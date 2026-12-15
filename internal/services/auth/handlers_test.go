@@ -1,12 +1,14 @@
 package auth
 
 import (
+	"bytes"
 	"context"
 	"encoding/json/v2"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"regexp"
 	"strings"
 	"testing"
@@ -20,6 +22,7 @@ import (
 	view "miconsul/internal/views"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/log"
 	"github.com/gofiber/fiber/v3/middleware/session"
 	"github.com/panjf2000/ants/v2"
 	"github.com/skudra-go/ant"
@@ -1359,4 +1362,74 @@ func TestAuthPagesRenderFlashAlertInline(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestAuthHandlersLogTheCauseAndHideItFromThePage(t *testing.T) {
+	captureLog := func(t *testing.T) *bytes.Buffer {
+		t.Helper()
+		out := &bytes.Buffer{}
+		log.SetOutput(out)
+		t.Cleanup(func() { log.SetOutput(os.Stderr) })
+		return out
+	}
+	send := func(t *testing.T, app *fiber.App, method, path string, form url.Values) *http.Response {
+		t.Helper()
+		req := httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		resp, err := app.Test(req, fiber.TestConfig{Timeout: 0})
+		if err != nil {
+			t.Fatalf("request failed: %v", err)
+		}
+		return resp
+	}
+	signupForm := url.Values{"email": {"new@example.com"}, "password": {"Password1!"}, "confirm": {"Password1!"}}
+
+	t.Run("sign up when the user can't be saved", func(t *testing.T) {
+		svc := newAuthServiceForTests(t)
+		forceUsersCreateError(t, svc)
+		logged := captureLog(t)
+		app := fiber.New()
+		app.Post("/signup", svc.HandleSignup)
+
+		body, _ := io.ReadAll(send(t, app, http.MethodPost, "/signup", signupForm).Body)
+		if page := string(body); !strings.Contains(page, "failed to save email or password, try again") || strings.Contains(page, "forced users") {
+			t.Errorf("page should show only the generic message, got %q", page)
+		}
+		if !strings.Contains(logged.String(), "forced users insert error") {
+			t.Errorf("log = %q, want the database cause", logged)
+		}
+	})
+
+	t.Run("sign up when the confirmation email can't be sent", func(t *testing.T) {
+		svc := newAuthServiceForTests(t)
+		svc.Env.EmailSMTPURL = "127.0.0.1"
+		logged := captureLog(t)
+		app := fiber.New()
+		app.Post("/signup", svc.HandleSignup)
+
+		send(t, app, http.MethodPost, "/signup", signupForm)
+		if !strings.Contains(logged.String(), "send confirmation email") {
+			t.Errorf("log = %q, want the email failure", logged)
+		}
+	})
+
+	t.Run("reset link when the token lookup fails", func(t *testing.T) {
+		svc := newAuthServiceForTests(t)
+		forceUsersQueryError(t, svc)
+		logged := captureLog(t)
+		app := fiber.New()
+		app.Get("/resetpassword/change/:token", svc.HandleChangePasswordPage)
+		app.Post("/resetpassword/change", svc.HandleResetPasswordUpdate)
+
+		resp := send(t, app, http.MethodGet, "/resetpassword/change/reset-token", nil)
+		assertAlertRedirect(t, resp, "/resetpassword", "could not check your link, please try again", "error")
+
+		form := url.Values{"email": {"ana@example.com"}, "token": {"reset-token"}, "password": {"Password1!"}, "confirm": {"Password1!"}}
+		resp = send(t, app, http.MethodPost, "/resetpassword/change", form)
+		assertAlertRedirect(t, resp, "/resetpassword", "could not check your link, please try again", "error")
+
+		if got := strings.Count(logged.String(), "no such table"); got != 2 {
+			t.Errorf("log = %q, want the database cause for both requests", logged)
+		}
+	})
 }

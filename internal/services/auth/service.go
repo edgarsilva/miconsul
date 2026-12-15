@@ -34,6 +34,7 @@ var (
 	errAuthPendingConfirmation = errors.New("email pending confirmation")
 	errAuthSessionCreate       = errors.New("create session")
 	errAuthConfirmEmailSend    = errors.New("send confirmation email")
+	errAuthSaveUser            = errors.New("save new user")
 
 	// ErrLogtoPartiallyConfigured is returned by New when some, but not all,
 	// Logto settings are set.
@@ -82,13 +83,13 @@ func (s *service) signup(ctx context.Context, email string, password string) err
 
 	pwd, err := bcrypt.GenerateFromPassword([]byte(password), 12)
 	if err != nil {
-		return errors.New("failed to save email or password, try again")
+		return fmt.Errorf("%w: hash password: %w", errAuthSaveUser, err)
 	}
 
 	token := newConfirmEmailToken()
 	_, err = s.createUser(ctx, email, string(pwd), token)
 	if err != nil {
-		return errors.New("failed to save email or password, try again")
+		return fmt.Errorf("%w: %w", errAuthSaveUser, err)
 	}
 
 	return s.sendConfirmEmail(ctx, email, token)
@@ -134,8 +135,7 @@ func (s *service) createUser(ctx context.Context, email, password, token string)
 	}
 
 	if err := s.DB.Users.Insert(ctx, &user); err != nil {
-		err := errors.New("faild to save email or password, try again")
-		return models.User{}, err
+		return models.User{}, fmt.Errorf("create user: %w", err)
 	}
 
 	return user, nil
@@ -209,7 +209,7 @@ func (s *service) authenticateCredentials(ctx context.Context, email, password s
 func (s *service) updateUserPassword(ctx context.Context, email, password, token string) (models.User, error) {
 	pwd, err := bcrypt.GenerateFromPassword([]byte(password), 12)
 	if err != nil {
-		return models.User{}, errors.New("update password")
+		return models.User{}, fmt.Errorf("hash password: %w", err)
 	}
 
 	user := models.User{
@@ -229,8 +229,11 @@ func (s *service) updateUserPassword(ctx context.Context, email, password, token
 			ant.Set(&u.ResetToken, ""),
 			ant.Set(&u.ResetTokenExpiresAt, time.Time{}),
 		)
-	if err != nil || rowsAffected != 1 {
-		return models.User{}, errors.New("update password")
+	if err != nil {
+		return models.User{}, fmt.Errorf("update password: %w", err)
+	}
+	if rowsAffected != 1 {
+		return models.User{}, fmt.Errorf("update password: %w", ant.ErrNotFound)
 	}
 
 	return user, nil
@@ -244,8 +247,11 @@ func (s *service) updateUserConfirmToken(ctx context.Context, email, token strin
 			ant.Set(&u.ConfirmEmailToken, token),
 			ant.Set(&u.ConfirmEmailExpiresAt, time.Now().UTC().Add(time.Hour*24)),
 		)
-	if err != nil || rowsAffected != 1 {
-		return errors.New("update confirm token")
+	if err != nil {
+		return fmt.Errorf("update confirm token: %w", err)
+	}
+	if rowsAffected != 1 {
+		return fmt.Errorf("update confirm token: %w", ant.ErrNotFound)
 	}
 
 	return nil
@@ -307,6 +313,9 @@ func (s *service) clearUserConfirmToken(ctx context.Context, token string) error
 	return nil
 }
 
+// resetPasswordVerifyToken returns the email of the user that holds the
+// unexpired password reset token, or an error wrapping ant.ErrNotFound when
+// there is none.
 func (s *service) resetPasswordVerifyToken(ctx context.Context, token string) (email string, err error) {
 	user, err := s.DB.Users.
 		Where(
@@ -315,7 +324,7 @@ func (s *service) resetPasswordVerifyToken(ctx context.Context, token string) (e
 		).
 		First(ctx)
 	if err != nil {
-		return "", errors.New("password reset token not found or expired")
+		return "", fmt.Errorf("take user by reset token: %w", err)
 	}
 
 	return user.Email, nil

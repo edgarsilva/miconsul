@@ -31,13 +31,16 @@ func TestServiceTraceWithNilContext(t *testing.T) {
 }
 
 func TestSignupAndCreateFailurePaths(t *testing.T) {
-	t.Run("createUser returns generic error on db create failure", func(t *testing.T) {
+	t.Run("createUser keeps the cause when the insert fails", func(t *testing.T) {
 		svc := newAuthServiceForTests(t)
 		forceUsersCreateError(t, svc)
 
 		_, err := svc.createUser(context.Background(), "createfail@example.com", "Password1!", "token")
 		if err == nil {
 			t.Fatalf("expected createUser error")
+		}
+		if !strings.Contains(err.Error(), "forced users insert error") {
+			t.Fatalf("error = %v, want the database cause", err)
 		}
 	})
 
@@ -60,7 +63,7 @@ func TestSignupAndCreateFailurePaths(t *testing.T) {
 		}
 	})
 
-	t.Run("signup returns generic error when user insert fails", func(t *testing.T) {
+	t.Run("signup keeps the cause when user insert fails", func(t *testing.T) {
 		svc := newAuthServiceForTests(t)
 		forceUsersCreateError(t, svc)
 
@@ -68,8 +71,8 @@ func TestSignupAndCreateFailurePaths(t *testing.T) {
 		if err == nil {
 			t.Fatalf("expected signup error")
 		}
-		if !strings.Contains(err.Error(), "failed to save email or password") {
-			t.Fatalf("expected generic signup persistence error, got %v", err)
+		if !strings.Contains(err.Error(), "forced users insert error") {
+			t.Fatalf("error = %v, want the database cause", err)
 		}
 	})
 }
@@ -644,4 +647,32 @@ func TestUserWritesLeaveOtherUsersUntouched(t *testing.T) {
 			t.Fatalf("bob ext id = %q name = %q password kept = %t, want untouched", got.ExtID, got.Name, got.Password == bob.Password)
 		}
 	})
+}
+
+func TestTokenWritesKeepTheDatabaseError(t *testing.T) {
+	svc := newAuthServiceForTests(t)
+	seedAuthUserWithOptions(t, svc, authUserSeedOptions{
+		Email:               "ana@example.com",
+		Password:            "Password1!",
+		ResetToken:          "reset-token",
+		ResetTokenExpiresAt: time.Now().UTC().Add(time.Hour),
+	})
+
+	_, passwordErr := svc.updateUserPassword(t.Context(), "ana@example.com", "NewPassword1!", "wrong-token")
+	confirmErr := svc.updateUserConfirmToken(t.Context(), "missing@example.com", "token")
+	_, resetErr := svc.resetPasswordVerifyToken(t.Context(), "wrong-token")
+	for name, err := range map[string]error{"password": passwordErr, "confirm token": confirmErr, "reset token": resetErr} {
+		if !errors.Is(err, ant.ErrNotFound) {
+			t.Errorf("%s error = %v, want ant.ErrNotFound when no user matches", name, err)
+		}
+	}
+
+	forceUsersUpdateError(t, svc)
+	_, passwordErr = svc.updateUserPassword(t.Context(), "ana@example.com", "NewPassword1!", "reset-token")
+	confirmErr = svc.updateUserConfirmToken(t.Context(), "ana@example.com", "token")
+	for name, err := range map[string]error{"password": passwordErr, "confirm token": confirmErr} {
+		if err == nil || !strings.Contains(err.Error(), "forced users update error") {
+			t.Errorf("%s error = %v, want the database cause", name, err)
+		}
+	}
 }

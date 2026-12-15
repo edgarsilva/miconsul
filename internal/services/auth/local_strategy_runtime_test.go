@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -292,6 +293,22 @@ func TestLocalStrategySessionHydration(t *testing.T) {
 		}
 	})
 
+	t.Run("keeps the session when the reload fails", func(t *testing.T) {
+		svc := newAuthServiceForTests(t)
+		user := seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "dbdown@example.com", Password: "Password1!"})
+		app := newLocalStrategyTestApp(t, svc, user)
+		sessionID := signInForTest(t, app)
+		ageSnapshotForTest(t, svc, sessionID)
+		forceUsersQueryError(t, svc)
+
+		if got := responseBody(t, authenticateWithSession(t, app, sessionID)); !strings.Contains(got, "look up signed-in user") {
+			t.Fatalf("error = %q, want a failed lookup", got)
+		}
+		if raw := sessionValueForTest(t, svc, sessionID, authSessionKey); raw == "" {
+			t.Fatal("a database error removed the signed-in user from the session")
+		}
+	})
+
 	t.Run("signs out the session of a deleted user", func(t *testing.T) {
 		svc := newAuthServiceForTests(t)
 		user := seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "deleted@example.com", Password: "Password1!"})
@@ -370,11 +387,11 @@ func TestRuntimeAuthenticateAndTakeUserByExtID(t *testing.T) {
 		}
 	})
 
-	t.Run("TakeUserByExtID maps not found to auth error", func(t *testing.T) {
+	t.Run("TakeUserByExtID returns ErrNotFound for an unknown id", func(t *testing.T) {
 		svc := newAuthServiceForTests(t)
 		_, err := TakeUserByExtID(context.Background(), svc, "missing")
-		if err == nil || !strings.Contains(err.Error(), "authenticate user") {
-			t.Fatalf("expected mapped auth error, got %v", err)
+		if !errors.Is(err, ant.ErrNotFound) {
+			t.Fatalf("error = %v, want ant.ErrNotFound", err)
 		}
 	})
 }
