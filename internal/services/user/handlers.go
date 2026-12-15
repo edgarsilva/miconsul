@@ -299,8 +299,10 @@ func (s *service) respondWithUserToast(c fiber.Ctx, user models.User, message st
 
 func userWithUpdates(user, updates models.User) models.User {
 	user.Name = updates.Name
-	user.Email = updates.Email
 	user.Phone = updates.Phone
+	if updates.Email != "" {
+		user.Email = updates.Email
+	}
 	if updates.Locale != "" {
 		user.Locale = updates.Locale
 	}

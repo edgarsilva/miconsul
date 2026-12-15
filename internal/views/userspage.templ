@@ -124,11 +124,16 @@ templ UserProfile(c *Ctx, user models.User) {
 						<div class="sm:col-span-4">
 							<label for="email" class="block text-sm font-medium leading-6 text-base-content">{ c.l("str.email_address") }</label>
 							<div class="mt-2">
-								<input type="email" name="email" value={ user.Email } id="email" autocomplete="email" class="input block w-full"/>
-								if user.FieldError("email") != "" {
-									<div class="label">
-										<span class="text-error">{ user.FieldError("email") }</span>
-									</div>
+								if adminEditsOther(c, user) {
+									<input type="email" name="email" value={ user.Email } id="email" autocomplete="email" class="input block w-full"/>
+									if user.FieldError("email") != "" {
+										<div class="label">
+											<span class="text-error">{ user.FieldError("email") }</span>
+										</div>
+									}
+								} else {
+									<input type="email" value={ user.Email } id="email" disabled aria-describedby="email_hint" class="input block w-full"/>
+									<p id="email_hint" class="label text-sm">{ c.l("str.email_change_hint") }</p>
 								}
 							</div>
 						</div>

@@ -295,6 +295,9 @@ func TestHandleEditPageFormTarget(t *testing.T) {
 			if got := strings.Contains(html, `name="profilePic"`); got != tt.wantOwnFields {
 				t.Errorf("picture upload shown = %v, want %v", got, tt.wantOwnFields)
 			}
+			if got := strings.Contains(html, `name="email"`); got == tt.wantOwnFields {
+				t.Errorf("editable email shown = %v, want %v", got, !tt.wantOwnFields)
+			}
 		})
 	}
 }
@@ -607,7 +610,10 @@ func TestHandleAdminUpdateUserNamesATakenEmail(t *testing.T) {
 	other := models.User{Email: "taken@example.com", Password: "hash", Name: "Other"}
 	dbtest.Insert(t, &svc.DB.Users, &other)
 
-	html := sendUserUpdate(t, target, http.MethodPatch, "/admin/users/"+target.UID, "/admin/users/:id", svc.HandleAdminUpdateUser)
+	admin := models.User{Email: "admin@example.com", Password: "hash", Name: "Admin", Role: models.UserRoleAdmin}
+	dbtest.Insert(t, &svc.DB.Users, &admin)
+
+	html := sendUserUpdate(t, admin, http.MethodPatch, "/admin/users/"+target.UID, "/admin/users/:id", svc.HandleAdminUpdateUser)
 	if !strings.Contains(html, `<span class="text-error">Email is already in use</span>`) {
 		t.Errorf("body has no error on the email field")
 	}
@@ -617,34 +623,50 @@ func TestHandleAdminUpdateUserNamesATakenEmail(t *testing.T) {
 	assertUserUnchanged(t, svc, target)
 }
 
-func TestHandleUpdateProfileDoesNotRevealATakenEmail(t *testing.T) {
+func TestHandleUpdateProfileIgnoresAPostedEmail(t *testing.T) {
 	svc, target := newUserServiceForTests(t)
 	other := models.User{Email: "taken@example.com", Password: "hash", Name: "Other"}
 	dbtest.Insert(t, &svc.DB.Users, &other)
+
+	html := sendUserUpdate(t, target, http.MethodPatch, "/profile", "/profile", svc.HandleUpdateProfile)
+	if !strings.Contains(html, "Profile updated") || !strings.Contains(html, `value="`+target.Email+`"`) {
+		t.Errorf("body should confirm the save and show the current email")
+	}
+
+	saved, err := svc.TakeUserByUID(t.Context(), target.UID)
+	if err != nil {
+		t.Fatalf("load user: %v", err)
+	}
+	if saved.Email != target.Email || saved.Name != "New Name" {
+		t.Errorf("saved %q %q, want the same email and the new name", saved.Email, saved.Name)
+	}
+}
+
+func TestHandleUpdateProfileLogsAFailedSave(t *testing.T) {
+	svc, target := newUserServiceForTests(t)
 	logged := &bytes.Buffer{}
 	log.SetOutput(logged)
 	t.Cleanup(func() { log.SetOutput(os.Stderr) })
-
-	taken := sendUserUpdate(t, target, http.MethodPatch, "/profile", "/profile", svc.HandleUpdateProfile)
-	if !strings.Contains(taken, profileNotSavedMessage) || !strings.Contains(taken, `value="5551234567"`) {
-		t.Errorf("body lost the message or the submitted phone")
-	}
-	if !strings.Contains(logged.String(), ErrEmailTaken.Error()) {
-		t.Errorf("log = %q, want the cause", logged)
-	}
-	assertUserUnchanged(t, svc, target)
 
 	pool, err := svc.DB.SQLDB()
 	if err != nil {
 		t.Fatalf("get sql db handle: %v", err)
 	}
-	if _, err := pool.ExecContext(t.Context(), "CREATE TRIGGER fail_users_update BEFORE UPDATE ON users BEGIN SELECT RAISE(ABORT, 'forced'); END"); err != nil {
+	if _, err := pool.ExecContext(t.Context(), "CREATE TRIGGER fail_users_update BEFORE UPDATE ON users BEGIN SELECT RAISE(ABORT, 'forced users update error'); END"); err != nil {
 		t.Fatalf("create trigger: %v", err)
 	}
-	failed := sendUserUpdate(t, target, http.MethodPatch, "/profile", "/profile", svc.HandleUpdateProfile)
-	if taken != failed {
-		t.Errorf("a taken email answers differently from any other failed save:\n%s\n---\n%s", taken, failed)
+
+	html := sendUserUpdate(t, target, http.MethodPatch, "/profile", "/profile", svc.HandleUpdateProfile)
+	if !strings.Contains(html, profileNotSavedMessage) || !strings.Contains(html, `value="5551234567"`) {
+		t.Errorf("body lost the message or the submitted phone")
 	}
+	if !strings.Contains(html, `value="`+target.Email+`"`) {
+		t.Errorf("body lost the current email")
+	}
+	if strings.Contains(html, "forced users") || !strings.Contains(logged.String(), "forced users update error") {
+		t.Errorf("log = %q, want the cause there and not on the page", logged)
+	}
+	assertUserUnchanged(t, svc, target)
 }
 
 // sendUserUpdate submits a user form with the email taken@example.com, signed
