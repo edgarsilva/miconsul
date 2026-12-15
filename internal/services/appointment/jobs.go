@@ -280,7 +280,7 @@ func (s *service) appointmentsToRemind(ctx context.Context, appointments []model
 	n := models.Notifications
 	reminders, err := s.DB.Notifications.
 		Where(
-			ant.Eq(&n.NotifiableType, "appointments"),
+			ant.Eq(&n.NotifiableType, models.Appointments.NotifiableType()),
 			ant.Eq(&n.Name, "appointment_reminder"),
 			ant.In(&n.Status, models.NotificationSent, models.NotificationSuccess),
 			ant.In(&n.NotifiableID, notifiableIDs...),

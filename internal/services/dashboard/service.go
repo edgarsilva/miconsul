@@ -86,7 +86,7 @@ func (s service) FindFeedEventsByUserID(ctx context.Context, userID uint, limit 
 	appointmentUIDs := ant.SubOf(s.DB.Appointments.WithDeleted().Where(ant.Eq(&a.UserID, userID)), &a.UID)
 
 	rows, err := s.DB.FeedEvents.
-		Where(ant.Eq(&f.FeedEventableType, "appointments"), ant.InSub(&f.FeedEventableID, appointmentUIDs)).
+		Where(ant.Eq(&f.FeedEventableType, a.FeedEventableType()), ant.InSub(&f.FeedEventableID, appointmentUIDs)).
 		OrderByDesc(&f.OcurredAt).
 		Limit(limit).
 		All(ctx)

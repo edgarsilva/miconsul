@@ -143,6 +143,7 @@ func (a Appointment) NotifiableID() string {
 	return strconv.FormatUint(uint64(a.ID), 10)
 }
 
+// NotifiableType returns the type that the notifications of an appointment store.
 func (a Appointment) NotifiableType() string {
 	return "appointments"
 }
@@ -223,14 +224,20 @@ func (a *Appointment) BookedAtInLocalTime() time.Time {
 	return localTime
 }
 
+// FeedEventableType returns the type that the feed events of an appointment
+// store.
+func (a Appointment) FeedEventableType() string {
+	return "appointments"
+}
+
 // FeedEventRef returns the polymorphic identity for this appointment.
 func (a Appointment) FeedEventRef() (id string, typ string) {
-	return a.UID, "appointments"
+	return a.UID, a.FeedEventableType()
 }
 
 // FeedEventSubject returns the appointment as the subject of the event.
 func (a Appointment) FeedEventSubject() (name, id, typ, url string) {
-	return "Appointment", a.UID, "appointments", "/appointments/" + a.UID
+	return "Appointment", a.UID, a.FeedEventableType(), "/appointments/" + a.UID
 }
 
 // FeedEventTarget returns the patient as the target of the event.

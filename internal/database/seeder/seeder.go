@@ -381,7 +381,7 @@ func seedFeedEvents(ctx context.Context, db *database.Database, owner models.Use
 	f := models.FeedEvents
 	ownerAppointmentUIDs := ant.SubOf(db.Appointments.WithDeleted().Where(ant.Eq(&a.UserID, owner.ID)), &a.UID)
 	if _, err := db.FeedEvents.
-		Where(ant.Eq(&f.FeedEventableType, "appointments"), ant.InSub(&f.FeedEventableID, ownerAppointmentUIDs)).
+		Where(ant.Eq(&f.FeedEventableType, a.FeedEventableType()), ant.InSub(&f.FeedEventableID, ownerAppointmentUIDs)).
 		Delete(ctx); err != nil {
 		return 0, fmt.Errorf("delete old feed events: %w", err)
 	}
