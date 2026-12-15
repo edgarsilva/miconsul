@@ -29,12 +29,19 @@ type service struct {
 	tracer trace.Tracer
 }
 
+const (
+	passwordHashCost = 12
+
+	// unknownUserPasswordHash is compared with the password given for an email that
+	// has no user, so both cases take the same time. It matches no known password.
+	unknownUserPasswordHash = "$2a$12$Q44gJFq0pqCCjJqfmP1UP.fsfOutjka3cy6OwyRSh93Gjn.ohwbNu"
+)
+
 var (
 	errAuthInvalidCredentials  = errors.New("invalid credentials")
 	errAuthPendingConfirmation = errors.New("email pending confirmation")
 	errAuthSessionCreate       = errors.New("create session")
-	errAuthConfirmEmailSend    = errors.New("send confirmation email")
-	errAuthSaveUser            = errors.New("save new user")
+	errAuthSignupEmailSend     = errors.New("send signup email")
 
 	// ErrLogtoPartiallyConfigured is returned by New when some, but not all,
 	// Logto settings are set.
@@ -74,34 +81,46 @@ func (s *service) Trace(ctx context.Context, spanName string, opts ...trace.Span
 	return s.tracer.Start(ctx, spanName, opts...)
 }
 
-// Signup creates a new user record if req.body Email & Password are valid.
-// The confirmation email is sent synchronously so SMTP failures surface to the user.
+// signup creates an unconfirmed user with email and password and emails the
+// confirmation link. An email with an unconfirmed user gets a new link, and one
+// with a confirmed user gets a notice that the account exists. The email is sent
+// synchronously, so a failure returns errAuthSignupEmailSend in every case.
 func (s *service) signup(ctx context.Context, email string, password string) error {
-	if err := s.validatePassword(password); err != nil {
+	pwd, err := bcrypt.GenerateFromPassword([]byte(password), passwordHashCost)
+	if err != nil {
+		return fmt.Errorf("hash password: %w", err)
+	}
+
+	status, err := s.classifySignupEmail(ctx, email)
+	if err != nil {
 		return err
 	}
 
-	pwd, err := bcrypt.GenerateFromPassword([]byte(password), 12)
-	if err != nil {
-		return fmt.Errorf("%w: hash password: %w", errAuthSaveUser, err)
-	}
-
 	token := newConfirmEmailToken()
-	_, err = s.createUser(ctx, email, string(pwd), token)
-	if err != nil {
-		return fmt.Errorf("%w: %w", errAuthSaveUser, err)
+	switch status {
+	case signupEmailAvailable:
+		if _, err := s.createUser(ctx, email, string(pwd), token); err != nil {
+			return err
+		}
+	case signupEmailPending:
+		if err := s.updateUserConfirmToken(ctx, email, token); err != nil {
+			return err
+		}
+	case signupEmailTaken:
+		return s.sendSignupEmail(func() error { return mailer.AccountExists(s.Env, email) })
 	}
 
-	return s.sendConfirmEmail(ctx, email, token)
+	return s.sendSignupEmail(func() error { return mailer.ConfirmEmail(s.Env, email, token) })
 }
 
-func (s *service) sendConfirmEmail(ctx context.Context, email, token string) error {
+// sendSignupEmail calls send when outbound email is configured.
+func (s *service) sendSignupEmail(send func() error) error {
 	if s.Env.EmailSMTPURL == "" {
 		return nil
 	}
 
-	if err := mailer.ConfirmEmail(s.Env, email, token); err != nil {
-		return fmt.Errorf("%w: %w", errAuthConfirmEmailSend, err)
+	if err := send(); err != nil {
+		return fmt.Errorf("%w: %w", errAuthSignupEmailSend, err)
 	}
 	return nil
 }
@@ -185,9 +204,13 @@ func (s *service) LogtoEnabled() bool {
 	return logtoEnabled(s.Env)
 }
 
+// authenticateCredentials returns the confirmed user with the email and
+// password, or errAuthInvalidCredentials. The password given for an unknown email
+// is compared with unknownUserPasswordHash.
 func (s *service) authenticateCredentials(ctx context.Context, email, password string) (models.User, error) {
 	user, err := s.takeUserByEmail(ctx, email)
 	if errors.Is(err, ant.ErrNotFound) {
+		_ = bcrypt.CompareHashAndPassword([]byte(unknownUserPasswordHash), []byte(password))
 		return models.User{}, errAuthInvalidCredentials
 	}
 	if err != nil {
@@ -207,7 +230,7 @@ func (s *service) authenticateCredentials(ctx context.Context, email, password s
 
 // updateUserPassword updates a user password
 func (s *service) updateUserPassword(ctx context.Context, email, password, token string) (models.User, error) {
-	pwd, err := bcrypt.GenerateFromPassword([]byte(password), 12)
+	pwd, err := bcrypt.GenerateFromPassword([]byte(password), passwordHashCost)
 	if err != nil {
 		return models.User{}, fmt.Errorf("hash password: %w", err)
 	}
@@ -393,35 +416,46 @@ func (s *service) saveLogtoUser(ctx context.Context, logtoUser LogtoUser) error 
 	return nil
 }
 
-func (s *service) resendPendingConfirmation(ctx context.Context, email string) error {
-	token := newConfirmEmailToken()
-	if err := s.updateUserConfirmToken(ctx, email, token); err != nil {
+// requestPasswordReset emails a password reset link to the user with the email.
+// The token is saved and sent in the worker pool. An email without a user queues
+// a job that does nothing.
+func (s *service) requestPasswordReset(ctx context.Context, email string) error {
+	user, err := s.takeUserByEmail(ctx, email)
+	if err != nil && !errors.Is(err, ant.ErrNotFound) {
 		return err
 	}
 
-	return s.SendToWorker(ctx, func() {
-		asyncCtx, span := s.Trace(ctx, "auth/services:signup_resend_confirm")
-		defer span.End()
+	workerCtx := context.WithoutCancel(ctx)
+	if err := s.SendToWorker(ctx, func() { s.sendPasswordReset(workerCtx, user) }); err != nil {
+		return fmt.Errorf("queue reset password email: %w", err)
+	}
 
-		if sendErr := mailer.ConfirmEmail(s.Env, email, token); sendErr != nil {
-			span.RecordError(sendErr)
-			span.SetStatus(codes.Error, sendErr.Error())
-			s.emitAsyncEmailError(asyncCtx, "signup_resend_confirm", email, "failed", sendErr)
-		}
-	})
+	return nil
 }
 
-func (s *service) sendResetPasswordEmailAsync(ctx context.Context, email, token string) error {
-	return s.SendToWorker(ctx, func() {
-		asyncCtx, span := s.Trace(ctx, "auth/services:reset_password_email")
-		defer span.End()
+// sendPasswordReset saves a new reset token for user and emails its link. It
+// does nothing for the zero user.
+func (s *service) sendPasswordReset(ctx context.Context, user models.User) {
+	if user.ID == 0 {
+		return
+	}
 
-		if sendErr := mailer.ResetPassword(s.Env, email, token); sendErr != nil {
-			span.RecordError(sendErr)
-			span.SetStatus(codes.Error, sendErr.Error())
-			s.emitAsyncEmailError(asyncCtx, "reset_password", email, "failed", sendErr)
-		}
-	})
+	ctx, span := s.Trace(ctx, "auth/services:reset_password_email")
+	defer span.End()
+
+	token := newResetPasswordToken()
+	if err := s.updateUserResetToken(ctx, user.ID, token); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		s.LogError(ctx, "reset_password_token", err)
+		return
+	}
+
+	if err := mailer.ResetPassword(s.Env, user.Email, token); err != nil {
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		s.emitAsyncEmailError(ctx, "reset_password", user.Email, "failed", err)
+	}
 }
 
 func (s *service) emitAsyncEmailError(ctx context.Context, operation, email, status string, err error) {

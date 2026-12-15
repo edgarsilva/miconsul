@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json/v2"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -610,10 +611,10 @@ func TestAuthHandlersSignupPaths(t *testing.T) {
 			t.Fatalf("read body: %v", err)
 		}
 		page := string(body)
-		if !strings.Contains(page, "could not check your account, please try again") {
+		if !strings.Contains(page, "could not sign you up, please try again") {
 			t.Fatalf("expected retry message on page, got %q", page)
 		}
-		if strings.Contains(page, "forced users query error") {
+		if strings.Contains(page, "no such table") {
 			t.Fatalf("expected database error details to stay off the page, got %q", page)
 		}
 	})
@@ -651,55 +652,6 @@ func TestAuthHandlersSignupPaths(t *testing.T) {
 		}
 	})
 
-	t.Run("HandleSignup redirects to signin for pending confirmation", func(t *testing.T) {
-		svc := newAuthServiceForTests(t)
-		seedAuthUserWithOptions(t, svc, authUserSeedOptions{
-			Email:        "pending2@example.com",
-			Password:     "Password1!",
-			ConfirmToken: "pending-token",
-		})
-
-		app := fiber.New()
-		app.Post("/signup", svc.HandleSignup)
-
-		form := url.Values{"email": {"pending2@example.com"}, "password": {"Password1!"}, "confirm": {"Password1!"}}
-		req := httptest.NewRequest(http.MethodPost, "/signup", strings.NewReader(form.Encode()))
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		resp, err := app.Test(req, fiber.TestConfig{Timeout: 0})
-		if err != nil {
-			t.Fatalf("request failed: %v", err)
-		}
-		if resp.StatusCode != fiber.StatusSeeOther {
-			t.Fatalf("expected 303, got %d", resp.StatusCode)
-		}
-		assertAlertRedirect(t, resp, "/signin", "re-send a confirmation link", "info")
-	})
-
-	t.Run("HandleSignup rejects an email that is already confirmed", func(t *testing.T) {
-		svc := newAuthServiceForTests(t)
-		seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "confirmed@example.com", Password: "Password1!"})
-		app := fiber.New()
-		app.Post("/signup", svc.HandleSignup)
-
-		form := url.Values{"email": {"confirmed@example.com"}, "password": {"Password1!"}, "confirm": {"Password1!"}}
-		req := httptest.NewRequest(http.MethodPost, "/signup", strings.NewReader(form.Encode()))
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		resp, err := app.Test(req, fiber.TestConfig{Timeout: 0})
-		if err != nil {
-			t.Fatalf("request failed: %v", err)
-		}
-		if resp.StatusCode != fiber.StatusOK {
-			t.Fatalf("expected 200 signup re-render, got %d", resp.StatusCode)
-		}
-		body, err := io.ReadAll(resp.Body)
-		if err != nil {
-			t.Fatalf("read body: %v", err)
-		}
-		if !strings.Contains(string(body), "email already exists, try login instead") {
-			t.Fatalf("expected the email exists message, got %q", body)
-		}
-	})
-
 	t.Run("HandleSignup creates user and redirects to signin", func(t *testing.T) {
 		svc := newAuthServiceForTests(t)
 		app := fiber.New()
@@ -715,7 +667,7 @@ func TestAuthHandlersSignupPaths(t *testing.T) {
 		if resp.StatusCode != fiber.StatusSeeOther {
 			t.Fatalf("expected 303, got %d", resp.StatusCode)
 		}
-		assertAlertRedirect(t, resp, "/signin", "check your inbox to confirm your email", "info")
+		assertAlertRedirect(t, resp, "/signin", "check your email for next steps", "info")
 	})
 }
 
@@ -812,30 +764,6 @@ func TestAuthHandlersResetPasswordPaths(t *testing.T) {
 		}
 	})
 
-	t.Run("HandleResetPassword rejects unknown user", func(t *testing.T) {
-		svc := newAuthServiceForTests(t)
-		app := fiber.New()
-		app.Post("/resetpassword", svc.HandleResetPassword)
-
-		form := url.Values{"email": {"missing@example.com"}}
-		req := httptest.NewRequest(http.MethodPost, "/resetpassword", strings.NewReader(form.Encode()))
-		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
-		resp, err := app.Test(req, fiber.TestConfig{Timeout: 0})
-		if err != nil {
-			t.Fatalf("request failed: %v", err)
-		}
-		if resp.StatusCode != fiber.StatusOK {
-			t.Fatalf("expected 200 with form error, got %d", resp.StatusCode)
-		}
-		body, err := io.ReadAll(resp.Body)
-		if err != nil {
-			t.Fatalf("read body: %v", err)
-		}
-		if !strings.Contains(string(body), "user not found with that email") {
-			t.Fatalf("expected the unknown user message on the page, got %q", body)
-		}
-	})
-
 	t.Run("HandleResetPassword shows a retry message when the lookup fails", func(t *testing.T) {
 		svc := newAuthServiceForTests(t)
 		forceUsersQueryError(t, svc)
@@ -854,11 +782,8 @@ func TestAuthHandlersResetPasswordPaths(t *testing.T) {
 			t.Fatalf("read body: %v", err)
 		}
 		page := string(body)
-		if !strings.Contains(page, "could not check your account, please try again") {
+		if !strings.Contains(page, "could not reset your password, please try again") {
 			t.Fatalf("expected retry message on page, got %q", page)
-		}
-		if strings.Contains(page, "user not found") {
-			t.Fatalf("a database error must not read as an unknown user: %q", page)
 		}
 	})
 
@@ -888,7 +813,7 @@ func TestAuthHandlersResetPasswordPaths(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read body: %v", err)
 		}
-		if !strings.Contains(string(body), "could not send the reset password email") {
+		if !strings.Contains(string(body), "could not reset your password, please try again") {
 			t.Fatalf("expected the send error on the page")
 		}
 		if strings.Contains(string(body), "check your email") {
@@ -1392,7 +1317,7 @@ func TestAuthHandlersLogTheCauseAndHideItFromThePage(t *testing.T) {
 		app.Post("/signup", svc.HandleSignup)
 
 		body, _ := io.ReadAll(send(t, app, http.MethodPost, "/signup", signupForm).Body)
-		if page := string(body); !strings.Contains(page, "failed to save email or password, try again") || strings.Contains(page, "forced users") {
+		if page := string(body); !strings.Contains(page, "could not sign you up, please try again") || strings.Contains(page, "forced users") {
 			t.Errorf("page should show only the generic message, got %q", page)
 		}
 		if !strings.Contains(logged.String(), "forced users insert error") {
@@ -1408,7 +1333,7 @@ func TestAuthHandlersLogTheCauseAndHideItFromThePage(t *testing.T) {
 		app.Post("/signup", svc.HandleSignup)
 
 		send(t, app, http.MethodPost, "/signup", signupForm)
-		if !strings.Contains(logged.String(), "send confirmation email") {
+		if !strings.Contains(logged.String(), "send signup email") {
 			t.Errorf("log = %q, want the email failure", logged)
 		}
 	})
@@ -1432,4 +1357,115 @@ func TestAuthHandlersLogTheCauseAndHideItFromThePage(t *testing.T) {
 			t.Errorf("log = %q, want the database cause for both requests", logged)
 		}
 	})
+}
+
+func TestAuthHandlersAnswerTheSameForEveryEmail(t *testing.T) {
+	post := func(t *testing.T, svc *service, path, email string) (status int, location, body string) {
+		t.Helper()
+		app := fiber.New()
+		app.Post("/signup", svc.HandleSignup)
+		app.Post("/resetpassword", svc.HandleResetPassword)
+
+		form := url.Values{"email": {email}, "password": {"Password1!"}, "confirm": {"Password1!"}}
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		resp, err := app.Test(req, fiber.TestConfig{Timeout: 0})
+		if err != nil {
+			t.Fatalf("request failed: %v", err)
+		}
+		raw, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatalf("read body: %v", err)
+		}
+		if resp.StatusCode == fiber.StatusSeeOther {
+			message, level := servertest.FlashAlert(t, resp)
+			raw = []byte(level + ": " + message)
+		}
+		return resp.StatusCode, resp.Header.Get("Location"), strings.ReplaceAll(string(raw), email, "EMAIL")
+	}
+	stopPool := func(t *testing.T, svc *service) {
+		t.Helper()
+		pool, err := ants.NewPool(1)
+		if err != nil {
+			t.Fatalf("new pool: %v", err)
+		}
+		pool.Release()
+		if err := server.WithWorkPool(pool)(svc.Server); err != nil {
+			t.Fatalf("set work pool: %v", err)
+		}
+	}
+
+	tests := []struct {
+		name  string
+		path  string
+		setup func(*testing.T, *service)
+		want  string
+	}{
+		{"sign up", "/signup", func(*testing.T, *service) {}, "check your email for next steps"},
+		{"sign up without a mail server", "/signup", func(_ *testing.T, svc *service) { svc.Env.EmailSMTPURL = "127.0.0.1" }, "failed to send confirmation email, please try again"},
+		{"reset password", "/resetpassword", func(*testing.T, *service) {}, "check your email for next steps"},
+		{"reset password with a closed work pool", "/resetpassword", stopPool, "could not reset your password, please try again"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc := newAuthServiceForTests(t)
+			seedAuthUser(t, svc, "confirmed@example.com", "Other-Pass-1", "")
+			seedAuthUser(t, svc, "pending@example.com", "Other-Pass-1", "pending-token")
+			tt.setup(t, svc)
+
+			wantStatus, wantLocation, wantBody := post(t, svc, tt.path, "unknown@example.com")
+			if !strings.Contains(wantBody, tt.want) {
+				t.Fatalf("body = %q, want %q", wantBody, tt.want)
+			}
+			for _, email := range []string{"confirmed@example.com", "pending@example.com"} {
+				status, location, body := post(t, svc, tt.path, email)
+				if status != wantStatus || location != wantLocation || body != wantBody {
+					t.Errorf("%s = %d %q %q, want the unknown email's %d %q %q", email, status, location, body, wantStatus, wantLocation, wantBody)
+				}
+			}
+		})
+	}
+}
+
+func TestSignupLeavesAConfirmedUserUntouched(t *testing.T) {
+	svc := newAuthServiceForTests(t)
+	before := seedAuthUser(t, svc, "confirmed@example.com", "Old-Pass-1", "")
+
+	if err := svc.signup(t.Context(), before.Email, "New-Pass-1"); err != nil {
+		t.Fatalf("signup: %v", err)
+	}
+
+	after, err := svc.takeUserByEmail(t.Context(), before.Email)
+	if err != nil {
+		t.Fatalf("take user: %v", err)
+	}
+	if after.ID != before.ID || after.Password != before.Password || after.ConfirmEmailToken != "" {
+		t.Errorf("user = id %d, confirm token %q, want the same user, password and no token", after.ID, after.ConfirmEmailToken)
+	}
+}
+
+func TestUnknownEmailTakesAsLongAsAWrongPassword(t *testing.T) {
+	cost, err := bcrypt.Cost([]byte(unknownUserPasswordHash))
+	if err != nil || cost != passwordHashCost {
+		t.Fatalf("cost = %d, %v, want %d", cost, err, passwordHashCost)
+	}
+
+	svc := newAuthServiceForTests(t)
+	hash, err := bcrypt.GenerateFromPassword([]byte("Password1!"), passwordHashCost)
+	if err != nil {
+		t.Fatalf("hash password: %v", err)
+	}
+	dbtest.Insert(t, &svc.DB.Users, &models.User{UID: models.NewUID(), Email: "known@example.com", Password: string(hash)})
+
+	elapsed := func(email string) time.Duration {
+		start := time.Now()
+		if _, err := svc.authenticateCredentials(t.Context(), email, "Wrong-Pass-1"); !errors.Is(err, errAuthInvalidCredentials) {
+			t.Fatalf("%s error = %v, want errAuthInvalidCredentials", email, err)
+		}
+		return time.Since(start)
+	}
+	known, unknown := elapsed("known@example.com"), elapsed("unknown@example.com")
+	if unknown < known/4 {
+		t.Errorf("unknown email answered in %v and a wrong password in %v", unknown, known)
+	}
 }

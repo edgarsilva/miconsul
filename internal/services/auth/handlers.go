@@ -14,6 +14,8 @@ import (
 	"go.opentelemetry.io/otel/codes"
 )
 
+const resetRequestedMessage = "check your email for next steps. If nothing arrives, check the address you typed"
+
 // HandleSigninPage returns the signin page html. With a sign-in provider
 // enabled it redirects there, or shows a page linking to it after a sign-out
 // or provider error.
@@ -106,7 +108,9 @@ func (s *service) HandleSignupPage(c fiber.Ctx) error {
 	return view.Render(c, view.AuthSignupPage(vc, "", nil))
 }
 
-// HandleSignup creates a new user if email and password are valid
+// HandleSignup creates a new user if email and password are valid. The answer
+// is the same when the email already has an account, which gets an email saying
+// so.
 //
 // POST: /signup
 func (s *service) HandleSignup(c fiber.Ctx) error {
@@ -128,47 +132,24 @@ func (s *service) HandleSignup(c fiber.Ctx) error {
 		return view.Render(c, view.AuthSignupPage(vc, in.Email, err))
 	}
 	email, password := in.Email, in.Password
+	if err := s.validatePassword(password); err != nil {
+		return view.Render(c, view.AuthSignupPage(vc, email, err))
+	}
 	span.SetAttributes(attribute.String("auth.signup.email", strings.ToLower(email)))
 
-	status, err := s.classifySignupEmail(ctx, email)
-	if err != nil {
+	if err := s.signup(ctx, email, password); err != nil {
 		span.RecordError(err)
-		span.SetStatus(codes.Error, "signup email status failed")
-		return view.Render(c, view.AuthSignupPage(vc, email, errors.New("could not check your account, please try again")))
-	}
-
-	switch status {
-	case signupEmailPending:
-		if err := s.resendPendingConfirmation(ctx, email); err != nil {
-			span.RecordError(err)
-			span.SetStatus(codes.Error, "resend confirmation failed")
-			return view.Render(c, view.AuthSignupPage(vc, email, errors.New("failed to resend confirmation email, please try again")))
+		span.SetStatus(codes.Error, "signup failed")
+		log.Error("sign up: ", err)
+		errView := errors.New("could not sign you up, please try again")
+		if errors.Is(err, errAuthSignupEmailSend) {
+			errView = errors.New("failed to send confirmation email, please try again")
 		}
-		span.SetStatus(codes.Ok, "pending confirmation resent")
-		return s.RedirectWithAlert(c, "/signin", "check your inbox, we'll re-send a confirmation link", view.LevelInfo)
-	case signupEmailTaken:
-		return view.Render(c, view.AuthSignupPage(vc, email, errors.New("email already exists, try login instead")))
-	case signupEmailAvailable:
-		if err := s.signup(ctx, email, password); err != nil {
-			span.RecordError(err)
-			span.SetStatus(codes.Error, "signup failed")
-			switch {
-			case errors.Is(err, errAuthConfirmEmailSend):
-				log.Error("sign up:", err)
-				err = errors.New("failed to send confirmation email, please try again")
-			case errors.Is(err, errAuthSaveUser):
-				log.Error("sign up:", err)
-				err = errors.New("failed to save email or password, try again")
-			}
-			return view.Render(c, view.AuthSignupPage(vc, email, err))
-		}
-		span.SetStatus(codes.Ok, "signup confirmation email sent")
-
-		return s.RedirectWithAlert(c, "/signin", "check your inbox to confirm your email", view.LevelInfo)
-	default:
-		span.SetStatus(codes.Error, "unknown signup email status")
-		return view.Render(c, view.AuthSignupPage(vc, email, errors.New("could not check your account, please try again")))
+		return view.Render(c, view.AuthSignupPage(vc, email, errView))
 	}
+	span.SetStatus(codes.Ok, "signup email sent")
+
+	return s.RedirectWithAlert(c, "/signin", "check your email for next steps", view.LevelInfo)
 }
 
 // HandleSignupConfirmEmail validates an email confirmation token.
@@ -229,8 +210,8 @@ func (s *service) HandleResetPasswordPage(c fiber.Ctx) error {
 	return view.Render(c, view.AuthResetPasswordPage(vc, "", "", nil))
 }
 
-// HandleResetPassword sends a reset password link to the provided email.
-// as query param, url param or body param
+// HandleResetPassword sends a reset password link to the provided email when it
+// has an account. The answer is the same when it has none.
 // POST: /resetpassword
 func (s *service) HandleResetPassword(c fiber.Ctx) error {
 	vc := view.NewCtx(c)
@@ -240,30 +221,13 @@ func (s *service) HandleResetPassword(c fiber.Ctx) error {
 		return view.Render(c, view.AuthResetPasswordPage(vc, email, "", errView))
 	}
 
-	user, err := s.takeUserByEmail(c.Context(), email)
-	if errors.Is(err, ant.ErrNotFound) {
-		errView := errors.New("user not found with that email")
-		return view.Render(c, view.AuthResetPasswordPage(vc, email, "", errView))
-	}
-	if err != nil {
-		log.Error("take user by email:", err)
-		errView := errors.New("could not check your account, please try again")
+	if err := s.requestPasswordReset(c.Context(), email); err != nil {
+		log.Error("request password reset: ", err)
+		errView := errors.New("could not reset your password, please try again")
 		return view.Render(c, view.AuthResetPasswordPage(vc, email, "", errView))
 	}
 
-	resetToken := newResetPasswordToken()
-	if err := s.updateUserResetToken(c.Context(), user.ID, resetToken); err != nil {
-		errView := errors.New("failed to create reset password token")
-		return view.Render(c, view.AuthResetPasswordPage(vc, email, "", errView))
-	}
-
-	if err := s.sendResetPasswordEmailAsync(c.Context(), email, resetToken); err != nil {
-		log.Error("queue reset password email:", err)
-		errView := errors.New("could not send the reset password email, please try again")
-		return view.Render(c, view.AuthResetPasswordPage(vc, email, "", errView))
-	}
-
-	return view.Render(c, view.AuthResetPasswordPage(vc, email, "check your email for a reset password link", nil))
+	return view.Render(c, view.AuthResetPasswordPage(vc, email, resetRequestedMessage, nil))
 }
 
 // HandleChangePasswordPage renders the password change page for a valid token.

@@ -50,7 +50,7 @@ func TestUserHandlers(t *testing.T) {
 		}
 	})
 
-	t.Run("profile update persists and renders the profile section", func(t *testing.T) {
+	t.Run("profile update persists and keeps the email", func(t *testing.T) {
 		resp, _ := h.doRequest(requestOptions{
 			method:    http.MethodPatch,
 			path:      "/profile",
@@ -71,7 +71,7 @@ func TestUserHandlers(t *testing.T) {
 		if err != nil {
 			t.Fatalf("load updated user: %v", err)
 		}
-		if updated.Name != "Updated Name" || updated.Email != "updated@example.com" || updated.Phone != "555-0199" {
+		if updated.Name != "Updated Name" || updated.Email != regular.Email || updated.Phone != "555-0199" {
 			t.Fatalf("unexpected persisted profile: %+v", updated)
 		}
 	})

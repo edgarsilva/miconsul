@@ -10,7 +10,6 @@ import (
 
 type userProfileUpdateInput struct {
 	Name   string `form:"name"`
-	Email  string `form:"email"`
 	Phone  string `form:"phone"`
 	Locale string `form:"locale"`
 
@@ -38,7 +37,6 @@ func (in userProfilePicPreviewInput) hasUnsupportedProfilePic() bool {
 func (in userProfileUpdateInput) toUserProfileUpdates() models.User {
 	return models.User{
 		Name:   in.Name,
-		Email:  in.Email,
 		Phone:  in.Phone,
 		Locale: preferences.Locale(in.Locale),
 	}
