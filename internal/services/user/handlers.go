@@ -20,6 +20,9 @@ import (
 const (
 	localeCookieTTL  = 365 * 24 * time.Hour
 	recentUsersLimit = 10
+
+	emailTakenMessage      = "Email is already in use"
+	profileNotSavedMessage = "Could not save your profile, please try again"
 )
 
 // HandleIndexPage renders the admin users index page.
@@ -125,7 +128,8 @@ func (s *service) HandleUpdateProfile(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/profile", "User does not exist", view.LevelWarning)
 	}
 	if err != nil {
-		return s.RedirectWithToast(c, "/profile", "Failed to update profile", view.LevelError)
+		s.LogError(c.Context(), "update_user_profile", err)
+		return s.respondWithUserToast(c, userWithUpdates(cu, userUpds), profileNotSavedMessage, view.LevelError)
 	}
 
 	toast := view.CmpToastPartial("Profile updated", "", view.LevelSuccess)
@@ -257,19 +261,24 @@ func (s *service) HandleAdminUpdateUser(c fiber.Ctx) error {
 
 	userUpds := input.toUserUpdates()
 	updatedUser, err := s.UpdateUserProfileByUID(c.Context(), userID, userUpds)
-	if errors.Is(err, ErrInvalidUser) {
+	if errors.Is(err, ErrInvalidUser) || errors.Is(err, ErrEmailTaken) {
 		target, takeErr := s.TakeUserByUID(c.Context(), userID)
 		if takeErr != nil {
 			return s.RedirectWithToast(c, "/admin/users", "User does not exist", view.LevelWarning)
 		}
-		blank := userWithUpdates(target, userUpds)
-		blank.SetFieldError("name", "Name can't be blank")
-		return s.respondWithUserToast(c, blank, "Name can't be blank", view.LevelWarning)
+		field, message := "name", "Name can't be blank"
+		if errors.Is(err, ErrEmailTaken) {
+			field, message = "email", emailTakenMessage
+		}
+		rejected := userWithUpdates(target, userUpds)
+		rejected.SetFieldError(field, message)
+		return s.respondWithUserToast(c, rejected, message, view.LevelWarning)
 	}
 	if errors.Is(err, ErrIDRequired) || errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/admin/users", "User does not exist", view.LevelWarning)
 	}
 	if err != nil {
+		s.LogError(c.Context(), "admin_update_user", err)
 		return s.RedirectWithToast(c, "/admin/users/"+userID, "Failed to update user", view.LevelError)
 	}
 

@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 
@@ -19,6 +20,7 @@ import (
 	"miconsul/internal/server/servertest"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/log"
 	"github.com/skudra-go/ant"
 )
 
@@ -597,5 +599,92 @@ func TestHandleRemoveProfilePicDeletesThePreviewAndKeepsTheAvatarAsset(t *testin
 	count, err := svc.DB.Assets.Where(ant.Eq(&models.Assets.Key, avatar.Key)).Count(t.Context())
 	if err != nil || count != 1 {
 		t.Errorf("want the avatar asset row kept, got %d err=%v", count, err)
+	}
+}
+
+func TestHandleAdminUpdateUserNamesATakenEmail(t *testing.T) {
+	svc, target := newUserServiceForTests(t)
+	other := models.User{Email: "taken@example.com", Password: "hash", Name: "Other"}
+	dbtest.Insert(t, &svc.DB.Users, &other)
+
+	html := sendUserUpdate(t, target, http.MethodPatch, "/admin/users/"+target.UID, "/admin/users/:id", svc.HandleAdminUpdateUser)
+	if !strings.Contains(html, `<span class="text-error">Email is already in use</span>`) {
+		t.Errorf("body has no error on the email field")
+	}
+	if !strings.Contains(html, `value="5551234567"`) {
+		t.Errorf("body lost the submitted phone")
+	}
+	assertUserUnchanged(t, svc, target)
+}
+
+func TestHandleUpdateProfileDoesNotRevealATakenEmail(t *testing.T) {
+	svc, target := newUserServiceForTests(t)
+	other := models.User{Email: "taken@example.com", Password: "hash", Name: "Other"}
+	dbtest.Insert(t, &svc.DB.Users, &other)
+	logged := &bytes.Buffer{}
+	log.SetOutput(logged)
+	t.Cleanup(func() { log.SetOutput(os.Stderr) })
+
+	taken := sendUserUpdate(t, target, http.MethodPatch, "/profile", "/profile", svc.HandleUpdateProfile)
+	if !strings.Contains(taken, profileNotSavedMessage) || !strings.Contains(taken, `value="5551234567"`) {
+		t.Errorf("body lost the message or the submitted phone")
+	}
+	if !strings.Contains(logged.String(), ErrEmailTaken.Error()) {
+		t.Errorf("log = %q, want the cause", logged)
+	}
+	assertUserUnchanged(t, svc, target)
+
+	pool, err := svc.DB.SQLDB()
+	if err != nil {
+		t.Fatalf("get sql db handle: %v", err)
+	}
+	if _, err := pool.ExecContext(t.Context(), "CREATE TRIGGER fail_users_update BEFORE UPDATE ON users BEGIN SELECT RAISE(ABORT, 'forced'); END"); err != nil {
+		t.Fatalf("create trigger: %v", err)
+	}
+	failed := sendUserUpdate(t, target, http.MethodPatch, "/profile", "/profile", svc.HandleUpdateProfile)
+	if taken != failed {
+		t.Errorf("a taken email answers differently from any other failed save:\n%s\n---\n%s", taken, failed)
+	}
+}
+
+// sendUserUpdate submits a user form with the email taken@example.com, signed
+// in as user, and returns the body.
+func sendUserUpdate(t *testing.T, user models.User, method, path, pattern string, handler fiber.Handler) string {
+	t.Helper()
+
+	app := fiber.New()
+	app.Add([]string{method}, pattern, func(c fiber.Ctx) error {
+		c.Locals("current_user", user)
+		return handler(c)
+	})
+
+	form := url.Values{"name": {"New Name"}, "email": {"Taken@Example.com"}, "phone": {"5551234567"}}
+	req := httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("HX-Request", "true")
+	resp, err := app.Test(req)
+	if err != nil {
+		t.Fatalf("request failed: %v", err)
+	}
+	if resp.StatusCode != fiber.StatusOK {
+		t.Fatalf("status = %d, want 200 with the form re-rendered", resp.StatusCode)
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+
+	return string(body)
+}
+
+func assertUserUnchanged(t *testing.T, svc service, want models.User) {
+	t.Helper()
+
+	saved, err := svc.TakeUserByUID(t.Context(), want.UID)
+	if err != nil {
+		t.Fatalf("load user: %v", err)
+	}
+	if saved.Email != want.Email || saved.Name != want.Name {
+		t.Errorf("saved %q %q, want the user unchanged after a rejected update", saved.Email, saved.Name)
 	}
 }

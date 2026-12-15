@@ -21,6 +21,9 @@ var ErrIDRequired = errors.New("id is required")
 // ErrInvalidUser is returned when a user update is missing a required field.
 var ErrInvalidUser = errors.New("invalid user")
 
+// ErrEmailTaken is returned when a user update uses another user's email.
+var ErrEmailTaken = errors.New("email already in use")
+
 func NewService(s *server.Server) (service, error) {
 	if s == nil {
 		return service{}, errors.New("user service requires a non-nil server")
@@ -75,6 +78,8 @@ func (s service) TakeUserByID(ctx context.Context, userID string) (models.User, 
 	return s.TakeUserByUID(ctx, userID)
 }
 
+// UpdateUserProfileByUID writes the profile columns of the user with userUID and
+// returns the updated user, or ErrEmailTaken when another user has the email.
 func (s service) UpdateUserProfileByUID(ctx context.Context, userUID string, updates models.User) (models.User, error) {
 	userUID = strings.TrimSpace(userUID)
 	if userUID == "" {
@@ -89,6 +94,9 @@ func (s service) UpdateUserProfileByUID(ctx context.Context, userUID string, upd
 	rowsAffected, err := s.DB.Users.
 		Where(ant.Eq(&models.Users.UID, userUID)).
 		Update(ctx, userProfileAssignments(updates)...)
+	if ant.IsUniqueViolation(err) {
+		return models.User{}, fmt.Errorf("%w: %w", ErrEmailTaken, err)
+	}
 	if err != nil {
 		return models.User{}, fmt.Errorf("update user profile: %w", err)
 	}
