@@ -53,12 +53,13 @@ func (s service) FavoriteClinic(c fiber.Ctx, userID uint) (models.Clinic, error)
 }
 
 // FindAppointmentsBy returns up to 10 of the user's appointments booked
-// in timeframe, filtered by statuses when there are any.
+// in timeframe, newest first, filtered by statuses when there are any.
 func (s service) FindAppointmentsBy(ctx context.Context, userID uint, timeframe libtime.Timeframe, statuses []models.AppointmentStatus) ([]models.Appointment, error) {
 	a := models.Appointments
 	rows, err := s.DB.Appointments.
 		Where(ant.Eq(&a.UserID, userID)).
 		Scope(a.BookedIn(timeframe), a.WithStatus(statuses...)).
+		OrderByDesc(&a.BookedAt).
 		Limit(10).
 		All(ctx)
 	if err != nil {

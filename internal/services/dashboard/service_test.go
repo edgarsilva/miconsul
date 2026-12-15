@@ -490,3 +490,35 @@ func execSQL(t *testing.T, db *database.Database, query string, args ...any) {
 		t.Fatalf("exec %q: %v", query, err)
 	}
 }
+
+func TestFindAppointmentsByReturnsTheNewestTen(t *testing.T) {
+	svc, _ := newStatsServiceForTests(t)
+	clinic := models.Clinic{UserID: 1, Name: "North"}
+	dbtest.Insert(t, &svc.DB.Clinics, &clinic)
+	patient := models.Patient{UserID: 1, Name: "Alma", Age: 30, Phone: "555", Email: "alma@example.com"}
+	dbtest.Insert(t, &svc.DB.Patients, &patient)
+
+	now := time.Now().UTC()
+	monthMiddle := time.Date(now.Year(), now.Month(), 15, 12, 0, 0, 0, time.UTC)
+	for _, hour := range []int{3, 11, 0, 7, 9, 1, 5, 10, 2, 8, 4, 6} {
+		dbtest.Insert(t, &svc.DB.Appointments, &models.Appointment{
+			UserID: 1, ClinicID: clinic.ID, PatientID: patient.ID,
+			BookedAt: monthMiddle.Add(time.Duration(hour) * time.Hour),
+			Status:   models.AppointmentConfirmed,
+			Token:    fmt.Sprintf("tok_%d", hour),
+		})
+	}
+
+	got, err := svc.FindAppointmentsBy(t.Context(), 1, libtime.TimeframeMonth, nil)
+	if err != nil {
+		t.Fatalf("FindAppointmentsBy: %v", err)
+	}
+	if len(got) != 10 {
+		t.Fatalf("got %d appointments, want 10", len(got))
+	}
+	for i, apnt := range got {
+		if want := fmt.Sprintf("tok_%d", 11-i); apnt.Token != want {
+			t.Errorf("appointment %d = %s, want %s", i, apnt.Token, want)
+		}
+	}
+}
