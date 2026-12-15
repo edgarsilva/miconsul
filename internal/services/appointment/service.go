@@ -470,11 +470,7 @@ func (s *service) findPatientIDsBySearchTerm(ctx context.Context, userID uint, s
 	}
 
 	p := models.Patients
-	rows, err := s.DB.Patients.
-		Where(ant.Eq(&p.UserID, userID)).
-		Scope(p.Matching(searchTerm)).
-		Limit(50).
-		All(ctx)
+	rows, err := p.Search(s.DB.Patients.Where(ant.Eq(&p.UserID, userID)).Limit(50), searchTerm).All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("find patient ids by search: %w", err)
 	}
@@ -493,11 +489,7 @@ func (s *service) findClinicIDsBySearchTerm(ctx context.Context, userID uint, se
 	}
 
 	c := models.Clinics
-	rows, err := s.DB.Clinics.
-		Where(ant.Eq(&c.UserID, userID)).
-		Scope(c.Matching(searchTerm)).
-		Limit(50).
-		All(ctx)
+	rows, err := c.Search(s.DB.Clinics.Where(ant.Eq(&c.UserID, userID)).Limit(50), searchTerm).All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("find clinic ids by search: %w", err)
 	}
@@ -514,16 +506,19 @@ func (s *service) FindClinicsBySearchTerm(ctx context.Context, userID uint, sear
 	searchTerm = strings.TrimSpace(searchTerm)
 
 	c := models.Clinics
-	rows, err := s.DB.Clinics.
-		Where(ant.Eq(&c.UserID, userID)).
-		Scope(c.Matching(searchTerm)).
-		When(searchTerm == "", func(q *ant.Query[models.Clinic]) *ant.Query[models.Clinic] {
-			return q.OrderByDesc(&c.CreatedAt)
-		}).
-		Limit(10).
-		All(ctx)
+	query := s.DB.Clinics.Where(ant.Eq(&c.UserID, userID)).Limit(10)
+	if searchTerm != "" {
+		clinics, err := c.Search(query, searchTerm).All(ctx)
+		if err != nil {
+			return []models.Clinic{}, fmt.Errorf("search clinics: %w", err)
+		}
+
+		return clinics, nil
+	}
+
+	rows, err := query.OrderByDesc(&c.CreatedAt).All(ctx)
 	if err != nil {
-		return []models.Clinic{}, fmt.Errorf("find clinics by search term: %w", err)
+		return []models.Clinic{}, fmt.Errorf("find newest clinics: %w", err)
 	}
 
 	clinics := make([]models.Clinic, 0, len(rows))
@@ -557,16 +552,19 @@ func (s *service) FindPatientsBySearchTerm(ctx context.Context, userID uint, sea
 	searchTerm = strings.TrimSpace(searchTerm)
 
 	p := models.Patients
-	rows, err := s.DB.Patients.
-		Where(ant.Eq(&p.UserID, userID)).
-		Scope(p.Matching(searchTerm)).
-		When(searchTerm == "", func(q *ant.Query[models.Patient]) *ant.Query[models.Patient] {
-			return q.OrderByDesc(&p.CreatedAt)
-		}).
-		Limit(10).
-		All(ctx)
+	query := s.DB.Patients.Where(ant.Eq(&p.UserID, userID)).Limit(10)
+	if searchTerm != "" {
+		patients, err := p.Search(query, searchTerm).All(ctx)
+		if err != nil {
+			return []models.Patient{}, fmt.Errorf("search patients: %w", err)
+		}
+
+		return patients, nil
+	}
+
+	rows, err := query.OrderByDesc(&p.CreatedAt).All(ctx)
 	if err != nil {
-		return []models.Patient{}, fmt.Errorf("find patients by search term: %w", err)
+		return []models.Patient{}, fmt.Errorf("find newest patients: %w", err)
 	}
 
 	patients := make([]models.Patient, 0, len(rows))
