@@ -262,8 +262,8 @@ github.com/shopspring/decimal v1.6.0/go.mod h1:gawqmDU56v4yIKSwfBSFip1HdCCXN8/+D
 github.com/sirupsen/logrus v1.2.0/go.mod h1:LxeOpSwHxABJmUn/MG1IvRgCAasNZTLOkJPxbbu5VWo=
 github.com/sirupsen/logrus v1.4.2/go.mod h1:tLMulIdttU9McNUspp0xgXVQah82FyeX6MwdIuYE2rE=
 github.com/sirupsen/logrus v1.6.0/go.mod h1:7uNnSEd1DgxDLC74fIahvMZmmYsHGZGEOFrfsX/uA88=
-github.com/skudra-go/ant v0.7.0 h1:5vUfnbI3DzLsB5Ml3Y7r64GNqdmTeSMplVAWRVQFShU=
-github.com/skudra-go/ant v0.7.0/go.mod h1:8KJbkG7HITbaoFjRd3swqMmKoBIqPj1Nv//ZvsAK1pk=
+github.com/skudra-go/ant v0.8.0 h1:s+MOsdl2GHUsba6mxCDXZ1DklGjEhThcqAERkpvOIIc=
+github.com/skudra-go/ant v0.8.0/go.mod h1:8KJbkG7HITbaoFjRd3swqMmKoBIqPj1Nv//ZvsAK1pk=
 github.com/spf13/cast v1.3.1/go.mod h1:Qx5cxh0v+4UWYiBimWS+eyWzqEqokIECu5etghLkUJE=
 github.com/spf13/cast v1.5.0/go.mod h1:SpXXQ5YoyJw6s3/6cMTQuxvgRl3PCJiyaX9p6b155UU=
 github.com/spf13/cast v1.10.0 h1:h2x0u2shc1QuLHfxi+cTJvs30+ZAHOGRic8uyGTDWxY=

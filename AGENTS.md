@@ -99,6 +99,7 @@ Name data-access methods `<Verb><Model>[By<Field>]`, verb first. Exported or une
 - No `With` suffix. No resource-first prefix (`userFetch`); the model name follows the verb.
 - Normalizers are `normalize<Model>` (`normalizeClinic`).
 - Ant query scopes (functions of an `ant.Query`) are value-receiver methods on the model, in the model's file, named for the condition they add (`Appointment.BookedIn(timeframe)`, `Appointment.WithStatus(statuses...)`). They ignore their receiver and call them on the probe already at hand (`a.BookedIn(timeframe)`).
+- Model query methods that change the result type, such as a join, take the query as their first argument and return the new one (`Patient.SearchByTerm(query, term)`). Build the query in its own variable first, then pass it: `query := s.DB.Patients.Where(...).Limit(50)`, `p.SearchByTerm(query, term).All(ctx)`.
 - Object store calls (`objstore.Store`) use the S3 verbs `Put`, `Get` and `Delete`, and so do the helpers that make them (`PutProfilePic`, `deleteReplacedPic`). Never `Save`, `Open`, `Remove` or `Fetch` for them. HTTP response helpers keep Fiber's verbs (`SendObject`).
 
 ## Data Rules

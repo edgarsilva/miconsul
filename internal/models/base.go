@@ -120,28 +120,53 @@ func SearchTermTooShort(term string) bool {
 	return term != "" && utf8.RuneCountInString(term) < MinSearchTermLen
 }
 
-// globalSearch limits an Ant query to the rows whose uid matches term in
+// SearchDoc is a row of global_search_docs, the searchable text of a patient
+// or clinic keyed by its uid. Triggers keep it in sync; the app only reads it.
+type SearchDoc struct {
+	ID        int64
+	GID       string `ant:"column=gid"`
+	Kind      string
+	Primary   string
+	Secondary string
+	Tertiary  string
+}
+
+// Configure maps SearchDoc to the global_search_docs table, read only.
+func (SearchDoc) Configure(b *ant.ModelBuilder[SearchDoc]) {
+	b.View("global_search_docs")
+}
+
+// SearchDocs is the shared probe for SearchDoc columns.
+var SearchDocs = ant.Fields[SearchDoc]()
+
+// SearchEntry is a row of global_fts, the FTS5 index over global_search_docs;
+// its rowid is the SearchDoc ID.
+type SearchEntry struct {
+	RowID int64 `ant:"column=rowid"`
+}
+
+// Configure maps SearchEntry to the global_fts virtual table, read only.
+func (SearchEntry) Configure(b *ant.ModelBuilder[SearchEntry]) {
+	b.View("global_fts")
+	b.NoKey()
+}
+
+// SearchEntries is the shared probe for SearchEntry columns.
+var SearchEntries = ant.Fields[SearchEntry]()
+
+// globalSearch returns the rows of q whose uid matches term in
 // global_search_docs, best match first. term is matched as a literal prefix
-// phrase, so FTS5 query syntax in it has no effect. With an empty term it adds
-// nothing. The uid column is that of the model that calls it.
-func globalSearch[T any](uid *string, term string) func(*ant.Query[T]) *ant.Query[T] {
-	return func(q *ant.Query[T]) *ant.Query[T] {
-		if term == "" {
-			return q
-		}
+// phrase, so FTS5 query syntax in it has no effect; it must not be empty. The
+// uid column is that of the model that calls it.
+func globalSearch[T any](q *ant.Query[T], uid *string, term string) *ant.Projection[T] {
+	d := SearchDocs
 
-		phrase := globalFTSPhrase(term)
-		matches := ant.SQLCond(
-			`? IN (SELECT d.gid FROM global_search_docs d JOIN global_fts ON global_fts.rowid = d.id WHERE global_fts MATCH ?)`,
-			ant.Col(uid), phrase,
-		)
-		rank := ant.SQL[float64](
-			`(SELECT bm25(global_fts, 5, 3, 2) FROM global_fts JOIN global_search_docs d ON d.id = global_fts.rowid WHERE d.gid = ? AND global_fts MATCH ?)`,
-			ant.Col(uid), phrase,
-		)
-
-		return q.Where(matches).Order(rank.Asc())
-	}
+	return q.
+		JoinOn[SearchDoc](ant.EqCol(&d.GID, uid)).
+		JoinOn[SearchEntry](ant.EqCol(&SearchEntries.RowID, &d.ID)).
+		Where(ant.SQLCond("global_fts MATCH ?", globalFTSPhrase(term))).
+		Order(ant.SQL[float64]("bm25(global_fts, 5, 3, 2)").Asc()).
+		Select(func(row *T, _ *SearchDoc, _ *SearchEntry) T { return *row })
 }
 
 func globalFTSPhrase(term string) string {

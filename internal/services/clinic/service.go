@@ -54,16 +54,19 @@ func (s service) FindClinicsBySearchTerm(ctx context.Context, cu models.User, se
 	searchTerm = strings.TrimSpace(searchTerm)
 
 	c := models.Clinics
-	rows, err := s.DB.Clinics.
-		Where(ant.Eq(&c.UserID, cu.ID)).
-		Scope(c.Matching(searchTerm)).
-		When(searchTerm == "", func(q *ant.Query[models.Clinic]) *ant.Query[models.Clinic] {
-			return q.OrderByDesc(&c.CreatedAt)
-		}).
-		Limit(QUERY_LIMIT).
-		All(ctx)
+	query := s.DB.Clinics.Where(ant.Eq(&c.UserID, cu.ID)).Limit(QUERY_LIMIT)
+	if searchTerm != "" {
+		clinics, err := c.SearchByTerm(query, searchTerm).All(ctx)
+		if err != nil {
+			return []models.Clinic{}, fmt.Errorf("search clinics: %w", err)
+		}
+
+		return clinics, nil
+	}
+
+	rows, err := query.OrderByDesc(&c.CreatedAt).All(ctx)
 	if err != nil {
-		return []models.Clinic{}, fmt.Errorf("find clinics by search term: %w", err)
+		return []models.Clinic{}, fmt.Errorf("find newest clinics: %w", err)
 	}
 
 	clinics := make([]models.Clinic, 0, len(rows))

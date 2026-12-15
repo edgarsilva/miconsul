@@ -100,6 +100,21 @@ func TestGlobalFTSKeepsPatientsAndClinicsApart(t *testing.T) {
 		}
 	})
 
+	t.Run("best match comes first", func(t *testing.T) {
+		byEmail := models.Patient{UID: models.NewUID(), UserID: user.ID, Name: "Bruno Chavez", Email: "orozco@example.com"}
+		if err := adb.Patients.Insert(t.Context(), &byEmail); err != nil {
+			t.Fatalf("create patient matched by email: %v", err)
+		}
+		byName := models.Patient{UID: models.NewUID(), UserID: user.ID, Name: "Orozco Medina", Email: "medina@example.com"}
+		if err := adb.Patients.Insert(t.Context(), &byName); err != nil {
+			t.Fatalf("create patient matched by name: %v", err)
+		}
+
+		if got := searchPatientUIDs(t, adb, "orozco"); !slices.Equal(got, []string{byName.UID, byEmail.UID}) {
+			t.Fatalf("expected the name match before the email match %v, got %v", []string{byName.UID, byEmail.UID}, got)
+		}
+	})
+
 	t.Run("index matches its content table", func(t *testing.T) {
 		if _, err := sqlDB.ExecContext(t.Context(), "INSERT INTO global_fts (global_fts, rank) VALUES ('integrity-check', 1)"); err != nil {
 			t.Fatalf("global_fts integrity check: %v", err)
@@ -163,9 +178,7 @@ func searchPatientUIDs(t *testing.T, db *Database, term string) []string {
 	t.Helper()
 
 	p := models.Patients
-	rows, err := db.Patients.Scope(p.Matching(term)).When(term == "", func(q *ant.Query[models.Patient]) *ant.Query[models.Patient] {
-		return q.OrderByDesc(&p.CreatedAt)
-	}).All(t.Context())
+	rows, err := p.SearchByTerm(db.Patients.Query(), term).All(t.Context())
 	if err != nil {
 		t.Fatalf("search patients for %q: %v", term, err)
 	}
@@ -182,9 +195,7 @@ func searchClinicUIDs(t *testing.T, db *Database, term string) []string {
 	t.Helper()
 
 	c := models.Clinics
-	rows, err := db.Clinics.Scope(c.Matching(term)).When(term == "", func(q *ant.Query[models.Clinic]) *ant.Query[models.Clinic] {
-		return q.OrderByDesc(&c.CreatedAt)
-	}).All(t.Context())
+	rows, err := c.SearchByTerm(db.Clinics.Query(), term).All(t.Context())
 	if err != nil {
 		t.Fatalf("search clinics for %q: %v", term, err)
 	}
