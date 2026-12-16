@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"errors"
 
 	"github.com/microcosm-cc/bluemonday"
@@ -44,6 +45,16 @@ func (Patient) SearchByTerm(q *ant.Query[Patient], term string) *ant.Projection[
 // IsDeleted reports whether the patient was deleted. Its row and history stay.
 func (p Patient) IsDeleted() bool {
 	return p.DeletedAt.Valid
+}
+
+// Validate rejects a patient without an owner. Ant calls it before it inserts or
+// updates one.
+func (p *Patient) Validate(context.Context) error {
+	if p.UserID == 0 {
+		return ErrOwnerRequired
+	}
+
+	return nil
 }
 
 func (p *Patient) IsValid() error {

@@ -468,3 +468,40 @@ func TestCreateAppointmentLinksItsRelationsWithoutWritingThem(t *testing.T) {
 		t.Error("creating the appointment rewrote its patient row")
 	}
 }
+
+func TestCreateRefusesALoadedAppointmentWithBlankRelations(t *testing.T) {
+	removals := map[string]string{
+		"blank user":    "",
+		"blank patient": "DELETE FROM patients",
+		"blank clinic":  "DELETE FROM clinics",
+	}
+	for name, removal := range removals {
+		t.Run(name, func(t *testing.T) {
+			svc, user, clinic, patient := newAppointmentServiceForTests(t)
+			ctx := t.Context()
+			apnt := seedAppointment(t, svc, user, clinic, patient, "tok_loaded", time.Now().Add(time.Hour))
+			if removal != "" {
+				execSQL(t, svc, removal)
+			}
+			rows := "SELECT (SELECT COUNT(*) FROM users) || '/' || (SELECT COUNT(*) FROM patients) || '/' || (SELECT COUNT(*) FROM clinics) || '/' || (SELECT COUNT(*) FROM appointments)"
+			before := queryString(t, svc, rows)
+
+			loaded, err := svc.TakeAppointmentByUIDAndUserID(ctx, user.ID, apnt.UID)
+			if err != nil {
+				t.Fatalf("take appointment: %v", err)
+			}
+			if removal != "" {
+				loaded.User = &user
+			}
+			loaded.ID, loaded.Token = 0, "tok_again"
+
+			err = svc.CreateAppointment(ctx, &loaded)
+			if !errors.Is(err, models.ErrOwnerRequired) && !errors.Is(err, models.ErrIdentityRequired) {
+				t.Errorf("create = %v, want the blank relation refused", err)
+			}
+			if after := queryString(t, svc, rows); after != before {
+				t.Errorf("users/patients/clinics/appointments = %s, want %s", after, before)
+			}
+		})
+	}
+}

@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"errors"
 
 	"miconsul/internal/lib/amount"
@@ -33,6 +34,16 @@ var Clinics = ant.Fields[Clinic]()
 // IsDeleted reports whether the clinic was deleted. Its row and history stay.
 func (c Clinic) IsDeleted() bool {
 	return c.DeletedAt.Valid
+}
+
+// Validate rejects a clinic without an owner. Ant calls it before it inserts or
+// updates one.
+func (c *Clinic) Validate(context.Context) error {
+	if c.UserID == 0 {
+		return ErrOwnerRequired
+	}
+
+	return nil
 }
 
 func (c *Clinic) IsValid() error {
