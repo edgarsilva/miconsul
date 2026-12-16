@@ -315,7 +315,7 @@ func AppointmentPatientCard(c *Ctx, patient models.Patient, previous []models.Ap
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
-			templ_7745c5c3_Err = CmpTime(previous[0].BookedAt).Render(ctx, templ_7745c5c3_Buffer)
+			templ_7745c5c3_Err = CmpTimeInTimezone(previous[0].BookedAt, previous[0].LocalTimezone()).Render(ctx, templ_7745c5c3_Buffer)
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
 			}
@@ -399,7 +399,7 @@ func AppointmentStartSection(c *Ctx, appointment models.Appointment, previous []
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}
-		templ_7745c5c3_Err = CmpTime(appointment.BookedAt).Render(ctx, templ_7745c5c3_Buffer)
+		templ_7745c5c3_Err = CmpTimeInTimezone(appointment.BookedAt, appointment.LocalTimezone()).Render(ctx, templ_7745c5c3_Buffer)
 		if templ_7745c5c3_Err != nil {
 			return templ_7745c5c3_Err
 		}

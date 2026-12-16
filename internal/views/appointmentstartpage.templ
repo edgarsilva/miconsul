@@ -78,7 +78,7 @@ templ AppointmentPatientCard(c *Ctx, patient models.Patient, previous []models.A
 						<div class="flex justify-end items-end grow" hx-boost:inherited="true">
 							<a href="/appointments" class="link link-hover text-sm font-medium inline-flex items-center gap-1.5">
 								<span>{ c.l("str.last_appointment") }</span>
-								@CmpTime(previous[0].BookedAt)
+								@CmpTimeInTimezone(previous[0].BookedAt, previous[0].LocalTimezone())
 							</a>
 						</div>
 					}
@@ -103,7 +103,7 @@ templ AppointmentStartSection(c *Ctx, appointment models.Appointment, previous [
 				<input type="hidden" name="id" value={ appointment.UID } id="mb_appointment_id"/>
 				<div class="flex items-start justify-between p-4 pb-0 text-base-content/50">
 					@AppointmentSessionStatusBadge(c, appointment)
-					@CmpTime(appointment.BookedAt)
+					@CmpTimeInTimezone(appointment.BookedAt, appointment.LocalTimezone())
 				</div>
 				<form
 					id="save_appointment_session"

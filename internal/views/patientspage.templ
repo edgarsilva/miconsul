@@ -529,11 +529,16 @@ templ PatientAvatar(c *Ctx, patient models.Patient) {
 }
 
 // PatientName renders the patient's name, with a badge when the patient was
-// deleted.
+// deleted, or a placeholder for a patient whose row is gone.
 templ PatientName(c *Ctx, patient models.Patient) {
-	{ patientLabel(c, patient) }
-	if patient.IsDeleted() {
-		<span class="badge badge-ghost badge-sm ml-1">{ c.l("str.inactive") }</span>
+	switch {
+		case patient.ID == 0:
+			<span>{ c.l("str.deleted_patient") }</span>
+		case patient.IsDeleted():
+			<span>{ patient.Name }</span>
+			<span class="badge badge-ghost badge-sm ml-1">{ c.l("str.inactive") }</span>
+		default:
+			<span>{ patient.Name }</span>
 	}
 }
 

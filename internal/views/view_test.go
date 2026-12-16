@@ -1158,3 +1158,46 @@ func TestAvatarComponentsRenderTheStoredPicOrInitials(t *testing.T) {
 		}
 	}
 }
+
+func TestAppointmentLiLinksAPatientThatExists(t *testing.T) {
+	runViewCtx(t, "/ctx", func(fc fiber.Ctx) {
+		for _, patient := range []models.Patient{{ID: 1, UID: "p1", Name: "Alma", Phone: "5551234"}, {}} {
+			var html strings.Builder
+			appointment := models.Appointment{UID: "a1", Patient: &patient, Clinic: &models.Clinic{ID: 1}}
+			if err := AppointmentLi(NewCtx(fc, WithLocale("en-US")), appointment).Render(fc.Context(), &html); err != nil {
+				t.Fatalf("render: %v", err)
+			}
+			exists := patient.ID != 0
+			if got := strings.Contains(html.String(), "patientId="); got != exists {
+				t.Errorf("patient %d: links to the patient = %v, want %v", patient.ID, got, exists)
+			}
+			if exists && !strings.Contains(html.String(), "5551234") {
+				t.Error("the patient's phone is missing")
+			}
+		}
+	})
+}
+
+func TestRevenueIndexPageMarksDeletedRecords(t *testing.T) {
+	month := models.RevenueMonth{Start: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Total: 100, Appointments: 1}
+	for _, deleted := range []bool{true, false} {
+		report := models.RevenueReport{
+			Months:       []models.RevenueMonth{month},
+			Selected:     month,
+			Patients:     []models.RevenuePatient{{UID: "p1", Name: "Alma", Deleted: deleted, Total: 100, Appointments: 1}},
+			PatientCount: 1,
+			Clinics:      []models.RevenueClinic{{Name: "Centro", Deleted: deleted, Total: 100, Appointments: 1}},
+		}
+		runViewCtx(t, "/ctx", func(fc fiber.Ctx) {
+			var html strings.Builder
+			if err := RevenueIndexPage(NewCtx(fc, WithLocale("en-US")), report).Render(fc.Context(), &html); err != nil {
+				t.Fatalf("render: %v", err)
+			}
+			for _, badge := range []string{"Inactive", "Closed"} {
+				if got := strings.Contains(html.String(), badge); got != deleted {
+					t.Errorf("deleted %v: shows %q = %v", deleted, badge, got)
+				}
+			}
+		})
+	}
+}

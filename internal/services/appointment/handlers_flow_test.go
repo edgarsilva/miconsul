@@ -401,8 +401,20 @@ func TestPagesShowDeletedPatientsAndClinics(t *testing.T) {
 					t.Errorf("%q on the edit page = %v, on the list = %v, want both", label, strings.Contains(edit, label), strings.Contains(list, label))
 				}
 			}
-			if open := get("/appointments/" + apnt.UID + "/open"); !strings.Contains(open, tt.wantLabels[0]) {
+			open := get("/appointments/" + apnt.UID + "/open")
+			if !strings.Contains(open, tt.wantLabels[0]) {
 				t.Errorf("open page lacks %q", tt.wantLabels[0])
+			}
+			for _, detail := range []string{"Age: ", "patientId="} {
+				if got := strings.Contains(open, detail); got != tt.wantUIDs {
+					t.Errorf("open page shows %q = %v, want %v", detail, got, tt.wantUIDs)
+				}
+			}
+			if got := strings.Contains(edit, "/appointments/new/pricefrg/"+clinic.UID); got != tt.wantUIDs {
+				t.Errorf("edit page loads the deleted clinic's price = %v, want %v", got, tt.wantUIDs)
+			}
+			if !strings.Contains(edit, "/appointments/new/pricefrg/"+otherClinic.UID) || strings.Contains(edit, `/appointments/new/pricefrg/"`) {
+				t.Error("edit page must load the price of every clinic that exists, and only of those")
 			}
 
 			wantPatient, wantClinic := "", ""
@@ -899,6 +911,87 @@ func TestHandleUpdateSendsRescheduleNoticeOutsideTheReminderWindow(t *testing.T)
 			}
 			if got := notices() > 0; got != tt.wantNotice {
 				t.Errorf("reschedule notice sent = %v, want %v", got, tt.wantNotice)
+			}
+		})
+	}
+}
+
+func newFormAppForTests(svc *service, user models.User) *fiber.App {
+	app := fiber.New()
+	app.Use(func(c fiber.Ctx) error {
+		c.Locals("current_user", user)
+		c.Locals("locale", "en-US")
+		return c.Next()
+	})
+	app.Get("/appointments/new", svc.HandleNewPage)
+	app.Get("/appointments/:id/open", svc.HandleOpenPage)
+	app.Post("/appointments", svc.HandleCreate)
+	app.Get("/p/a/:token/confirm", svc.HandlePatientConfirmPage)
+
+	return app
+}
+
+func getPage(t *testing.T, app *fiber.App, path string) string {
+	t.Helper()
+
+	resp, err := app.Test(httptest.NewRequest(http.MethodGet, path, nil))
+	if err != nil || resp.StatusCode != fiber.StatusOK {
+		t.Fatalf("GET %s = %+v, %v, want 200", path, resp, err)
+	}
+	body, err := io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatalf("read body: %v", err)
+	}
+
+	return string(body)
+}
+
+func TestOpenPageShowsThePreviousAppointmentInLocalTime(t *testing.T) {
+	svc, user, clinic, patient := newAppointmentServiceForTests(t)
+	apnt := seedAppointment(t, svc, user, clinic, patient, "tok_open", time.Date(2026, 12, 16, 20, 17, 0, 0, time.UTC))
+	previous := seedAppointment(t, svc, user, clinic, patient, "tok_open_previous", time.Date(2026, 12, 1, 21, 5, 0, 0, time.UTC))
+	execSQL(t, svc, "UPDATE appointments SET status = 'done', summary = 'Sprained ankle', notes = 'Rest for a week' WHERE id = ?", previous.ID)
+
+	page := getPage(t, newFormAppForTests(svc, user), "/appointments/"+apnt.UID+"/open")
+
+	for _, want := range []string{"Sprained ankle", "Rest for a week", "2:17 PM", "3:05 PM", `href="/patients/` + patient.UID + `"`} {
+		if !strings.Contains(page, want) {
+			t.Errorf("open page lacks %q", want)
+		}
+	}
+}
+
+func TestPatientLinkPageShowsLocalTimeAndPlainNames(t *testing.T) {
+	tests := []struct {
+		name   string
+		remove string
+		want   []string
+	}{
+		{"live", "", []string{"Patient", "Clinic"}},
+		{"soft deleted", "UPDATE %s SET deleted_at = CURRENT_TIMESTAMP", []string{"Patient", "Clinic"}},
+		{"row gone", "DELETE FROM %s", []string{"Deleted patient", "Deleted clinic"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, user, clinic, patient := newAppointmentServiceForTests(t)
+			bookedAt := time.Date(time.Now().Year()+1, 1, 16, 20, 17, 0, 0, time.UTC)
+			seedAppointment(t, svc, user, clinic, patient, "tok_public", bookedAt)
+			if tt.remove != "" {
+				execSQL(t, svc, fmt.Sprintf(tt.remove, "patients"))
+				execSQL(t, svc, fmt.Sprintf(tt.remove, "clinics"))
+			}
+
+			page := getPage(t, newFormAppForTests(svc, user), "/p/a/tok_public/confirm")
+
+			for _, want := range append(tt.want, "2:17 PM") {
+				if !strings.Contains(page, want) {
+					t.Errorf("patient page lacks %q", want)
+				}
+			}
+			for _, internal := range []string{"Inactive", "Closed", "8:17 PM"} {
+				if strings.Contains(page, internal) {
+					t.Errorf("patient page shows %q", internal)
+				}
 			}
 		})
 	}

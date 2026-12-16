@@ -395,12 +395,23 @@ templ ClinicProfileSection(c *Ctx, clinic models.Clinic) {
 // ClinicName renders the clinic's name, with a badge when the clinic was
 // deleted, or a placeholder for a clinic whose row is gone.
 templ ClinicName(c *Ctx, clinic models.Clinic) {
+	switch {
+		case clinic.ID == 0:
+			<span>{ c.l("str.deleted_clinic") }</span>
+		case clinic.IsDeleted():
+			<span>{ clinic.Name }</span>
+			<span class="badge badge-ghost badge-sm ml-1">{ c.l("str.closed") }</span>
+		default:
+			<span>{ clinic.Name }</span>
+	}
+}
+
+// clinicLabel returns the clinic's name, or a placeholder for a clinic whose
+// row is gone.
+func clinicLabel(c *Ctx, clinic models.Clinic) string {
 	if clinic.ID == 0 {
-		{ c.l("str.deleted_clinic") }
-	} else {
-		{ clinic.Name }
+		return c.l("str.deleted_clinic")
 	}
-	if clinic.IsDeleted() {
-		<span class="badge badge-ghost badge-sm ml-1">{ c.l("str.closed") }</span>
-	}
+
+	return clinic.Name
 }
