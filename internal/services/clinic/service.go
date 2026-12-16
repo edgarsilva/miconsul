@@ -89,7 +89,6 @@ func (s service) CreateClinic(ctx context.Context, clinic *models.Clinic) error 
 		return fmt.Errorf("%w: %w", ErrInvalidClinic, err)
 	}
 
-	clinic.UID = models.NewUID()
 	err = s.DB.Clinics.Insert(ctx, clinic)
 	if err != nil {
 		return fmt.Errorf("create clinic: %w", err)

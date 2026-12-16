@@ -145,7 +145,6 @@ func (s *service) validatePassword(pwd string) error {
 // createUser creates a new row in the users table
 func (s *service) createUser(ctx context.Context, email, password, token string) (models.User, error) {
 	user := models.User{
-		UID:                   models.NewUID(),
 		Email:                 email,
 		Password:              password,
 		ConfirmEmailToken:     token,
@@ -389,7 +388,6 @@ func (s *service) saveLogtoUser(ctx context.Context, logtoUser LogtoUser) error 
 	}
 
 	if !userExists {
-		user.UID = models.NewUID()
 		if err := s.DB.Users.Insert(ctx, &user); err != nil {
 			return fmt.Errorf("create user from logto claims: %w", err)
 		}

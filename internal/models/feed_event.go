@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"time"
 
 	"github.com/skudra-go/ant"
@@ -90,3 +91,13 @@ type FeedEvent struct {
 
 // FeedEvents is the field probe of FeedEvent: its field addresses name the columns of FeedEvent.
 var FeedEvents = ant.Fields[FeedEvent]()
+
+// BeforeInsert gives a feed event without a UID a new one. Ant calls it before it
+// inserts one.
+func (e *FeedEvent) BeforeInsert(context.Context) error {
+	if e.UID == "" {
+		e.UID = NewUID()
+	}
+
+	return nil
+}

@@ -44,6 +44,16 @@ type User struct {
 // Users is the field probe of User: its field addresses name the columns of User.
 var Users = ant.Fields[User]()
 
+// BeforeInsert gives a user without a UID a new one. Ant calls it before it
+// inserts one.
+func (u *User) BeforeInsert(context.Context) error {
+	if u.UID == "" {
+		u.UID = NewUID()
+	}
+
+	return nil
+}
+
 // Validate rejects a user with neither an email nor an external id. Ant calls it
 // before it inserts or updates one.
 func (u *User) Validate(context.Context) error {

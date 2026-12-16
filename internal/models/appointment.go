@@ -85,6 +85,16 @@ type Appointment struct {
 // Appointments is the field probe of Appointment: its field addresses name the columns of Appointment.
 var Appointments = ant.Fields[Appointment]()
 
+// BeforeInsert gives an appointment without a UID a new one. Ant calls it before it
+// inserts one.
+func (a *Appointment) BeforeInsert(context.Context) error {
+	if a.UID == "" {
+		a.UID = NewUID()
+	}
+
+	return nil
+}
+
 // WithPatientAndClinic loads the patient and clinic of each appointment, deleted
 // ones included. It does not read its receiver; call it on any Appointment, such
 // as the probe from ant.Fields.

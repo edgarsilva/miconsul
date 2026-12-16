@@ -35,3 +35,15 @@ func TestNotificationOfScope(t *testing.T) {
 		t.Errorf("second appointment = %d rows, err=%v, want its one notification", len(other), err)
 	}
 }
+
+func TestInsertFillsOnlyABlankUID(t *testing.T) {
+	db := dbtest.New(t)
+	blank := models.User{Email: "a@example.com"}
+	chosen := models.User{Email: "b@example.com", UID: "chosen"}
+	if err := db.Users.Insert(t.Context(), &blank, &chosen); err != nil {
+		t.Fatalf("insert users: %v", err)
+	}
+	if blank.UID == "" || chosen.UID != "chosen" {
+		t.Errorf("uids = %q and %q, want a generated one and the chosen one", blank.UID, chosen.UID)
+	}
+}

@@ -31,6 +31,16 @@ type Clinic struct {
 // Clinics is the field probe of Clinic: its field addresses name the columns of Clinic.
 var Clinics = ant.Fields[Clinic]()
 
+// BeforeInsert gives a clinic without a UID a new one. Ant calls it before it
+// inserts one.
+func (c *Clinic) BeforeInsert(context.Context) error {
+	if c.UID == "" {
+		c.UID = NewUID()
+	}
+
+	return nil
+}
+
 // IsDeleted reports whether the clinic was deleted. Its row and history stay.
 func (c Clinic) IsDeleted() bool {
 	return c.DeletedAt.Valid

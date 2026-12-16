@@ -315,12 +315,12 @@ func TestInsertedRowsGetUIDs(t *testing.T) {
 	svc, user, clinic, patient := newAppointmentServiceForTests(t)
 	ctx := context.Background()
 
-	apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_uid", UID: "caller-chosen"}
+	apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_uid", Duration: 30, Price: 50000}
 	if err := svc.CreateAppointment(ctx, &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
 	}
-	if apnt.UID == "" || apnt.UID == "caller-chosen" {
-		t.Fatalf("appointment uid = %q, want a generated one", apnt.UID)
+	if apnt.UID == "" {
+		t.Fatal("appointment has no uid, want a generated one")
 	}
 
 	svc.appendNotification(ctx, apnt, models.Notification{Name: "appointment_booked", Medium: models.NotificationMediumEmail, Status: models.NotificationSent})

@@ -103,7 +103,6 @@ func (s *service) CreateAppointment(ctx context.Context, appointment *models.App
 		return fmt.Errorf("%w: user, clinic and patient are required", ErrInvalidAppointment)
 	}
 
-	appointment.UID = models.NewUID()
 	appointment.BookedAt = appointment.BookedAt.UTC()
 	if err := s.DB.Appointments.Insert(ctx, appointment); err != nil {
 		return fmt.Errorf("create appointment: %w", err)
@@ -417,7 +416,6 @@ func (s *service) recordFeedEvent(ctx context.Context, userID uint, appointmentU
 	}
 
 	event := models.NewFeedEvent(action, actorName, actorID, "/users/"+actorID, appointment)
-	event.UID = models.NewUID()
 	if err := s.DB.FeedEvents.Insert(ctx, &event); err != nil {
 		log.Warnf("record %s feed event for appointment %s: %v", action, appointmentUID, err)
 	}
@@ -659,7 +657,6 @@ func (s *service) recordPatientFeedEvent(ctx context.Context, appointment models
 	}
 
 	event := models.NewFeedEvent(action, actorName, appointment.Patient.UID, "/patients/"+appointment.Patient.UID, appointment)
-	event.UID = models.NewUID()
 	if err := s.DB.FeedEvents.Insert(ctx, &event); err != nil {
 		return fmt.Errorf("record feed event: %w", err)
 	}

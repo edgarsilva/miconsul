@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"github.com/skudra-go/ant"
 )
 
@@ -44,6 +45,16 @@ type Notification struct {
 
 // Notifications is the field probe of Notification: its field addresses name the columns of Notification.
 var Notifications = ant.Fields[Notification]()
+
+// BeforeInsert gives a notification without a UID a new one. Ant calls it before it
+// inserts one.
+func (n *Notification) BeforeInsert(context.Context) error {
+	if n.UID == "" {
+		n.UID = NewUID()
+	}
+
+	return nil
+}
 
 // Notifiable is a record that notifications belong to.
 type Notifiable interface {
