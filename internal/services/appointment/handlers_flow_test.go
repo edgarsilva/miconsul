@@ -355,7 +355,7 @@ func TestPagesShowDeletedPatientsAndClinics(t *testing.T) {
 		wantLabels []string
 		wantUIDs   bool
 	}{
-		{"soft deleted", "UPDATE %s SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", []string{"No longer a patient", "Out of service"}, true},
+		{"soft deleted", "UPDATE %s SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", []string{"Inactive", "Closed"}, true},
 		{"row gone", "DELETE FROM %s WHERE id = ?", []string{"Deleted patient", "Deleted clinic"}, false},
 	}
 

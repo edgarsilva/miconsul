@@ -85,14 +85,6 @@ type Appointment struct {
 // Appointments is the field probe of Appointment: its field addresses name the columns of Appointment.
 var Appointments = ant.Fields[Appointment]()
 
-// NewAppointment returns an appointment with a blank patient, clinic and user.
-func NewAppointment() Appointment {
-	appointment := Appointment{}
-	appointment.fillRelations()
-
-	return appointment
-}
-
 // WithPatientAndClinic loads the patient and clinic of each appointment, deleted
 // ones included. It does not read its receiver; call it on any Appointment, such
 // as the probe from ant.Fields.
@@ -116,12 +108,6 @@ func (a *Appointment) AfterInclude(context.Context) error {
 	if a.Clinic != nil && a.Clinic.UserID != a.UserID {
 		a.Clinic = nil
 	}
-	a.fillRelations()
-
-	return nil
-}
-
-func (a *Appointment) fillRelations() {
 	if a.Patient == nil {
 		a.Patient = &Patient{}
 	}
@@ -131,6 +117,8 @@ func (a *Appointment) fillRelations() {
 	if a.User == nil {
 		a.User = &User{}
 	}
+
+	return nil
 }
 
 func (a *Appointment) PriceInputValue() string {

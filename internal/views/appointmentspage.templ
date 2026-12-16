@@ -133,7 +133,7 @@ templ AppointmentListSection(c *Ctx, props AppointmentListSectionProps) {
 						>
 							{ props.SelectedPatient.Email }
 							if props.SelectedPatient.IsDeleted() {
-								<span class="badge badge-ghost badge-sm">{ c.l("str.no_longer_patient") }</span>
+								<span class="badge badge-ghost badge-sm">{ c.l("str.inactive") }</span>
 							}
 							@CmpCloseIcon("inline-block w-4 h-4")
 						</a>

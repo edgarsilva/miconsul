@@ -222,3 +222,30 @@ func TestReminderQueriesRespectBoundariesStatusesAndOwners(t *testing.T) {
 		t.Fatalf("a patient notification with the same id counted = %v, %v, want false", reminded, err)
 	}
 }
+
+func TestPickerSearchFindsLiveMatchesOnly(t *testing.T) {
+	svc, user, _, _ := newAppointmentServiceForTests(t)
+	ctx := context.Background()
+
+	patientNames := []string{"Alma Ruiz", "Alma Soto", "Bruno Diaz"}
+	for _, name := range patientNames {
+		patient := models.Patient{UserID: user.ID, Name: name, Age: 30, Phone: "555", Email: name + "@example.com"}
+		dbtest.Insert(t, &svc.DB.Patients, &patient)
+	}
+	clinicNames := []string{"Alma Norte", "Alma Sur", "Zeta"}
+	for _, name := range clinicNames {
+		clinic := models.Clinic{UserID: user.ID, Name: name, Email: name + "@example.com", Phone: "123"}
+		dbtest.Insert(t, &svc.DB.Clinics, &clinic)
+	}
+	execSQL(t, svc, "UPDATE patients SET deleted_at = CURRENT_TIMESTAMP WHERE name = ?", "Alma Soto")
+	execSQL(t, svc, "UPDATE clinics SET deleted_at = CURRENT_TIMESTAMP WHERE name = ?", "Alma Sur")
+
+	patients, err := svc.FindPatientsBySearchTerm(ctx, user.ID, "alma")
+	if err != nil || len(patients) != 1 || patients[0].Name != "Alma Ruiz" {
+		t.Fatalf("patients for alma = %v, %v, want only the live Alma Ruiz", patients, err)
+	}
+	clinics, err := svc.FindClinicsBySearchTerm(ctx, user.ID, "alma")
+	if err != nil || len(clinics) != 1 || clinics[0].Name != "Alma Norte" {
+		t.Fatalf("clinics for alma = %v, %v, want only the live Alma Norte", clinics, err)
+	}
+}

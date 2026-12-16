@@ -386,7 +386,7 @@ func TestAppointmentFilterChipsMarkDeletedRecords(t *testing.T) {
 		}
 
 		got := html.String()
-		for _, want := range []string{"alma@example.com", "No longer a patient", "Centro", "Out of service"} {
+		for _, want := range []string{"alma@example.com", "Inactive", "Centro", "Closed"} {
 			if !strings.Contains(got, want) {
 				t.Errorf("expected %q in the filter chips", want)
 			}

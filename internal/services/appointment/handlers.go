@@ -83,7 +83,7 @@ func (s *service) HandleIndexSearch(c fiber.Ctx) error {
 // HandleNewPage renders the new appointment page.
 // GET: /appointments/new
 func (s *service) HandleNewPage(c fiber.Ctx) error {
-	return s.renderFormPage(c, models.NewAppointment())
+	return s.renderFormPage(c, models.Appointment{})
 }
 
 // HandleEditPage renders the appointment edit page.
@@ -637,8 +637,10 @@ func appointmentFilterFromQuery(c fiber.Ctx) appointmentFilter {
 }
 
 // renderFormPage renders the appointment form page for appointment, with the
-// user's recent clinics and patients (and the appointment's own) to pick from. An
-// appointment whose clinic or patient row is gone lists a blank one first.
+// user's recent clinics and patients (and the appointment's own) to pick from. A
+// new appointment gets the first clinic and patient, which the pickers show
+// selected. A saved appointment whose clinic or patient row is gone lists a blank
+// one first.
 func (s *service) renderFormPage(c fiber.Ctx, appointment models.Appointment) error {
 	cu := s.CurrentUser(c)
 
@@ -650,6 +652,16 @@ func (s *service) renderFormPage(c fiber.Ctx, appointment models.Appointment) er
 	patients, err := s.FindRecentPatientsByUserID(c.Context(), cu.ID, 10)
 	if err != nil {
 		return s.RedirectWithToast(c, "/appointments", "Failed to load patients", view.LevelError)
+	}
+
+	if appointment.ID == 0 {
+		appointment.Clinic, appointment.Patient = &models.Clinic{}, &models.Patient{}
+		if len(clinics) > 0 {
+			appointment.Clinic = &clinics[0]
+		}
+		if len(patients) > 0 {
+			appointment.Patient = &patients[0]
+		}
 	}
 
 	clinics = ensureClinicListed(clinics, *appointment.Clinic)

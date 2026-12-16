@@ -401,6 +401,6 @@ templ ClinicName(c *Ctx, clinic models.Clinic) {
 		{ clinic.Name }
 	}
 	if clinic.IsDeleted() {
-		<span class="badge badge-ghost badge-sm ml-1">{ c.l("str.out_of_service") }</span>
+		<span class="badge badge-ghost badge-sm ml-1">{ c.l("str.closed") }</span>
 	}
 }

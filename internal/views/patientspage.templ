@@ -533,7 +533,7 @@ templ PatientAvatar(c *Ctx, patient models.Patient) {
 templ PatientName(c *Ctx, patient models.Patient) {
 	{ patientLabel(c, patient) }
 	if patient.IsDeleted() {
-		<span class="badge badge-ghost badge-sm ml-1">{ c.l("str.no_longer_patient") }</span>
+		<span class="badge badge-ghost badge-sm ml-1">{ c.l("str.inactive") }</span>
 	}
 }
 
