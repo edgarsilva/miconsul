@@ -26,7 +26,7 @@ Seed data from `scripts/stack.sh up`: the admin `admin@seed.local` / `Admin123!`
 | Feature | How the user reaches it | Proof |
 |---|---|---|
 | List and filter | "Appointments" in the navbar; the tabs and pills; type in "Search appointments" | The list narrows to the chosen timeframe, status and search; the address bar keeps the filters. Tests: `TestAppointmentHandlersFlows`, `TestIndexSectionFilterLinks`, `TestFindAppointmentsBySearchMatchesPatientOrClinic`, `TestReadsAreScopedToTheOwnersLiveRows` |
-| Create | "Add new" on Appointments: Step 1 select the clinic, Step 2 select the patient, Step 3 "Booked at", "Duration", "Price", then "Save" | The appointment appears in the list. Tests: `TestAppointmentHandlersFlows` |
+| Create | "Add new" on Appointments: Step 1 select the clinic, Step 2 select the patient, Step 3 "Booked at", "Duration", "Price", then "Save" | The appointment appears in the list. A missing date, or a duration or price outside the range of the form, saves nothing and a toast names the field. Tests: `TestAppointmentHandlersFlows`, `TestBookingFormRejectsInvalidValues`, `TestModelRulesOnInsert` |
 | Pick the clinic and patient | "Search clinics" and "Search patients" inside the form; the first clinic and its price are preselected, and choosing another fills its price | The picker lists matches and keeps the selection. Tests: `TestHandleSearchClinicsKeepsSelection`, `TestHandleSearchPatientsKeepsSelection`, `TestNewPageStartsWithTheFirstClinicsPrice` |
 | Edit and reschedule | "Change" on a row, edit, "Save" | The list shows the new details; moving the time marks the appointment rescheduled. Tests: `TestAppointmentEditPageSelectsItsClinicAndPatient`, `TestHandleUpdateStampsRescheduledAtOnlyWhenTheTimeMoves` |
 | Deleted patient or clinic | Delete a patient or clinic, then open the list, "Open" or "Change" on one of its appointments | The name stays with the badge "Inactive" or "Closed"; "Save" keeps it, but another appointment can not pick it; the patient gets no notifications. Their pictures still load for the owner, and "Search appointments" still finds them by name. The patient's own confirm and cancel pages show the names without a badge. A row missing from the database shows "Deleted patient" or "Deleted clinic". Tests: `TestPagesShowDeletedPatientsAndClinics`, `TestRescheduleSendsNothingToADeletedPatient`, `TestAlertJobsSendNothingToADeletedPatient`, `TestListSearchFindsAppointmentsOfDeletedPatientsAndClinics`, `TestPatientLinkPageShowsLocalTimeAndPlainNames`, `TestHandleCreateLinksOnlyTheUsersLivePatientAndClinic` |
@@ -37,14 +37,14 @@ Seed data from `scripts/stack.sh up`: the admin `admin@seed.local` / `Admin123!`
 | Feature | How the user reaches it | Proof |
 |---|---|---|
 | List and search | "Clinics" in the navbar; "Search clinics" | Matching clinics are listed. Tests: `TestClinicHandlers` |
-| Create, edit, delete | "Add new"; "Edit" on a row, change the fields, "Save"; "Delete" and confirm "Are you sure?" | The row appears, changes or disappears; cleared fields stay cleared. Tests: `TestClinicHandlers`, `TestHandleUpdateSavesClearedFields` |
+| Create, edit, delete | "Add new"; "Edit" on a row, change the fields, "Save"; "Delete" and confirm "Are you sure?" | The row appears, changes or disappears; cleared fields stay cleared. An invalid field saves nothing and shows its error next to it. Tests: `TestClinicHandlers`, `TestHandleUpdateRejectsBlankName`, `TestHandleUpdateSavesClearedFields` |
 
 ## Patients
 
 | Feature | How the user reaches it | Proof |
 |---|---|---|
 | List and search | "Patients" in the navbar; "Search patients" | Matching patients are listed with their last appointment, best match first; another user's and deleted patients never appear. Tests: `TestPatientHandlers`, `TestFindPatientsBySearchTermRanksMatchesLimitsAndKeepsKindsApart`, `TestPatientQueriesStayWithinTheUsersOwnPatients`, `TestFindLastAppointmentsByPatient` |
-| Create, edit, delete | "Add new"; "Edit" on a row, change the fields, "Save"; "Delete" and confirm "Are you sure?"; "Remove" drops the picture | The row appears, changes or disappears; a delete keeps the row hidden, not removed. Tests: `TestPatientHandlers`, `TestPatientHTMXResponsesAreFragments`, `TestCreatePatientSetsTheUIDAndRequiresAUserAndTheRequiredFields`, `TestDeletePatientKeepsTheRowAndHidesItFromEveryQuery` |
+| Create, edit, delete | "Add new"; "Edit" on a row, change the fields, "Save"; "Delete" and confirm "Are you sure?"; "Remove" drops the picture | The row appears, changes or disappears; a delete keeps the row hidden, not removed. An invalid field saves nothing and shows its error next to it; the age can be 0. Tests: `TestPatientHandlers`, `TestPatientFormAge`, `TestPatientHTMXResponsesAreFragments`, `TestCreatePatientSetsTheUIDAndRequiresAUserAndTheRequiredFields`, `TestDeletePatientKeepsTheRowAndHidesItFromEveryQuery` |
 
 ## Revenue and profile
 

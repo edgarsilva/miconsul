@@ -29,7 +29,7 @@ This file provides repo-specific guidance for coding assistants working on this 
   - Bind request data into unexported `xxxInput` types in the service's `inputs.go`. Map them to models with methods like `toClinic(...)`, and set IDs and ownership (`ID`, `UID`, `UserID`) on the server.
   - Return JSON through unexported `xxxOutput` types in the service's `outputs.go`, built by `newXxxOutput(...)`. Use a shared model view such as `models.PublicUser` (`User.Public()`) for the fields; don't use anonymous structs as response envelopes.
   - Name inputs `<resource><Action>Input` (`clinicUpsertInput`, `appointmentCompleteInput`). Read every form value an action writes through the input, including `bookedAt` and `price`; handlers do not call `c.FormValue` for them (`c.FormValue("id")` for the resource id is fine).
-  - Create: `in.toClinic(...)` returns the model. Update: either map the input to the model and write a service-owned column list (`clinicFormAssignments`), or, when each action writes a few columns, map it with `in.to<Resource>Updates()` / `in.to<Resource><Action>Updates()` to an unexported `<resource><Action>Updates` type from `updates.go` (`appointmentUpdates`, `appointmentCancelUpdates`). The service owns the column list: each updates type returns its own `[]ant.Assignment` from an `assignments()` method (the `appointmentAssigner` interface), so an updates type without one fails to compile; callers never pass columns.
+  - Create: `in.toClinic(...)` returns the model. Update: either map the input to the model, load the stored row through `ant.Session(s.DB.AppDB)`, copy the form's fields onto it (`setClinicFormFields`) and call `SaveChanges`, which runs the model's rules, or, when each action writes a few columns, map it with `in.to<Resource>Updates()` / `in.to<Resource><Action>Updates()` to an unexported `<resource><Action>Updates` type from `updates.go` (`appointmentUpdates`, `appointmentCancelUpdates`). The service owns the column list: each updates type returns its own `[]ant.Assignment` from an `assignments()` method (the `appointmentAssigner` interface), so an updates type without one fails to compile; callers never pass columns.
   - Handlers then only orchestrate the request: bind the input, call the service, build the output.
   - One-off `fiber.Map{"error": ...}` replies are fine.
   - Tag secret model fields `json:"-" form:"-"`. Fiber's form binder ignores `json` tags.
@@ -113,10 +113,14 @@ Name data-access methods `<Verb><Model>[By<Field>]`, verb first. Exported or une
 ## Data Rules
 
 - Association ids (`user_id`, `clinic_id`, `patient_id`, `owner_id`) are `NOT NULL` with no default, so the database rejects a missing one. Other columns are `NOT NULL DEFAULT ''`/`0`.
-- Model columns are plain values, never pointers; the service or model validates that every association id is non-zero before writing.
+- Model columns are plain values, never pointers; a `Required` rule rejects an association id of zero.
 - A to-one Ant relation is a pointer (`Patient *Patient`). `Appointment.AfterInclude` fills relations that are missing on every appointment a query returns, so views and mailers read the relations of a saved appointment without nil checks. An appointment that is not saved has the relations you set, or none.
 - A deleted patient or clinic keeps its row. Load the ones a record already refers to with deleted rows included (`Appointment.WithPatientAndClinic`, `takePatientOrZero`), and show them with `PatientName` and `ClinicName`, which mark them. Only a new choice, such as a picker search or a different clinic on an appointment, is limited to rows that are not deleted.
-- Create a record with its relations set to the loaded rows (`toAppointment(user, clinic, patient, token)`) and call `Insert`: Ant links a parent that already has its key and does not write it again. A blank relation on a value you insert is refused: `Validate` on `Patient`, `Clinic` and `User` rejects a record without an owner or an identity.
+- Create a record with its relations set to the loaded rows (`toAppointment(user, clinic, patient, token)`) and call `Insert`: Ant links a parent that already has its key and does not write it again. A blank relation on a value you insert is refused by the rules of its model.
+- Rules of one field go in the model's `Configure` with `b.Validate` (`Patient`, `Clinic`, `Appointment`); a rule that spans fields goes in its `Validate` method (`User`). `BeforeInsert` fills a blank `UID`. Ant runs the rules first, so a rule on `UID` would reject a blank one.
+- `Insert` and `SaveChanges` run rules and hooks. `Where(...).Update(...)` and `InsertMany` run neither: run the rules with `Check` in the same transaction as the update (`UpdateAppointmentByID`), and set the `UID` yourself.
+- Limits that a rule and a form share are constants in `internal/models/base.go` (`models.NameMaxLen`); templates read them.
+- Show a failed rule with `models.ValidationMessage(err)` in the toast and `SetFieldErrors(err)` on the fields of the form.
 
 ## Code Rules
 
