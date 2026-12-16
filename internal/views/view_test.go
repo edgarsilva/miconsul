@@ -14,6 +14,7 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/gofiber/fiber/v3"
+	"github.com/skudra-go/ant"
 )
 
 type staticComponent struct{ body string }
@@ -372,6 +373,27 @@ func TestAuthPagesUseThemeColors(t *testing.T) {
 	})
 }
 
+func TestAppointmentFilterChipsMarkDeletedRecords(t *testing.T) {
+	deletedAt := ant.DeletedAt{Valid: true}
+	patient := models.Patient{ID: 1, Name: "Alma", Email: "alma@example.com", DeletedAt: deletedAt}
+	clinic := models.Clinic{ID: 1, Name: "Centro", DeletedAt: deletedAt}
+
+	runViewCtx(t, "/ctx?patientId=p1&clinicId=c1", func(fc fiber.Ctx) {
+		var html strings.Builder
+		props := AppointmentListSectionProps{SelectedPatient: patient, SelectedClinic: clinic, PagePath: "/appointments", SectionPath: "/appointments/search"}
+		if err := AppointmentListSection(NewCtx(fc, WithLocale("en-US")), props).Render(fc.Context(), &html); err != nil {
+			t.Fatalf("render: %v", err)
+		}
+
+		got := html.String()
+		for _, want := range []string{"alma@example.com", "No longer a patient", "Centro", "Out of service"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("expected %q in the filter chips", want)
+			}
+		}
+	})
+}
+
 func TestDashboardViewAllLinks(t *testing.T) {
 	runViewCtx(t, "/ctx", func(fc fiber.Ctx) {
 		var html strings.Builder
@@ -551,7 +573,7 @@ func TestAppointmentStartEndSessionPostsComplete(t *testing.T) {
 		appointment := models.Appointment{UID: "apnt_1", Patient: &models.Patient{}}
 
 		var html strings.Builder
-		if err := AppointmentStartSection(NewCtx(fc), appointment).Render(fc.Context(), &html); err != nil {
+		if err := AppointmentStartSection(NewCtx(fc), appointment, nil).Render(fc.Context(), &html); err != nil {
 			t.Fatalf("render: %v", err)
 		}
 

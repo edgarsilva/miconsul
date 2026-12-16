@@ -348,28 +348,149 @@ func TestAppointmentHandlerGuardBranches(t *testing.T) {
 	}
 }
 
-func TestHandleStartPagePatientMissingBranch(t *testing.T) {
-	svc, user, clinic, _ := newAppointmentServiceForTests(t)
-	apnt := models.Appointment{
-		UserID:    user.ID,
-		ClinicID:  clinic.ID,
-		PatientID: 999999,
-		BookedAt:  time.Now().Add(time.Hour),
-		Token:     "tok_missing_patient",
-	}
-	if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
-		t.Fatalf("create appointment: %v", err)
+func TestPagesShowDeletedPatientsAndClinics(t *testing.T) {
+	tests := []struct {
+		name       string
+		remove     string
+		wantLabels []string
+		wantUIDs   bool
+	}{
+		{"soft deleted", "UPDATE %s SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", []string{"No longer a patient", "Out of service"}, true},
+		{"row gone", "DELETE FROM %s WHERE id = ?", []string{"Deleted patient", "Deleted clinic"}, false},
 	}
 
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, user, clinic, patient := newAppointmentServiceForTests(t)
+			other := models.Patient{UserID: user.ID, Name: "Other Patient", Age: 40, Phone: "555"}
+			dbtest.Insert(t, &svc.DB.Patients, &other)
+			otherClinic := models.Clinic{UserID: user.ID, Name: "Other Clinic"}
+			dbtest.Insert(t, &svc.DB.Clinics, &otherClinic)
+			apnt := seedAppointment(t, svc, user, clinic, patient, "tok_deleted_pages", time.Now().Add(time.Hour))
+			execSQL(t, svc, fmt.Sprintf(tt.remove, "patients"), patient.ID)
+			execSQL(t, svc, fmt.Sprintf(tt.remove, "clinics"), clinic.ID)
+
+			app := fiber.New()
+			app.Use(func(c fiber.Ctx) error {
+				c.Locals("current_user", user)
+				c.Locals("locale", "en-US")
+				return c.Next()
+			})
+			app.Get("/appointments", svc.HandleIndexPage)
+			app.Get("/appointments/:id", svc.HandleEditPage)
+			app.Get("/appointments/:id/open", svc.HandleOpenPage)
+			app.Patch("/appointments/:id", svc.HandleUpdate)
+
+			get := func(path string) string {
+				t.Helper()
+				resp, err := app.Test(httptest.NewRequest(http.MethodGet, path, nil))
+				if err != nil || resp.StatusCode != fiber.StatusOK {
+					t.Fatalf("GET %s expected 200, got status=%d err=%v", path, resp.StatusCode, err)
+				}
+				body, err := io.ReadAll(resp.Body)
+				if err != nil {
+					t.Fatalf("read body: %v", err)
+				}
+				return string(body)
+			}
+
+			edit := get("/appointments/" + apnt.UID)
+			list := get("/appointments?timeframe=month")
+			for _, label := range tt.wantLabels {
+				if !strings.Contains(edit, label) || !strings.Contains(list, label) {
+					t.Errorf("%q on the edit page = %v, on the list = %v, want both", label, strings.Contains(edit, label), strings.Contains(list, label))
+				}
+			}
+			if open := get("/appointments/" + apnt.UID + "/open"); !strings.Contains(open, tt.wantLabels[0]) {
+				t.Errorf("open page lacks %q", tt.wantLabels[0])
+			}
+
+			wantPatient, wantClinic := "", ""
+			if tt.wantUIDs {
+				wantPatient, wantClinic = patient.UID, clinic.UID
+				get("/appointments?timeframe=month&patientId=" + patient.UID + "&clinicId=" + clinic.UID)
+			}
+			patients, clinics := checkedRadios(edit, "patientId"), checkedRadios(edit, "clinicId")
+			if len(patients) != 1 || patients[0] != wantPatient || len(clinics) != 1 || clinics[0] != wantClinic {
+				t.Fatalf("checked patients %q and clinics %q, want %q and %q", patients, clinics, wantPatient, wantClinic)
+			}
+
+			save := func(clinicUID, patientUID string) models.Appointment {
+				t.Helper()
+				form := url.Values{"bookedAt": {"2030-01-02T10:00"}, "price": {"321"}, "duration": {"30"}, "clinicId": {clinicUID}, "patientId": {patientUID}}
+				req := httptest.NewRequest(http.MethodPatch, "/appointments/"+apnt.UID, strings.NewReader(form.Encode()))
+				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				if _, err := app.Test(req); err != nil {
+					t.Fatalf("save: %v", err)
+				}
+				saved, err := svc.TakeAppointmentByUIDAndUserID(t.Context(), user.ID, apnt.UID)
+				if err != nil {
+					t.Fatalf("load appointment: %v", err)
+				}
+				return saved
+			}
+
+			if saved := save(clinics[0], patients[0]); saved.Price != 32100 || saved.ClinicID != clinic.ID || saved.PatientID != patient.ID {
+				t.Fatalf("saved price %d, clinic %d, patient %d, want 32100 with both kept", saved.Price, saved.ClinicID, saved.PatientID)
+			}
+			if saved := save(otherClinic.UID, other.UID); saved.ClinicID != otherClinic.ID || saved.PatientID != other.ID {
+				t.Fatalf("saved clinic %d, patient %d, want the new choices", saved.ClinicID, saved.PatientID)
+			}
+			if saved := save(clinic.UID, other.UID); saved.ClinicID != otherClinic.ID {
+				t.Fatalf("saved clinic %d, want a deleted clinic refused as a new choice", saved.ClinicID)
+			}
+			if saved := save(otherClinic.UID, patient.UID); saved.PatientID != other.ID {
+				t.Fatalf("saved patient %d, want a deleted patient refused as a new choice", saved.PatientID)
+			}
+		})
+	}
+}
+
+func TestPickerSearchKeepsAMissingClinicOrPatientSelected(t *testing.T) {
+	svc, user, _, _ := newAppointmentServiceForTests(t)
 	app := fiber.New()
-	app.Get("/appointments/:id/open", func(c fiber.Ctx) error {
+	app.Use(func(c fiber.Ctx) error {
 		c.Locals("current_user", user)
-		return svc.HandleOpenPage(c)
+		return c.Next()
 	})
+	app.Post("/clinics", svc.HandleSearchClinics)
+	app.Post("/patients", svc.HandleSearchPatients)
 
-	resp, err := app.Test(httptest.NewRequest(http.MethodGet, "/appointments/"+apnt.UID+"/open", nil))
-	if err != nil || resp.StatusCode != fiber.StatusSeeOther {
-		t.Fatalf("start with missing patient expected 303 redirect, got status=%d err=%v", resp.StatusCode, err)
+	for path, field := range map[string]string{"/clinics": "clinicId", "/patients": "patientId"} {
+		form := url.Values{"searchTerm": {""}, field: {""}}
+		req := httptest.NewRequest(http.MethodPost, path, strings.NewReader(form.Encode()))
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+		resp, err := app.Test(req)
+		if err != nil || resp.StatusCode != fiber.StatusOK {
+			t.Fatalf("search %s expected 200, got status=%d err=%v", path, resp.StatusCode, err)
+		}
+		body, err := io.ReadAll(resp.Body)
+		if err != nil {
+			t.Fatalf("read body: %v", err)
+		}
+		if checked := checkedRadios(string(body), field); len(checked) != 1 || checked[0] != "" {
+			t.Errorf("%s checked %q, want the missing record kept", path, checked)
+		}
+		if strings.Contains(string(body), `id="appt_price"`) {
+			t.Errorf("%s swapped the price", path)
+		}
+	}
+}
+
+func TestRescheduleSendsNothingToADeletedPatient(t *testing.T) {
+	svc, user, clinic, patient := newAppointmentServiceForTests(t)
+	enableEmailNotifications(t, svc, &patient)
+	apnt := seedAppointment(t, svc, user, clinic, patient, "tok_deleted_reschedule", time.Now().Add(48*time.Hour))
+	execSQL(t, svc, "UPDATE patients SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", patient.ID)
+
+	loaded, err := svc.TakeAppointmentByUIDAndUserID(t.Context(), user.ID, apnt.UID)
+	if err != nil {
+		t.Fatalf("take appointment: %v", err)
+	}
+	svc.sendRescheduledNow(t.Context(), loaded)
+
+	if attempts := countNotifications(t, svc, apnt, ""); attempts != 0 {
+		t.Fatalf("send attempts = %d, want none for a deleted patient", attempts)
 	}
 }
 

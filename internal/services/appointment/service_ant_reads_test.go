@@ -128,7 +128,7 @@ func TestReadsAreScopedToTheOwnersLiveRows(t *testing.T) {
 	})
 }
 
-func TestPatientForStartPageLoadsTheLastDoneAppointment(t *testing.T) {
+func TestFindPreviousAppointmentsReturnsTheLastDoneOne(t *testing.T) {
 	svc, user, clinic, patient := newAppointmentServiceForTests(t)
 	ctx := context.Background()
 	stranger := seedBystander(t, svc, user, clinic, patient)
@@ -146,17 +146,14 @@ func TestPatientForStartPageLoadsTheLastDoneAppointment(t *testing.T) {
 	execSQL(t, svc, "UPDATE appointments SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", removed.ID)
 	_ = pending
 
-	got, err := svc.PatientForStartPage(ctx, user.ID, patient.ID)
-	if err != nil || len(got.Appointments) != 1 || got.Appointments[0].UID != newer.UID {
-		t.Fatalf("start page patient = %+v, %v, want only the newest live done appointment %s", got.Appointments, err, newer.UID)
+	previous, err := svc.FindPreviousAppointmentsByPatientID(ctx, user.ID, patient.ID)
+	if err != nil || len(previous) != 1 || previous[0].UID != newer.UID {
+		t.Fatalf("previous appointments = %+v, %v, want only the newest live done appointment %s", previous, err, newer.UID)
 	}
 
-	if _, err := svc.PatientForStartPage(ctx, stranger.UserID, patient.ID); !errors.Is(err, ant.ErrNotFound) {
-		t.Fatalf("start page for another user = %v, want ant.ErrNotFound", err)
-	}
-	execSQL(t, svc, "UPDATE patients SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", patient.ID)
-	if _, err := svc.PatientForStartPage(ctx, user.ID, patient.ID); !errors.Is(err, ant.ErrNotFound) {
-		t.Fatalf("start page for a deleted patient = %v, want ant.ErrNotFound", err)
+	previous, err = svc.FindPreviousAppointmentsByPatientID(ctx, stranger.UserID, patient.ID)
+	if err != nil || len(previous) != 0 {
+		t.Fatalf("previous appointments for another user = %+v, %v, want none", previous, err)
 	}
 }
 

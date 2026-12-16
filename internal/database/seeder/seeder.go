@@ -282,7 +282,7 @@ func ensureBaselinePatients(ctx context.Context, db *database.Database, owner mo
 		found, err := db.Patients.Where(ant.Eq(&p.ExtID, desired.ExtID)).First(ctx)
 		if errors.Is(err, ant.ErrNotFound) {
 			desired.UID = models.NewUID()
-			if err := db.Patients.InsertOnly(ctx, &desired); err != nil {
+			if err := db.Patients.Insert(ctx, &desired); err != nil {
 				return nil, 0, fmt.Errorf("create baseline patient %s: %w", desired.ExtID, err)
 			}
 			patients = append(patients, desired)

@@ -231,8 +231,8 @@ func TestAppointmentRelationsHonourDeletedRows(t *testing.T) {
 	}
 
 	forJob, err := svc.takeAppointmentByUID(ctx, apnt.UID)
-	if err != nil || forJob.Patient.ID != 0 || forJob.Clinic.ID != 0 {
-		t.Fatalf("take for a job with deleted patient and clinic = %+v, %v, want both left out", forJob, err)
+	if err != nil || !forJob.Patient.IsDeleted() || forJob.Clinic.Name != clinic.Name {
+		t.Fatalf("take for a job with deleted patient and clinic = %+v, %v, want both loaded", forJob, err)
 	}
 
 	if _, err := svc.TakePatientByUIDAndUserID(ctx, user.ID, patient.UID); !errors.Is(err, ant.ErrNotFound) {
@@ -393,6 +393,18 @@ func TestAppointmentsOfAPatientThatNoLongerExistsStillList(t *testing.T) {
 	}
 	if listed[0].Patient == nil || listed[0].Clinic == nil || listed[0].User == nil {
 		t.Fatalf("relations = %v %v %v, want blank ones", listed[0].Patient, listed[0].Clinic, listed[0].User)
+	}
+}
+
+func TestAppointmentsNeverShowAnotherUsersPatientOrClinic(t *testing.T) {
+	svc, user, clinic, patient := newAppointmentServiceForTests(t)
+	apnt := seedAppointment(t, svc, user, clinic, patient, "tok_reused_ids", time.Now().Add(time.Hour))
+	execSQL(t, svc, "UPDATE patients SET user_id = ? WHERE id = ?", user.ID+1, patient.ID)
+	execSQL(t, svc, "UPDATE clinics SET user_id = ? WHERE id = ?", user.ID+1, clinic.ID)
+
+	got, err := svc.TakeAppointmentByUIDAndUserID(t.Context(), user.ID, apnt.UID)
+	if err != nil || got.Patient.ID != 0 || got.Clinic.ID != 0 {
+		t.Fatalf("appointment = %+v, %v, want a blank patient and clinic", got, err)
 	}
 }
 

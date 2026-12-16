@@ -117,12 +117,12 @@ type AppointmentListSectionProps struct {
 templ AppointmentListSection(c *Ctx, props AppointmentListSectionProps) {
 	<section id="appointments_section" class="app-card col-span-2 flex flex-col pt-4">
 		<div
-			class="relative items-center flex justify-between border-b border-base-content/10 pb-2"
+			class="relative items-center flex flex-wrap gap-y-2 justify-between border-b border-base-content/10 pb-2"
 			hx-swap:inherited="outerHTML"
 			hx-target:inherited="closest section"
 		>
-			<div class="flex items-center gap-4">
-				<h3 class="font-semibold text-xl flex items-center gap-4">
+			<div class="flex flex-wrap items-center gap-4">
+				<h3 class="font-semibold text-xl flex flex-wrap items-center gap-2">
 					if props.ShowTitle {
 						{ c.l("str.appointments") }
 					}
@@ -132,6 +132,9 @@ templ AppointmentListSection(c *Ctx, props AppointmentListSectionProps) {
 							class="badge badge-secondary badge-outline gap-2 hover:bg-secondary hover:text-secondary-content"
 						>
 							{ props.SelectedPatient.Email }
+							if props.SelectedPatient.IsDeleted() {
+								<span class="badge badge-ghost badge-sm">{ c.l("str.no_longer_patient") }</span>
+							}
 							@CmpCloseIcon("inline-block w-4 h-4")
 						</a>
 					}
@@ -140,7 +143,7 @@ templ AppointmentListSection(c *Ctx, props AppointmentListSectionProps) {
 							href={ templ.URL(props.PagePath + QueryParams(c, "clinicId=")) }
 							class="badge badge-secondary badge-outline gap-2 hover:bg-secondary hover:text-secondary-content"
 						>
-							{ props.SelectedClinic.Name }
+							@ClinicName(c, props.SelectedClinic)
 							@CmpCloseIcon("inline-block w-4 h-4")
 						</a>
 					}
@@ -271,17 +274,23 @@ templ AppointmentLi(c *Ctx, appointment models.Appointment) {
 		</figure>
 		<div class="flex-auto">
 			<hgroup class="flex items-center gap-2">
-				<a href={ templ.URL("/appointments" + QueryParams(c, "patientId="+appointment.Patient.UID)) } class="link link-hover">
-					<h3 class="font-semibold text-base-content xl:pr-0">
-						{ appointment.Patient.Name }
+				if appointment.Patient.ID == 0 {
+					<h3 class="font-semibold text-base-content/60">
+						@PatientName(c, *appointment.Patient)
 					</h3>
-				</a>
-				<span class="text-base-content/50">
-					(
-					@CmpPhoneIcon("w-4 h-4 inline-block")
-					{ appointment.Patient.Phone }
-					)
-				</span>
+				} else {
+					<a href={ templ.URL("/appointments" + QueryParams(c, "patientId="+appointment.Patient.UID)) } class="link link-hover">
+						<h3 class="font-semibold text-base-content xl:pr-0">
+							@PatientName(c, *appointment.Patient)
+						</h3>
+					</a>
+					<span class="text-base-content/50">
+						(
+						@CmpPhoneIcon("w-4 h-4 inline-block")
+						{ appointment.Patient.Phone }
+						)
+					</span>
+				}
 			</hgroup>
 			<dl class="mt-2 flex flex-col text-base-content xl:flex-row">
 				<div class="flex items-center space-x-3 text-base-content/50">
@@ -290,7 +299,7 @@ templ AppointmentLi(c *Ctx, appointment models.Appointment) {
 						@CmpCalendarIcon("w-5 h-5")
 					</dt>
 					<dd class="flex flex-col">
-						@CmpContextualTime(appointment.BookedAt, appointment.LocalTimezone(), "font-semibold")
+						@CmpContextualTime(appointment.BookedAt, appointment.LocalTimezone(), "font-semibold whitespace-nowrap")
 					</dd>
 				</div>
 				<div class="mt-2 flex items-center space-x-3 xl:ml-3.5 xl:mt-0 xl:border-l xl:border-base-300 xl:border-opacity-50 xl:pl-3.5">
@@ -300,7 +309,7 @@ templ AppointmentLi(c *Ctx, appointment models.Appointment) {
 					</dt>
 					<dd class="flex items-baseline">
 						<span class="flex-1">
-							{ appointment.Clinic.Name }
+							@ClinicName(c, *appointment.Clinic)
 						</span>
 						<span class="ml-2">
 							@CmpStatusBadge(c, appointment.Status)
@@ -573,8 +582,12 @@ templ AppointmentClinicPickerList(c *Ctx, clinics []models.Clinic, selectedUID s
 					<div class="flex min-w-0 gap-x-4">
 						@CmpAvatar(clinic)
 						<div class="min-w-0 flex-auto">
-							<p class="text-sm font-semibold leading-6">{ clinic.Name }</p>
-							<p class="mt-1 truncate text-xs leading-5 text-base-content/50">{ clinic.Email } | { clinic.Phone }</p>
+							<p class="text-sm font-semibold leading-6">
+								@ClinicName(c, clinic)
+							</p>
+							if clinic.ID != 0 {
+								<p class="mt-1 truncate text-xs leading-5 text-base-content/50">{ clinic.Email } | { clinic.Phone }</p>
+							}
 						</div>
 					</div>
 					<input
@@ -586,8 +599,10 @@ templ AppointmentClinicPickerList(c *Ctx, clinics []models.Clinic, selectedUID s
 						if pickerIsSelected(clinic.UID, selectedUID, i) {
 							checked
 						}
-						hx-get={ "/appointments/new/pricefrg/" + clinic.UID }
-						hx-trigger="click"
+						if clinic.ID != 0 {
+							hx-get={ "/appointments/new/pricefrg/" + clinic.UID }
+							hx-trigger="click"
+						}
 					/>
 				</label>
 			</li>
@@ -605,7 +620,7 @@ templ AppointmentClinicPickerList(c *Ctx, clinics []models.Clinic, selectedUID s
 // With no selection, the first clinic is checked and its price swapped in.
 templ AppointmentClinicSearchResults(c *Ctx, clinics []models.Clinic, selectedUID string) {
 	@AppointmentClinicPickerList(c, clinics, selectedUID)
-	if selectedUID == "" && len(clinics) > 0 {
+	if selectedUID == "" && len(clinics) > 0 && clinics[0].ID != 0 {
 		@AppointmentPrice(c, models.Appointment{}, clinics[0], true)
 	}
 }
@@ -648,8 +663,12 @@ templ AppointmentPatientPickerList(c *Ctx, patients []models.Patient, selectedUI
 					<div class="flex min-w-0 gap-x-4">
 						@CmpAvatar(patient)
 						<div class="min-w-0 flex-auto">
-							<p class="text-sm font-semibold leading-6">{ patient.Name }</p>
-							<p class="mt-1 truncate text-xs leading-5 text-base-content/50">{ patient.Email } | { patient.Phone }</p>
+							<p class="text-sm font-semibold leading-6">
+								@PatientName(c, patient)
+							</p>
+							if patient.ID != 0 {
+								<p class="mt-1 truncate text-xs leading-5 text-base-content/50">{ patient.Email } | { patient.Phone }</p>
+							}
 						</div>
 					</div>
 					<input

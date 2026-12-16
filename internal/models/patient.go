@@ -26,8 +26,8 @@ type Patient struct {
 	Notes             string        `form:"notes"`
 	DeletedAt         ant.DeletedAt `form:"-"`
 	User              User          `ant:"-"`
-	Appointments      []Appointment
-	Age               int `form:"age"`
+	Appointments      []Appointment `ant:"-"`
+	Age               int           `form:"age"`
 	NotificationFlags
 }
 
@@ -39,6 +39,11 @@ var Patients = ant.Fields[Patient]()
 // it on any Patient, such as the probe from ant.Fields.
 func (Patient) SearchByTerm(q *ant.Query[Patient], term string) *ant.Projection[Patient] {
 	return globalSearch(q, &Patients.UID, term)
+}
+
+// IsDeleted reports whether the patient was deleted. Its row and history stay.
+func (p Patient) IsDeleted() bool {
+	return p.DeletedAt.Valid
 }
 
 func (p *Patient) IsValid() error {

@@ -391,3 +391,16 @@ templ ClinicProfileSection(c *Ctx, clinic models.Clinic) {
 		@ClinicProfile(c, clinic)
 	</section>
 }
+
+// ClinicName renders the clinic's name, with a badge when the clinic was
+// deleted, or a placeholder for a clinic whose row is gone.
+templ ClinicName(c *Ctx, clinic models.Clinic) {
+	if clinic.ID == 0 {
+		{ c.l("str.deleted_clinic") }
+	} else {
+		{ clinic.Name }
+	}
+	if clinic.IsDeleted() {
+		<span class="badge badge-ghost badge-sm ml-1">{ c.l("str.out_of_service") }</span>
+	}
+}

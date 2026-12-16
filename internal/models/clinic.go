@@ -30,6 +30,11 @@ type Clinic struct {
 // Clinics is the field probe of Clinic: its field addresses name the columns of Clinic.
 var Clinics = ant.Fields[Clinic]()
 
+// IsDeleted reports whether the clinic was deleted. Its row and history stay.
+func (c Clinic) IsDeleted() bool {
+	return c.DeletedAt.Valid
+}
+
 func (c *Clinic) IsValid() error {
 	if len(c.Name) == 0 {
 		c.SetFieldError("name", "Name can't be blank")

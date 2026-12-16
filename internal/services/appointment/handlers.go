@@ -1,11 +1,11 @@
 package appointment
 
 import (
-	"context"
 	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/url"
+	"slices"
 	"strings"
 	"time"
 
@@ -126,18 +126,13 @@ func (s *service) HandleOpenPage(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/appointments", "Failed to load appointment", view.LevelError)
 	}
 
-	patient, err := s.PatientForStartPage(c.Context(), cu.ID, appointment.PatientID)
-	if errors.Is(err, ErrIDRequired) || errors.Is(err, ant.ErrNotFound) {
-		return s.RedirectWithToast(c, "/appointments", "The appointment patient does not exist", view.LevelWarning)
-	}
+	previous, err := s.FindPreviousAppointmentsByPatientID(c.Context(), cu.ID, appointment.PatientID)
 	if err != nil {
-		return s.RedirectWithToast(c, "/appointments", "Failed to load appointment patient", view.LevelError)
+		return s.RedirectWithToast(c, "/appointments", "Failed to load previous appointments", view.LevelError)
 	}
-
-	appointment.Patient = &patient
 
 	vc := view.NewCtx(c)
-	return view.Render(c, view.AppointmentStartPage(vc, appointment))
+	return view.Render(c, view.AppointmentStartPage(vc, appointment, previous))
 }
 
 // HandleStartSession handles starting an appointment session.
@@ -327,15 +322,15 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/appointments/"+appointmentID, "Invalid appointment input", view.LevelError)
 	}
 
-	clinic, err := s.TakeClinicByUIDAndUserID(c.Context(), cu.ID, input.ClinicUID)
+	clinicID, err := s.takeClinicIDForUpdate(c.Context(), existing, input.ClinicUID)
 	if err != nil {
 		return s.RedirectWithToast(c, "/appointments/"+appointmentID, "Invalid clinic selected", view.LevelError)
 	}
-	patient, err := s.TakePatientByUIDAndUserID(c.Context(), cu.ID, input.PatientUID)
+	patientID, err := s.takePatientIDForUpdate(c.Context(), existing, input.PatientUID)
 	if err != nil {
 		return s.RedirectWithToast(c, "/appointments/"+appointmentID, "Invalid patient selected", view.LevelError)
 	}
-	updates := input.toAppointmentUpdates(clinic.ID, patient.ID)
+	updates := input.toAppointmentUpdates(clinicID, patientID)
 	rescheduled := existing.IsBookedAtChanged(updates.BookedAt)
 	if rescheduled {
 		updates.RescheduledAt = time.Now().UTC()
@@ -353,11 +348,11 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 	if rescheduled && !isDueForReminder(updates.BookedAt, time.Now()) {
 		err = s.dispatchRescheduledAlert(c, cu.ID, appointmentID)
 		if err != nil {
-			return s.RedirectWithToast(c, "/appointments?patientId="+url.QueryEscape(patient.UID), "Appointment saved, but failed to queue the reschedule notice", view.LevelWarning)
+			return s.RedirectWithToast(c, "/appointments?patientId="+url.QueryEscape(input.PatientUID), "Appointment saved, but failed to queue the reschedule notice", view.LevelWarning)
 		}
 	}
 
-	return s.RedirectWithToast(c, "/appointments?patientId="+url.QueryEscape(patient.UID), "Appointment saved", view.LevelSuccess)
+	return s.RedirectWithToast(c, "/appointments?patientId="+url.QueryEscape(input.PatientUID), "Appointment saved", view.LevelSuccess)
 }
 
 // HandleCancel cancels an appointment
@@ -515,8 +510,8 @@ func (s *service) HandlePriceFrg(c fiber.Ctx) error {
 		return c.SendStatus(fiber.StatusNotFound)
 	}
 
-	clinic, err := s.TakeClinicByUIDAndUserID(c.Context(), cu.ID, clinicID)
-	if errors.Is(err, ErrIDRequired) || errors.Is(err, ant.ErrNotFound) {
+	clinic, err := s.takeClinicOrZero(c.Context(), cu.ID, clinicID)
+	if errors.Is(err, ant.ErrNotFound) {
 		return c.SendStatus(fiber.StatusNotFound)
 	}
 	if err != nil {
@@ -553,6 +548,9 @@ func (s *service) HandleSearchClinics(c fiber.Ctx) error {
 		log.Warn("load selected clinic for search:", err)
 	}
 	clinics = ensureClinicListed(clinics, clinic)
+	if isMissingRecordSelected(c, "clinicId") {
+		clinics = slices.Insert(clinics, 0, models.Clinic{})
+	}
 
 	vc := view.NewCtx(c)
 
@@ -584,31 +582,13 @@ func (s *service) HandleSearchPatients(c fiber.Ctx) error {
 		log.Warn("load selected patient for search:", err)
 	}
 	patients = ensurePatientListed(patients, patient)
+	if isMissingRecordSelected(c, "patientId") {
+		patients = slices.Insert(patients, 0, models.Patient{})
+	}
 
 	vc := view.NewCtx(c)
 
 	return view.Render(c, view.AppointmentPatientPickerList(vc, patients, patientUID))
-}
-
-func (s *service) PatientForStartPage(ctx context.Context, userID, patientID uint) (models.Patient, error) {
-	p := models.Patients
-	a := models.Appointments
-	lastDone := func(q *ant.Query[models.Appointment]) *ant.Query[models.Appointment] {
-		return q.
-			Where(ant.Eq(&a.UserID, userID), ant.Eq(&a.Status, models.AppointmentDone)).
-			OrderByDesc(&a.BookedAt).
-			Limit(1)
-	}
-
-	patient, err := s.DB.Patients.
-		Where(ant.Eq(&p.ID, patientID), ant.Eq(&p.UserID, userID)).
-		Include(&p.Appointments, lastDone).
-		First(ctx)
-	if err != nil {
-		return models.Patient{}, fmt.Errorf("take patient: %w", err)
-	}
-
-	return *patient, nil
 }
 
 // renderPatientLinkError renders the not-found page for a wrong, blank or
@@ -657,7 +637,8 @@ func appointmentFilterFromQuery(c fiber.Ctx) appointmentFilter {
 }
 
 // renderFormPage renders the appointment form page for appointment, with the
-// user's recent clinics and patients (and the appointment's own) to pick from.
+// user's recent clinics and patients (and the appointment's own) to pick from. An
+// appointment whose clinic or patient row is gone lists a blank one first.
 func (s *service) renderFormPage(c fiber.Ctx, appointment models.Appointment) error {
 	cu := s.CurrentUser(c)
 
@@ -673,9 +654,23 @@ func (s *service) renderFormPage(c fiber.Ctx, appointment models.Appointment) er
 
 	clinics = ensureClinicListed(clinics, *appointment.Clinic)
 	patients = ensurePatientListed(patients, *appointment.Patient)
+	if appointment.ID != 0 && appointment.Clinic.ID == 0 {
+		clinics = slices.Insert(clinics, 0, *appointment.Clinic)
+	}
+	if appointment.ID != 0 && appointment.Patient.ID == 0 {
+		patients = slices.Insert(patients, 0, *appointment.Patient)
+	}
+
 	vc := view.NewCtx(c)
 
 	return view.Render(c, view.AppointmentFormPage(vc, appointment, patients, clinics))
+}
+
+// isMissingRecordSelected reports whether the picker field was sent blank, which
+// is how the form sends a selected clinic or patient whose row is gone. With
+// nothing selected the form leaves the field out.
+func isMissingRecordSelected(c fiber.Ctx, field string) bool {
+	return c.Request().PostArgs().Has(field) && strings.TrimSpace(c.FormValue(field)) == ""
 }
 
 func (s *service) dispatchRescheduledAlert(c fiber.Ctx, userID uint, appointmentID string) error {

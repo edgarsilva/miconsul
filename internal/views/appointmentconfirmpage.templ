@@ -111,7 +111,7 @@ templ AppointmentDescription(c *Ctx, appointment models.Appointment) {
 				@CmpMapPinIcon()
 			</dt>
 			<dd class="text-sm font-medium leading-6 text-base-content/90">
-				{  } { appointment.Clinic.Name }
+				@ClinicName(c, *appointment.Clinic)
 			</dd>
 		</div>
 		<div class="flex items-start gap-x-3">
@@ -120,7 +120,7 @@ templ AppointmentDescription(c *Ctx, appointment models.Appointment) {
 				@CmpUserIcon()
 			</dt>
 			<dd class="text-sm font-medium leading-6 text-base-content/90">
-				{ appointment.Patient.Name }
+				{ patientLabel(c, *appointment.Patient) }
 			</dd>
 		</div>
 		<div class="flex items-start gap-x-3">

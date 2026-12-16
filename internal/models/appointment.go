@@ -107,8 +107,15 @@ func (Appointment) WithPatientAndClinic() func(*ant.Query[Appointment]) *ant.Que
 }
 
 // AfterInclude sets each relation the query did not load, or did not find, to a
-// blank value. Ant calls it on every appointment a query returns.
+// blank value, and so for a patient or clinic of another user. Ant calls it on
+// every appointment a query returns.
 func (a *Appointment) AfterInclude(context.Context) error {
+	if a.Patient != nil && a.Patient.UserID != a.UserID {
+		a.Patient = nil
+	}
+	if a.Clinic != nil && a.Clinic.UserID != a.UserID {
+		a.Clinic = nil
+	}
 	a.fillRelations()
 
 	return nil
@@ -138,6 +145,16 @@ const PatientLinkGrace = time.Hour
 // canceled yet.
 func (a Appointment) AwaitingVisit() bool {
 	return slices.Contains(AwaitingVisitStatuses, a.Status)
+}
+
+// NotificationsEnabled reports whether the patient gets notifications about the
+// appointment. A deleted patient never does.
+func (a Appointment) NotificationsEnabled() bool {
+	if a.Patient.IsDeleted() {
+		return false
+	}
+
+	return a.EnableNotifications || a.Patient.EnableNotifications
 }
 
 // IsBookedAtChanged reports whether t is a different time than BookedAt.
