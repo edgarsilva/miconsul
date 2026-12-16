@@ -205,20 +205,20 @@ func (s *service) handleRescheduledAlertJob(ctx context.Context, job jobs.Job) e
 	return nil
 }
 
+// takeAppointmentByUID returns the appointment with its patient and clinic. A
+// deleted patient or clinic is left as its zero value.
 func (s *service) takeAppointmentByUID(ctx context.Context, appointmentUID string) (models.Appointment, error) {
+	a := models.Appointments
 	row, err := s.DB.Appointments.
-		Where(ant.Eq(&models.Appointments.UID, appointmentUID)).
+		Where(ant.Eq(&a.UID, appointmentUID)).
+		IncludeOne(&a.Patient).
+		IncludeOne(&a.Clinic).
 		First(ctx)
 	if err != nil {
 		return models.Appointment{}, fmt.Errorf("take appointment: %w", err)
 	}
 
-	loaded := []models.Appointment{*row}
-	if err := s.findAppointmentRelations(ctx, loaded, false); err != nil {
-		return models.Appointment{}, err
-	}
-
-	return loaded[0], nil
+	return *row, nil
 }
 
 func (s *service) notificationSentAnyMedium(ctx context.Context, appointment models.Appointment, name string) (bool, error) {

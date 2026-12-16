@@ -63,7 +63,7 @@ func TestSMSBodyForEvent(t *testing.T) {
 	apnt := models.Appointment{
 		BookedAt: time.Date(2026, 5, 14, 15, 0, 0, 0, time.UTC),
 		Timezone: models.DefaultTimezone,
-		Clinic:   models.Clinic{Name: "Centro Medico"},
+		Clinic:   &models.Clinic{Name: "Centro Medico"},
 	}
 
 	booked := smsBodyForEvent(apnt, "appointment_booked")

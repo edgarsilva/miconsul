@@ -548,7 +548,7 @@ func TestPatientActionWithoutAPatientRecordsNoFeedEvent(t *testing.T) {
 	if err := svc.CreateAppointment(ctx, &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
 	}
-	execSQL(t, svc, "UPDATE patients SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", patient.ID)
+	execSQL(t, svc, "DELETE FROM patients WHERE id = ?", patient.ID)
 
 	loaded, err := svc.TakeAppointmentByToken(ctx, apnt.Token)
 	if err != nil {

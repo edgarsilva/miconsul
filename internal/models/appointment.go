@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"slices"
 	"strconv"
 	"strings"
@@ -67,11 +68,11 @@ type Appointment struct {
 	Status        AppointmentStatus `form:"status"`
 	FeedEvents    []FeedEvent       `ant:"-"`
 	Notifications []Notification    `ant:"-"`
-	Clinic        Clinic            `ant:"-"`
-	User          User              `ant:"-"`
-	Patient       Patient           `ant:"-"`
-	Duration      int               `form:"duration"`
-	Price         int               `form:"-"`
+	Clinic        *Clinic
+	User          *User
+	Patient       *Patient
+	Duration      int `form:"duration"`
+	Price         int `form:"-"`
 	BookedYear    int
 	BookedMonth   int
 	BookedDay     int
@@ -83,6 +84,47 @@ type Appointment struct {
 
 // Appointments is the field probe of Appointment: its field addresses name the columns of Appointment.
 var Appointments = ant.Fields[Appointment]()
+
+// NewAppointment returns an appointment with a blank patient, clinic and user.
+func NewAppointment() Appointment {
+	appointment := Appointment{}
+	appointment.fillRelations()
+
+	return appointment
+}
+
+// WithPatientAndClinic loads the patient and clinic of each appointment, deleted
+// ones included. It does not read its receiver; call it on any Appointment, such
+// as the probe from ant.Fields.
+func (Appointment) WithPatientAndClinic() func(*ant.Query[Appointment]) *ant.Query[Appointment] {
+	return func(q *ant.Query[Appointment]) *ant.Query[Appointment] {
+		a := Appointments
+
+		return q.
+			IncludeOne(&a.Patient, func(q *ant.Query[Patient]) *ant.Query[Patient] { return q.WithDeleted() }).
+			IncludeOne(&a.Clinic, func(q *ant.Query[Clinic]) *ant.Query[Clinic] { return q.WithDeleted() })
+	}
+}
+
+// AfterInclude sets each relation the query did not load, or did not find, to a
+// blank value. Ant calls it on every appointment a query returns.
+func (a *Appointment) AfterInclude(context.Context) error {
+	a.fillRelations()
+
+	return nil
+}
+
+func (a *Appointment) fillRelations() {
+	if a.Patient == nil {
+		a.Patient = &Patient{}
+	}
+	if a.Clinic == nil {
+		a.Clinic = &Clinic{}
+	}
+	if a.User == nil {
+		a.User = &User{}
+	}
+}
 
 func (a *Appointment) PriceInputValue() string {
 	return amount.InputValue(a.Price)

@@ -282,7 +282,7 @@ func ensureBaselinePatients(ctx context.Context, db *database.Database, owner mo
 		found, err := db.Patients.Where(ant.Eq(&p.ExtID, desired.ExtID)).First(ctx)
 		if errors.Is(err, ant.ErrNotFound) {
 			desired.UID = models.NewUID()
-			if err := db.Patients.Insert(ctx, &desired); err != nil {
+			if err := db.Patients.InsertOnly(ctx, &desired); err != nil {
 				return nil, 0, fmt.Errorf("create baseline patient %s: %w", desired.ExtID, err)
 			}
 			patients = append(patients, desired)
@@ -349,7 +349,7 @@ func ensureBaselineAppointments(ctx context.Context, db *database.Database, owne
 				Summary:   summary,
 				Token:     fmt.Sprintf("seed-baseline-token-%d", i+1),
 			}
-			if err := db.Appointments.Insert(ctx, &candidate); err != nil {
+			if err := db.Appointments.InsertOnly(ctx, &candidate); err != nil {
 				return 0, fmt.Errorf("create baseline appointment %s: %w", extID, err)
 			}
 			created++
@@ -388,6 +388,7 @@ func seedFeedEvents(ctx context.Context, db *database.Database, owner models.Use
 
 	rows, err := db.Appointments.
 		Where(ant.Eq(&a.UserID, owner.ID)).
+		Scope(a.WithPatientAndClinic()).
 		OrderByDesc(&a.CreatedAt).
 		Limit(20).
 		All(ctx)
@@ -397,19 +398,6 @@ func seedFeedEvents(ctx context.Context, db *database.Database, owner models.Use
 
 	if len(rows) == 0 {
 		return 0, nil
-	}
-
-	patientIDs := make([]uint, 0, len(rows))
-	for _, row := range rows {
-		patientIDs = append(patientIDs, row.PatientID)
-	}
-	patientRows, err := db.Patients.Where(ant.In(&models.Patients.ID, patientIDs...)).All(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("fetch patients for feed events: %w", err)
-	}
-	patientsByID := make(map[uint]models.Patient, len(patientRows))
-	for _, patient := range patientRows {
-		patientsByID[patient.ID] = *patient
 	}
 
 	actions := []models.EventAction{
@@ -424,7 +412,6 @@ func seedFeedEvents(ctx context.Context, db *database.Database, owner models.Use
 	created := 0
 	for i, row := range rows {
 		apnt := *row
-		apnt.Patient = patientsByID[apnt.PatientID]
 		eventCount := 1 + (i % 3)
 		for j := 0; j < eventCount && j < len(actions); j++ {
 			action := actions[j]

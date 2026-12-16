@@ -6,7 +6,6 @@ import (
 	"encoding/gob"
 	"errors"
 	"fmt"
-	"slices"
 	"time"
 
 	"miconsul/internal/lib/libtime"
@@ -58,7 +57,7 @@ func (s service) FindAppointmentsBy(ctx context.Context, userID uint, timeframe 
 	a := models.Appointments
 	rows, err := s.DB.Appointments.
 		Where(ant.Eq(&a.UserID, userID)).
-		Scope(a.BookedIn(timeframe), a.WithStatus(statuses...)).
+		Scope(a.BookedIn(timeframe), a.WithStatus(statuses...), a.WithPatientAndClinic()).
 		OrderByDesc(&a.BookedAt).
 		Limit(10).
 		All(ctx)
@@ -69,10 +68,6 @@ func (s service) FindAppointmentsBy(ctx context.Context, userID uint, timeframe 
 	appointments := make([]models.Appointment, 0, len(rows))
 	for _, row := range rows {
 		appointments = append(appointments, *row)
-	}
-
-	if err := s.findAppointmentRelations(ctx, appointments); err != nil {
-		return appointments, fmt.Errorf("load dashboard appointment relations: %w", err)
 	}
 
 	return appointments, nil
@@ -291,49 +286,4 @@ func sumRevenue(ctx context.Context, done *ant.Query[models.Appointment], start,
 	}
 
 	return total, nil
-}
-
-// findAppointmentRelations sets the patient and clinic of each appointment.
-// A patient or clinic that was deleted leaves its zero value.
-func (s service) findAppointmentRelations(ctx context.Context, appointments []models.Appointment) error {
-	if len(appointments) == 0 {
-		return nil
-	}
-
-	patientIDs := make([]uint, 0, len(appointments))
-	clinicIDs := make([]uint, 0, len(appointments))
-	for _, appointment := range appointments {
-		patientIDs = append(patientIDs, appointment.PatientID)
-		clinicIDs = append(clinicIDs, appointment.ClinicID)
-	}
-	slices.Sort(patientIDs)
-	slices.Sort(clinicIDs)
-	patientIDs = slices.Compact(patientIDs)
-	clinicIDs = slices.Compact(clinicIDs)
-
-	patients, err := s.DB.Patients.Where(ant.In(&models.Patients.ID, patientIDs...)).All(ctx)
-	if err != nil {
-		return fmt.Errorf("find patients: %w", err)
-	}
-
-	clinics, err := s.DB.Clinics.Where(ant.In(&models.Clinics.ID, clinicIDs...)).All(ctx)
-	if err != nil {
-		return fmt.Errorf("find clinics: %w", err)
-	}
-
-	patientsByID := make(map[uint]models.Patient, len(patients))
-	for _, patient := range patients {
-		patientsByID[patient.ID] = *patient
-	}
-	clinicsByID := make(map[uint]models.Clinic, len(clinics))
-	for _, clinic := range clinics {
-		clinicsByID[clinic.ID] = *clinic
-	}
-
-	for i := range appointments {
-		appointments[i].Patient = patientsByID[appointments[i].PatientID]
-		appointments[i].Clinic = clinicsByID[appointments[i].ClinicID]
-	}
-
-	return nil
 }

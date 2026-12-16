@@ -548,7 +548,7 @@ func TestCmpFlashAlert(t *testing.T) {
 
 func TestAppointmentStartEndSessionPostsComplete(t *testing.T) {
 	runViewCtx(t, "/ctx", func(fc fiber.Ctx) {
-		appointment := models.Appointment{UID: "apnt_1"}
+		appointment := models.Appointment{UID: "apnt_1", Patient: &models.Patient{}}
 
 		var html strings.Builder
 		if err := AppointmentStartSection(NewCtx(fc), appointment).Render(fc.Context(), &html); err != nil {

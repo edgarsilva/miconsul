@@ -408,11 +408,11 @@ func TestFindAppointmentsBy(t *testing.T) {
 	if row := rows[confirmed.ID]; row.Patient.Name != "Alma" || row.Clinic.Name != "North" {
 		t.Errorf("patient %q and clinic %q, want Alma and North", row.Patient.Name, row.Clinic.Name)
 	}
-	if row := rows[deletedPatient.ID]; row.Patient.ID != 0 || row.Clinic.Name != "North" {
-		t.Errorf("deleted patient loaded as %+v, want the zero patient", row.Patient)
+	if row := rows[deletedPatient.ID]; row.Patient.Name != "Bruno" || row.Clinic.Name != "North" {
+		t.Errorf("patient %q and clinic %q, want the deleted Bruno and North", row.Patient.Name, row.Clinic.Name)
 	}
-	if row := rows[deletedClinic.ID]; row.Clinic.ID != 0 || row.Patient.Name != "Alma" {
-		t.Errorf("deleted clinic loaded as %+v, want the zero clinic", row.Clinic)
+	if row := rows[deletedClinic.ID]; row.Clinic.Name != "Closed" || row.Patient.Name != "Alma" {
+		t.Errorf("clinic %q and patient %q, want the deleted Closed and Alma", row.Clinic.Name, row.Patient.Name)
 	}
 
 	got, err = svc.FindAppointmentsBy(t.Context(), 1, libtime.TimeframeMonth, []models.AppointmentStatus{models.AppointmentPending})

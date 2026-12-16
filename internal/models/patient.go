@@ -26,8 +26,8 @@ type Patient struct {
 	Notes             string        `form:"notes"`
 	DeletedAt         ant.DeletedAt `form:"-"`
 	User              User          `ant:"-"`
-	Appointments      []Appointment `ant:"-"`
-	Age               int           `form:"age"`
+	Appointments      []Appointment
+	Age               int `form:"age"`
 	NotificationFlags
 }
 

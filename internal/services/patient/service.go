@@ -140,7 +140,7 @@ func (s service) CreatePatient(ctx context.Context, patient *models.Patient) err
 	}
 
 	patient.UID = models.NewUID()
-	err = s.DB.Patients.Insert(ctx, patient)
+	err = s.DB.Patients.InsertOnly(ctx, patient)
 	if err != nil {
 		return fmt.Errorf("create patient: %w", err)
 	}

@@ -13,8 +13,8 @@ import (
 func TestAppointmentRescheduledEmailRenders(t *testing.T) {
 	appointment := models.Appointment{
 		BookedAt: time.Date(2026, 12, 1, 16, 30, 0, 0, time.UTC),
-		Patient:  models.Patient{Name: "Ana Perez"},
-		Clinic:   models.Clinic{Name: "Clinica Centro", Line1: "Calle 1", City: "CDMX", State: "CDMX"},
+		Patient:  &models.Patient{Name: "Ana Perez"},
+		Clinic:   &models.Clinic{Name: "Clinica Centro", Line1: "Calle 1", City: "CDMX", State: "CDMX"},
 	}
 
 	for _, locale := range []string{string(preferences.DefaultLocale), "en-US"} {

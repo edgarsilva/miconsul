@@ -24,7 +24,7 @@ func TestSendReminderAlertExecutesWorkerPath(t *testing.T) {
 		PatientID: patient.ID,
 		BookedAt:  time.Now().Add(time.Hour),
 		Token:     "tok_reminder",
-		Patient:   patient,
+		Patient:   &patient,
 	}
 	if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
@@ -80,7 +80,7 @@ func TestHandleBookedAlertJobSkipsWhenAlreadySent(t *testing.T) {
 		PatientID: patient.ID,
 		BookedAt:  time.Now().Add(time.Hour),
 		Token:     "tok_booked",
-		Patient:   patient,
+		Patient:   &patient,
 	}
 	if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
@@ -113,7 +113,7 @@ func TestAppendNotificationPersistsPrimaryKeyNotifiableID(t *testing.T) {
 		PatientID: patient.ID,
 		BookedAt:  time.Now().Add(time.Hour),
 		Token:     "tok_uid_persist",
-		Patient:   patient,
+		Patient:   &patient,
 	}
 	if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
@@ -153,7 +153,7 @@ func TestNotificationSentAnyMediumUsesPrimaryKeyNotifiableID(t *testing.T) {
 		PatientID: patient.ID,
 		BookedAt:  time.Now().Add(time.Hour),
 		Token:     "tok_legacy_numeric",
-		Patient:   patient,
+		Patient:   &patient,
 	}
 	if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
@@ -262,6 +262,32 @@ func TestAlertJobsSendNothingForCanceledAppointments(t *testing.T) {
 	}
 	if attempts := runJobs(t, models.AppointmentCanceled); attempts != 0 {
 		t.Fatalf("expected no send attempts for a canceled appointment, got %d", attempts)
+	}
+}
+
+func TestAlertJobsSendNothingToADeletedPatient(t *testing.T) {
+	svc, user, clinic, patient := newAppointmentServiceForTests(t)
+	enableEmailNotifications(t, svc, &patient)
+
+	apnt := seedAppointment(t, svc, user, clinic, patient, "tok_deleted_patient_jobs", time.Now().Add(time.Hour))
+	execSQL(t, svc, "UPDATE appointments SET enable_notifications = 1, via_email = 1 WHERE id = ?", apnt.ID)
+	execSQL(t, svc, "UPDATE patients SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", patient.ID)
+
+	payload, err := json.Marshal(JobPayload{AppointmentID: apnt.UID})
+	if err != nil {
+		t.Fatalf("marshal payload: %v", err)
+	}
+	for name, handle := range map[string]func(context.Context, jobs.Job) error{
+		"reminder":    svc.handleReminderJob,
+		"booked":      svc.handleBookedAlertJob,
+		"rescheduled": svc.handleRescheduledAlertJob,
+	} {
+		if err := handle(t.Context(), jobs.Job{Payload: payload}); err != nil {
+			t.Errorf("%s job: %v", name, err)
+		}
+	}
+	if attempts := countNotifications(t, svc, apnt, ""); attempts != 0 {
+		t.Fatalf("send attempts = %d, want none for a deleted patient", attempts)
 	}
 }
 

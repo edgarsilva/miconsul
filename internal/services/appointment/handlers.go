@@ -83,7 +83,7 @@ func (s *service) HandleIndexSearch(c fiber.Ctx) error {
 // HandleNewPage renders the new appointment page.
 // GET: /appointments/new
 func (s *service) HandleNewPage(c fiber.Ctx) error {
-	return s.renderFormPage(c, models.Appointment{})
+	return s.renderFormPage(c, models.NewAppointment())
 }
 
 // HandleEditPage renders the appointment edit page.
@@ -134,7 +134,7 @@ func (s *service) HandleOpenPage(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/appointments", "Failed to load appointment patient", view.LevelError)
 	}
 
-	appointment.Patient = patient
+	appointment.Patient = &patient
 
 	vc := view.NewCtx(c)
 	return view.Render(c, view.AppointmentStartPage(vc, appointment))
@@ -592,28 +592,23 @@ func (s *service) HandleSearchPatients(c fiber.Ctx) error {
 
 func (s *service) PatientForStartPage(ctx context.Context, userID, patientID uint) (models.Patient, error) {
 	p := models.Patients
-	row, err := s.DB.Patients.
+	a := models.Appointments
+	lastDone := func(q *ant.Query[models.Appointment]) *ant.Query[models.Appointment] {
+		return q.
+			Where(ant.Eq(&a.UserID, userID), ant.Eq(&a.Status, models.AppointmentDone)).
+			OrderByDesc(&a.BookedAt).
+			Limit(1)
+	}
+
+	patient, err := s.DB.Patients.
 		Where(ant.Eq(&p.ID, patientID), ant.Eq(&p.UserID, userID)).
+		Include(&p.Appointments, lastDone).
 		First(ctx)
 	if err != nil {
 		return models.Patient{}, fmt.Errorf("take patient: %w", err)
 	}
-	patient := *row
 
-	a := models.Appointments
-	appointments, err := s.DB.Appointments.
-		Where(ant.Eq(&a.UserID, userID), ant.Eq(&a.PatientID, patientID), ant.Eq(&a.Status, models.AppointmentDone)).
-		OrderByDesc(&a.BookedAt).
-		Limit(1).
-		All(ctx)
-	if err != nil {
-		return models.Patient{}, fmt.Errorf("find last done appointment: %w", err)
-	}
-	for _, appointment := range appointments {
-		patient.Appointments = append(patient.Appointments, *appointment)
-	}
-
-	return patient, nil
+	return *patient, nil
 }
 
 // renderPatientLinkError renders the not-found page for a wrong, blank or
@@ -676,8 +671,8 @@ func (s *service) renderFormPage(c fiber.Ctx, appointment models.Appointment) er
 		return s.RedirectWithToast(c, "/appointments", "Failed to load patients", view.LevelError)
 	}
 
-	clinics = ensureClinicListed(clinics, appointment.Clinic)
-	patients = ensurePatientListed(patients, appointment.Patient)
+	clinics = ensureClinicListed(clinics, *appointment.Clinic)
+	patients = ensurePatientListed(patients, *appointment.Patient)
 	vc := view.NewCtx(c)
 
 	return view.Render(c, view.AppointmentFormPage(vc, appointment, patients, clinics))
