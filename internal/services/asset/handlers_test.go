@@ -91,8 +91,10 @@ func TestHandleShow(t *testing.T) {
 		{"an object without a row is not served", alice, "/assets/users/a1_preview", http.StatusNotFound},
 		{"a row without its object is not found", alice, "/assets/clinics/c2.png", http.StatusNotFound},
 		{"empty key is not found", alice, "/assets/", http.StatusNotFound},
-		{"the owner of a deleted clinic no longer sees its picture", alice, "/assets/clinics/gonec.png", http.StatusNotFound},
-		{"the owner of a deleted patient no longer sees its picture", alice, "/assets/patients/gonep.png", http.StatusNotFound},
+		{"the owner of a deleted clinic still sees its picture", alice, "/assets/clinics/gonec.png", http.StatusOK},
+		{"another user does not see a deleted clinic's picture", bob, "/assets/clinics/gonec.png", http.StatusNotFound},
+		{"the owner of a deleted patient still sees its picture", alice, "/assets/patients/gonep.png", http.StatusOK},
+		{"another user does not see a deleted patient's picture", bob, "/assets/patients/gonep.png", http.StatusNotFound},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -35,8 +35,8 @@ func (s service) TakeAssetByKey(ctx context.Context, key string) (models.Asset, 
 }
 
 // CanViewAsset reports whether user may see the asset: a clinic or patient
-// picture belongs to the signed-in owner of that record, and an avatar to its
-// user or to an admin.
+// picture belongs to the signed-in owner of that record, deleted or not, and an
+// avatar to its user or to an admin.
 func (s service) CanViewAsset(ctx context.Context, user models.User, asset models.Asset) (bool, error) {
 	var count int64
 	var err error
@@ -44,12 +44,12 @@ func (s service) CanViewAsset(ctx context.Context, user models.User, asset model
 	switch asset.OwnerType {
 	case models.AssetOwnerClinic:
 		c := models.Clinics
-		count, err = s.DB.Clinics.
+		count, err = s.DB.Clinics.WithDeleted().
 			Where(ant.Eq(&c.ID, asset.OwnerID), ant.Eq(&c.UserID, user.ID)).
 			Count(ctx)
 	case models.AssetOwnerPatient:
 		p := models.Patients
-		count, err = s.DB.Patients.
+		count, err = s.DB.Patients.WithDeleted().
 			Where(ant.Eq(&p.ID, asset.OwnerID), ant.Eq(&p.UserID, user.ID)).
 			Count(ctx)
 	case models.AssetOwnerUser:

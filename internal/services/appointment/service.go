@@ -487,13 +487,15 @@ func (s *service) FindAppointmentsBy(ctx context.Context, userID uint, f appoint
 	return appointments, nil
 }
 
+// findPatientIDsBySearchTerm returns the ids of the user's patients that match
+// searchTerm, deleted ones included.
 func (s *service) findPatientIDsBySearchTerm(ctx context.Context, userID uint, searchTerm string) ([]uint, error) {
 	if searchTerm == "" {
 		return []uint{}, nil
 	}
 
 	p := models.Patients
-	query := s.DB.Patients.Where(ant.Eq(&p.UserID, userID)).Limit(50)
+	query := s.DB.Patients.WithDeleted().Where(ant.Eq(&p.UserID, userID)).Limit(50)
 	rows, err := p.SearchByTerm(query, searchTerm).All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("find patient ids by search: %w", err)
@@ -507,13 +509,15 @@ func (s *service) findPatientIDsBySearchTerm(ctx context.Context, userID uint, s
 	return ids, nil
 }
 
+// findClinicIDsBySearchTerm returns the ids of the user's clinics that match
+// searchTerm, deleted ones included.
 func (s *service) findClinicIDsBySearchTerm(ctx context.Context, userID uint, searchTerm string) ([]uint, error) {
 	if searchTerm == "" {
 		return []uint{}, nil
 	}
 
 	c := models.Clinics
-	query := s.DB.Clinics.Where(ant.Eq(&c.UserID, userID)).Limit(50)
+	query := s.DB.Clinics.WithDeleted().Where(ant.Eq(&c.UserID, userID)).Limit(50)
 	rows, err := c.SearchByTerm(query, searchTerm).All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("find clinic ids by search: %w", err)
