@@ -2,6 +2,8 @@ package patient
 
 import (
 	"mime/multipart"
+	"strconv"
+	"strings"
 
 	"miconsul/internal/lib/picture"
 	"miconsul/internal/models"
@@ -11,7 +13,7 @@ type patientUpsertInput struct {
 	Name              string `form:"name"`
 	Email             string `form:"email"`
 	Phone             string `form:"phone"`
-	Age               int    `form:"age"`
+	Age               string `form:"age"`
 	Ocupation         string `form:"ocupation"`
 	FamilyHistory     string `form:"familyHistory"`
 	MedicalBackground string `form:"medicalBackground"`
@@ -38,6 +40,17 @@ func (in patientUpsertInput) hasUnsupportedProfilePic() bool {
 	return in.ProfilePic != nil && !picture.Supported(in.ProfilePic.Filename)
 }
 
+// age returns the age in years, or -1, which the model rejects, when the value is
+// empty or not a number.
+func (in patientUpsertInput) age() int {
+	age, err := strconv.Atoi(strings.TrimSpace(in.Age))
+	if err != nil {
+		return -1
+	}
+
+	return age
+}
+
 func (in patientUpsertInput) toPatient(id uint, uid string, userID uint) models.Patient {
 	return models.Patient{
 		ID:                id,
@@ -46,7 +59,7 @@ func (in patientUpsertInput) toPatient(id uint, uid string, userID uint) models.
 		Name:              in.Name,
 		Email:             in.Email,
 		Phone:             in.Phone,
-		Age:               in.Age,
+		Age:               in.age(),
 		Ocupation:         in.Ocupation,
 		FamilyHistory:     in.FamilyHistory,
 		MedicalBackground: in.MedicalBackground,

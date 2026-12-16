@@ -34,8 +34,9 @@ func New(t testing.TB) *database.Database {
 	return db
 }
 
-// Insert stores rows through table, giving each row without one a generated UID,
-// and fails the test when the insert fails.
+// Insert stores rows through table as they are, without running the rules of the
+// model. It gives each row without a UID a generated one, and fails the test when
+// the insert fails.
 func Insert[T any](t testing.TB, table *ant.Table[T], rows ...*T) {
 	t.Helper()
 
@@ -46,7 +47,7 @@ func Insert[T any](t testing.TB, table *ant.Table[T], rows ...*T) {
 		}
 	}
 
-	if err := table.Insert(t.Context(), rows...); err != nil {
+	if err := table.Insert(ant.WithoutHooks(t.Context()), rows...); err != nil {
 		t.Fatalf("insert %T: %v", rows, err)
 	}
 }

@@ -7,7 +7,7 @@ func TestPatientUpsertInputToPatient(t *testing.T) {
 		Name:                "Patient",
 		Email:               "patient@example.com",
 		Phone:               "+999",
-		Age:                 30,
+		Age:                 "30",
 		Ocupation:           "Engineer",
 		FamilyHistory:       "none",
 		MedicalBackground:   "none",

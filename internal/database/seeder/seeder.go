@@ -25,6 +25,8 @@ const (
 	seedOwnerPassword = "SeedOwner123!"
 
 	baselineClinicExtID = "seed-baseline-clinic-main"
+	baselinePrice       = 500_00
+	baselineDuration    = 45
 
 	seedBatchSize = 200
 )
@@ -208,6 +210,7 @@ func ensureBaselineClinic(ctx context.Context, db *database.Database, owner mode
 			Name:       "Seed Family Clinic",
 			Email:      "clinic-main@seed.local",
 			Phone:      "+52-55-1111-2222",
+			Price:      baselinePrice,
 			ProfilePic: avatar.DicebearShapeAvatarURL(baselineClinicExtID),
 			City:       "Monterrey", State: "NL", Country: "MX",
 		}
@@ -226,6 +229,7 @@ func ensureBaselineClinic(ctx context.Context, db *database.Database, owner mode
 		ant.Set(&c.Name, "Seed Family Clinic"),
 		ant.Set(&c.Email, "clinic-main@seed.local"),
 		ant.Set(&c.Phone, "+52-55-1111-2222"),
+		ant.Set(&c.Price, baselinePrice),
 		ant.Set(&c.ProfilePic, avatar.DicebearShapeAvatarURL(baselineClinicExtID)),
 		ant.Set(&c.City, "Monterrey"),
 		ant.Set(&c.State, "NL"),
@@ -344,6 +348,8 @@ func ensureBaselineAppointments(ctx context.Context, db *database.Database, owne
 				ClinicID:  clinic.ID,
 				PatientID: patient.ID,
 				BookedAt:  booked,
+				Duration:  baselineDuration,
+				Price:     baselinePrice,
 				Timezone:  models.DefaultTimezone,
 				Status:    models.AppointmentConfirmed,
 				Summary:   summary,
@@ -364,6 +370,8 @@ func ensureBaselineAppointments(ctx context.Context, db *database.Database, owne
 			ant.Set(&a.ClinicID, clinic.ID),
 			ant.Set(&a.PatientID, patient.ID),
 			ant.Set(&a.BookedAt, booked),
+			ant.Set(&a.Duration, baselineDuration),
+			ant.Set(&a.Price, baselinePrice),
 			ant.Set(&a.Timezone, models.DefaultTimezone),
 			ant.Set(&a.Status, models.AppointmentConfirmed),
 			ant.Set(&a.Summary, summary),

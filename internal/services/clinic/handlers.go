@@ -77,6 +77,10 @@ func (s *service) HandleCreate(c fiber.Ctx) error {
 	}
 
 	err = s.CreateClinic(c.Context(), &clinic)
+	if message := models.ValidationMessage(err); message != "" {
+		clinic.SetFieldErrors(err)
+		return s.respondWithClinicToast(c, clinic, message, view.LevelWarning)
+	}
 	if err != nil {
 		clinic.UID = ""
 		return s.respondWithClinicToast(c, clinic, "Failed to create clinic", view.LevelError)
@@ -126,9 +130,9 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 	}
 
 	err = s.UpdateClinicByID(c.Context(), cu.ID, clinicID, clinic)
-	if errors.Is(err, ErrInvalidClinic) {
-		clinic.SetFieldError("name", "Name can't be blank")
-		return s.respondWithClinicToast(c, clinic, "Clinic name can't be blank", view.LevelWarning)
+	if message := models.ValidationMessage(err); message != "" {
+		clinic.SetFieldErrors(err)
+		return s.respondWithClinicToast(c, clinic, message, view.LevelWarning)
 	}
 	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/clinics", "Clinic does not exist", view.LevelWarning)

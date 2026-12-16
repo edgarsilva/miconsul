@@ -18,11 +18,8 @@ type service struct {
 	*server.Server
 }
 
-var (
-	ErrIDRequired = errors.New("id is required")
-	// ErrInvalidPatient is returned when an update leaves a required field blank.
-	ErrInvalidPatient = errors.New("patient is invalid")
-)
+// ErrIDRequired means a call got a blank id.
+var ErrIDRequired = errors.New("id is required")
 
 var e164Pattern = regexp.MustCompile(`^\+[1-9]\d{7,14}$`)
 
@@ -132,12 +129,6 @@ func (s service) CreatePatient(ctx context.Context, patient *models.Patient) err
 	if err != nil {
 		return err
 	}
-	if patient.UserID == 0 {
-		return fmt.Errorf("%w: user is required", ErrInvalidPatient)
-	}
-	if err := patient.IsValid(); err != nil {
-		return fmt.Errorf("%w: %w", ErrInvalidPatient, err)
-	}
 
 	err = s.DB.Patients.Insert(ctx, patient)
 	if err != nil {
@@ -147,38 +138,33 @@ func (s service) CreatePatient(ctx context.Context, patient *models.Patient) err
 	return nil
 }
 
-// UpdatePatientByID writes the patient form's columns, so cleared fields save as
-// empty. A blank required field returns ErrInvalidPatient and saves nothing.
+// UpdatePatientByID saves the patient form's fields on the user's patient, so cleared
+// fields save as empty. A field that breaks a rule of the model returns an
+// *ant.ValidationError and saves nothing.
 func (s service) UpdatePatientByID(ctx context.Context, userID uint, patientID string, patient models.Patient) error {
 	patientID = strings.TrimSpace(patientID)
 	if patientID == "" {
 		return ErrIDRequired
 	}
+
 	err := normalizePatient(&patient)
 	if err != nil {
 		return err
 	}
-	if err := patient.IsValid(); err != nil {
-		return fmt.Errorf("%w: %w", ErrInvalidPatient, err)
+
+	session := ant.Session(s.DB.AppDB)
+	p := models.Patients
+	stored, err := session.Patients.
+		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID)).
+		First(ctx)
+	if err != nil {
+		return fmt.Errorf("take patient: %w", err)
 	}
 
-	p := models.Patients
-	rowsAffected, err := s.DB.Patients.
-		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID)).
-		Update(ctx, patientFormAssignments(patient)...)
+	setPatientFormFields(stored, patient)
+	err = session.SaveChanges(ctx)
 	if err != nil {
 		return fmt.Errorf("update patient: %w", err)
-	}
-	if rowsAffected == 1 {
-		return nil
-	}
-
-	exists, err := s.existsPatientByUIDAndUserID(ctx, userID, patientID)
-	if err != nil {
-		return err
-	}
-	if !exists {
-		return ant.ErrNotFound
 	}
 
 	return nil
@@ -252,31 +238,27 @@ func (s service) existsPatientByUIDAndUserID(ctx context.Context, userID uint, p
 	return exists, nil
 }
 
-// patientFormAssignments returns the columns the patient form writes, zero
-// values included.
-func patientFormAssignments(patient models.Patient) []ant.Assignment {
-	p := models.Patients
-
-	return []ant.Assignment{
-		ant.Set(&p.Name, patient.Name),
-		ant.Set(&p.Email, patient.Email),
-		ant.Set(&p.Phone, patient.Phone),
-		ant.Set(&p.Age, patient.Age),
-		ant.Set(&p.Ocupation, patient.Ocupation),
-		ant.Set(&p.FamilyHistory, patient.FamilyHistory),
-		ant.Set(&p.MedicalBackground, patient.MedicalBackground),
-		ant.Set(&p.Notes, patient.Notes),
-		ant.Set(&p.Line1, patient.Line1),
-		ant.Set(&p.City, patient.City),
-		ant.Set(&p.State, patient.State),
-		ant.Set(&p.Country, patient.Country),
-		ant.Set(&p.Zip, patient.Zip),
-		ant.Set(&p.EnableNotifications, patient.EnableNotifications),
-		ant.Set(&p.ViaEmail, patient.ViaEmail),
-		ant.Set(&p.ViaWhatsapp, patient.ViaWhatsapp),
-		ant.Set(&p.ViaTelegram, patient.ViaTelegram),
-		ant.Set(&p.ViaMessenger, patient.ViaMessenger),
-	}
+// setPatientFormFields copies the fields the patient form edits from form to stored,
+// empty ones included.
+func setPatientFormFields(stored *models.Patient, form models.Patient) {
+	stored.Name = form.Name
+	stored.Email = form.Email
+	stored.Phone = form.Phone
+	stored.Age = form.Age
+	stored.Ocupation = form.Ocupation
+	stored.FamilyHistory = form.FamilyHistory
+	stored.MedicalBackground = form.MedicalBackground
+	stored.Notes = form.Notes
+	stored.Line1 = form.Line1
+	stored.City = form.City
+	stored.State = form.State
+	stored.Country = form.Country
+	stored.Zip = form.Zip
+	stored.EnableNotifications = form.EnableNotifications
+	stored.ViaEmail = form.ViaEmail
+	stored.ViaWhatsapp = form.ViaWhatsapp
+	stored.ViaTelegram = form.ViaTelegram
+	stored.ViaMessenger = form.ViaMessenger
 }
 
 func normalizePatient(patient *models.Patient) error {
@@ -287,16 +269,6 @@ func normalizePatient(patient *models.Patient) error {
 	patient.Name = strings.TrimSpace(patient.Name)
 	patient.Email = strings.ToLower(strings.TrimSpace(patient.Email))
 	patient.Phone = normalizePatientPhone(strings.TrimSpace(patient.Phone))
-
-	if len(patient.Name) > 120 {
-		return errors.New("name exceeds max length")
-	}
-	if len(patient.Email) > 254 {
-		return errors.New("email exceeds max length")
-	}
-	if len(patient.Phone) > 40 {
-		return errors.New("phone exceeds max length")
-	}
 
 	return nil
 }

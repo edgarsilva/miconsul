@@ -2,7 +2,6 @@ package clinic
 
 import (
 	"bytes"
-	"errors"
 	"html"
 	"io"
 	"mime/multipart"
@@ -17,6 +16,7 @@ import (
 	"miconsul/internal/models"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/skudra-go/ant"
 )
 
 func TestHandleUpdateSavesClearedFields(t *testing.T) {
@@ -24,6 +24,8 @@ func TestHandleUpdateSavesClearedFields(t *testing.T) {
 
 	var full clinicUpsertInput
 	fillFields(&full)
+	full.Name = "Original"
+	full.Email = "clinic@example.com"
 	filled := full.toClinic(0, "", user.ID)
 
 	notInForm := []string{"Line2", "Messenger"}
@@ -46,7 +48,7 @@ func TestHandleUpdateSavesClearedFields(t *testing.T) {
 		return svc.HandleUpdate(c)
 	})
 
-	requiredFieldsOnly := url.Values{"name": {"Renamed"}, "price": {"0"}}
+	requiredFieldsOnly := url.Values{"name": {"Renamed"}, "email": {"clinic@example.com"}, "phone": {"1"}, "price": {"1"}}
 	req := httptest.NewRequest(http.MethodPatch, "/clinics/"+seed.UID, strings.NewReader(requiredFieldsOnly.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("HX-Request", "true")
@@ -67,7 +69,7 @@ func TestHandleUpdateSavesClearedFields(t *testing.T) {
 	if err != nil {
 		t.Fatalf("reload clinic: %v", err)
 	}
-	assertFieldsCleared(t, filled, saved, "UserID", "Name")
+	assertFieldsCleared(t, filled, saved, "UserID", "Name", "Email", "Phone", "Price")
 	for _, name := range notInForm {
 		if got := reflect.ValueOf(saved).FieldByName(name).String(); got != "kept" {
 			t.Errorf("%s = %q, want it kept because the form does not render it", name, got)
@@ -116,14 +118,14 @@ func assertFieldsCleared(t *testing.T, filled, got any, skip ...string) {
 
 func TestHandleUpdateRejectsBlankName(t *testing.T) {
 	svc, user := newClinicServiceForTests(t)
-	seed := clinicUpsertInput{Name: "Original"}.toClinic(0, "", user.ID)
+	seed := clinicUpsertInput{Name: "Original", Email: "clinic@example.com", Phone: "555", Price: "500"}.toClinic(0, "", user.ID)
 	if err := svc.CreateClinic(t.Context(), &seed); err != nil {
 		t.Fatalf("seed clinic: %v", err)
 	}
 
-	err := svc.UpdateClinicByID(t.Context(), user.ID, seed.UID, models.Clinic{Name: "  "})
-	if !errors.Is(err, ErrInvalidClinic) {
-		t.Fatalf("expected ErrInvalidClinic, got %v", err)
+	err := svc.UpdateClinicByID(t.Context(), user.ID, seed.UID, models.Clinic{Name: "  ", Email: "clinic@example.com", Phone: "555", Price: 50000})
+	if ant.KindOf(err) != ant.KindInvalid {
+		t.Fatalf("expected a failed rule, got %v", err)
 	}
 
 	saved, err := svc.TakeClinicByUIDAndUserID(t.Context(), user.ID, seed.UID)
@@ -139,7 +141,7 @@ func TestHandleUpdateRejectsBlankName(t *testing.T) {
 		c.Locals("current_user", user)
 		return svc.HandleUpdate(c)
 	})
-	req := httptest.NewRequest(http.MethodPatch, "/clinics/"+seed.UID, strings.NewReader(url.Values{"name": {""}, "phone": {"555-0100"}}.Encode()))
+	req := httptest.NewRequest(http.MethodPatch, "/clinics/"+seed.UID, strings.NewReader(url.Values{"name": {""}, "email": {"clinic@example.com"}, "phone": {"555-0100"}, "price": {"0"}}.Encode()))
 	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 	req.Header.Set("HX-Request", "true")
 	resp, err := app.Test(req)
@@ -151,8 +153,13 @@ func TestHandleUpdateRejectsBlankName(t *testing.T) {
 	}
 	raw, _ := io.ReadAll(resp.Body)
 	body := html.UnescapeString(string(raw))
-	if !strings.Contains(body, "Clinic name can't be blank") {
-		t.Fatalf("body has no blank-name toast")
+	if !strings.Contains(body, "Name is required. Price must be from 1 to 100000") {
+		t.Fatalf("body has no toast that names the failed fields")
+	}
+	for _, want := range []string{`<span class="text-error">Name is required</span>`, `<span class="text-error">Price must be from 1 to 100000</span>`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("form lacks %s", want)
+		}
 	}
 	if !strings.Contains(body, `value="555-0100"`) {
 		t.Fatalf("body lost the submitted phone")
@@ -166,7 +173,7 @@ func TestHandleUpdateRejectsAnUnsupportedPicture(t *testing.T) {
 	svc, user := newClinicServiceForTests(t)
 	useDiskStore(t, svc, t.TempDir())
 
-	seed := models.Clinic{UserID: user.ID, Name: "Seed", Phone: "111"}
+	seed := models.Clinic{UserID: user.ID, Name: "Seed", Phone: "111", Email: "clinic@example.com", Price: 50000}
 	if err := svc.CreateClinic(t.Context(), &seed); err != nil {
 		t.Fatalf("seed clinic: %v", err)
 	}

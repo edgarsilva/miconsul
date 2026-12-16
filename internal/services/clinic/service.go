@@ -16,11 +16,8 @@ type service struct {
 	*server.Server
 }
 
-var (
-	ErrIDRequired = errors.New("id is required")
-	// ErrInvalidClinic is returned when an update leaves a required field blank.
-	ErrInvalidClinic = errors.New("clinic is invalid")
-)
+// ErrIDRequired means a call got a blank id.
+var ErrIDRequired = errors.New("id is required")
 
 func NewService(s *server.Server) (service, error) {
 	if s == nil {
@@ -82,12 +79,6 @@ func (s service) CreateClinic(ctx context.Context, clinic *models.Clinic) error 
 	if err != nil {
 		return err
 	}
-	if clinic.UserID == 0 {
-		return fmt.Errorf("%w: user is required", ErrInvalidClinic)
-	}
-	if err := clinic.IsValid(); err != nil {
-		return fmt.Errorf("%w: %w", ErrInvalidClinic, err)
-	}
 
 	err = s.DB.Clinics.Insert(ctx, clinic)
 	if err != nil {
@@ -97,8 +88,9 @@ func (s service) CreateClinic(ctx context.Context, clinic *models.Clinic) error 
 	return nil
 }
 
-// UpdateClinicByID writes the clinic form's columns, so cleared fields save as
-// empty. A blank required field returns ErrInvalidClinic and saves nothing.
+// UpdateClinicByID saves the clinic form's fields on the user's clinic, so cleared
+// fields save as empty. A field that breaks a rule of the model returns an
+// *ant.ValidationError and saves nothing.
 func (s service) UpdateClinicByID(ctx context.Context, userID uint, clinicID string, clinic models.Clinic) error {
 	clinicID = strings.TrimSpace(clinicID)
 	if clinicID == "" {
@@ -109,27 +101,20 @@ func (s service) UpdateClinicByID(ctx context.Context, userID uint, clinicID str
 	if err != nil {
 		return err
 	}
-	if err := clinic.IsValid(); err != nil {
-		return fmt.Errorf("%w: %w", ErrInvalidClinic, err)
+
+	session := ant.Session(s.DB.AppDB)
+	c := models.Clinics
+	stored, err := session.Clinics.
+		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID)).
+		First(ctx)
+	if err != nil {
+		return fmt.Errorf("take clinic: %w", err)
 	}
 
-	c := models.Clinics
-	rowsAffected, err := s.DB.Clinics.
-		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID)).
-		Update(ctx, clinicFormAssignments(clinic)...)
+	setClinicFormFields(stored, clinic)
+	err = session.SaveChanges(ctx)
 	if err != nil {
 		return fmt.Errorf("update clinic: %w", err)
-	}
-	if rowsAffected == 1 {
-		return nil
-	}
-
-	exists, err := s.existsClinicByUIDAndUserID(ctx, userID, clinicID)
-	if err != nil {
-		return err
-	}
-	if !exists {
-		return ant.ErrNotFound
 	}
 
 	return nil
@@ -157,43 +142,22 @@ func (s service) DeleteClinicByID(ctx context.Context, userID uint, clinicID str
 	return nil
 }
 
-func (s service) existsClinicByUIDAndUserID(ctx context.Context, userID uint, clinicID string) (bool, error) {
-	clinicID = strings.TrimSpace(clinicID)
-	if clinicID == "" {
-		return false, ErrIDRequired
-	}
-
-	c := models.Clinics
-	exists, err := s.DB.Clinics.
-		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID)).
-		Exists(ctx)
-	if err != nil {
-		return false, fmt.Errorf("check clinic exists: %w", err)
-	}
-
-	return exists, nil
-}
-
-// clinicFormAssignments returns the columns the clinic form writes, zero values
-// included.
-func clinicFormAssignments(clinic models.Clinic) []ant.Assignment {
-	c := models.Clinics
-
-	return []ant.Assignment{
-		ant.Set(&c.Name, clinic.Name),
-		ant.Set(&c.Email, clinic.Email),
-		ant.Set(&c.Phone, clinic.Phone),
-		ant.Set(&c.Price, clinic.Price),
-		ant.Set(&c.Line1, clinic.Line1),
-		ant.Set(&c.City, clinic.City),
-		ant.Set(&c.State, clinic.State),
-		ant.Set(&c.Country, clinic.Country),
-		ant.Set(&c.Zip, clinic.Zip),
-		ant.Set(&c.Whatsapp, clinic.Whatsapp),
-		ant.Set(&c.Telegram, clinic.Telegram),
-		ant.Set(&c.Instagram, clinic.Instagram),
-		ant.Set(&c.Facebook, clinic.Facebook),
-	}
+// setClinicFormFields copies the fields the clinic form edits from form to stored,
+// empty ones included.
+func setClinicFormFields(stored *models.Clinic, form models.Clinic) {
+	stored.Name = form.Name
+	stored.Email = form.Email
+	stored.Phone = form.Phone
+	stored.Price = form.Price
+	stored.Line1 = form.Line1
+	stored.City = form.City
+	stored.State = form.State
+	stored.Country = form.Country
+	stored.Zip = form.Zip
+	stored.Whatsapp = form.Whatsapp
+	stored.Telegram = form.Telegram
+	stored.Instagram = form.Instagram
+	stored.Facebook = form.Facebook
 }
 
 func normalizeClinic(clinic *models.Clinic) error {
@@ -204,16 +168,6 @@ func normalizeClinic(clinic *models.Clinic) error {
 	clinic.Name = strings.TrimSpace(clinic.Name)
 	clinic.Email = strings.ToLower(strings.TrimSpace(clinic.Email))
 	clinic.Phone = strings.TrimSpace(clinic.Phone)
-
-	if len(clinic.Name) > 120 {
-		return errors.New("name exceeds max length")
-	}
-	if len(clinic.Email) > 254 {
-		return errors.New("email exceeds max length")
-	}
-	if len(clinic.Phone) > 40 {
-		return errors.New("phone exceeds max length")
-	}
 
 	return nil
 }

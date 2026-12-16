@@ -24,11 +24,12 @@ type appointmentCompleteInput struct {
 }
 
 // bookedAtUTC parses the form time as clinic-local time and returns it in UTC.
-// It falls back to now when the value is empty or invalid.
+// It returns the zero time, which the model rejects, when the value is empty or
+// invalid.
 func (in appointmentUpsertInput) bookedAtUTC() time.Time {
 	bookedAt, err := libtime.ParseDateTimeLocal(in.BookedAt, models.DefaultTimezone)
 	if err != nil {
-		return time.Now().UTC()
+		return time.Time{}
 	}
 
 	return bookedAt

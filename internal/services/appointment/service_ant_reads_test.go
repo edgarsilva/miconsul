@@ -16,7 +16,7 @@ import (
 func seedAppointment(t *testing.T, svc *service, user models.User, clinic models.Clinic, patient models.Patient, token string, bookedAt time.Time) models.Appointment {
 	t.Helper()
 
-	apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: bookedAt, Token: token}
+	apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: bookedAt, Token: token, Duration: 30, Price: 50000}
 	if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
 		t.Fatalf("create appointment %s: %v", token, err)
 	}

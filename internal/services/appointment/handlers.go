@@ -277,6 +277,9 @@ func (s *service) HandleCreate(c fiber.Ctx) error {
 	appointment := input.toAppointment(cu, clinic, patient, rand.Text())
 
 	err = s.CreateAppointment(c.Context(), &appointment)
+	if message := models.ValidationMessage(err); message != "" {
+		return s.RedirectWithToast(c, "/appointments/new", message, view.LevelWarning)
+	}
 	if err != nil {
 		return s.RedirectWithToast(c, "/appointments", "failed to create appointment", view.LevelError)
 	}
@@ -335,7 +338,9 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 	if errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/appointments", "The appointment does not exist", view.LevelWarning)
 	}
-
+	if message := models.ValidationMessage(err); message != "" {
+		return s.RedirectWithToast(c, "/appointments/"+appointmentID, message, view.LevelWarning)
+	}
 	if err != nil {
 		return s.RedirectWithToast(c, "/appointments/"+appointmentID, "failed to update appointment", view.LevelError)
 	}

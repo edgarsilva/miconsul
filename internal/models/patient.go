@@ -2,10 +2,10 @@ package models
 
 import (
 	"context"
-	"errors"
 
 	"github.com/microcosm-cc/bluemonday"
 	"github.com/skudra-go/ant"
+	"github.com/skudra-go/ant/validate"
 )
 
 // model: FeedEvent
@@ -35,14 +35,13 @@ type Patient struct {
 // Patients is the field probe of Patient: its field addresses name the columns of Patient.
 var Patients = ant.Fields[Patient]()
 
-// BeforeInsert gives a patient without a UID a new one. Ant calls it before it
-// inserts one.
-func (p *Patient) BeforeInsert(context.Context) error {
-	if p.UID == "" {
-		p.UID = NewUID()
-	}
-
-	return nil
+// Configure sets the rules a patient meets before Ant inserts or saves one.
+func (Patient) Configure(b *ant.ModelBuilder[Patient]) {
+	b.Validate(&Patients.UserID, validate.Required[uint]())
+	b.Validate(&Patients.Name, requiredName)
+	b.Validate(&Patients.Phone, requiredPhone)
+	b.Validate(&Patients.Email, optionalEmail)
+	b.Validate(&Patients.Age, validate.Range(0, AgeMax))
 }
 
 // SearchByTerm returns the patients of q that match term in the global search,
@@ -57,31 +56,11 @@ func (p Patient) IsDeleted() bool {
 	return p.DeletedAt.Valid
 }
 
-// Validate rejects a patient without an owner. Ant calls it before it inserts or
-// updates one.
-func (p *Patient) Validate(context.Context) error {
-	if p.UserID == 0 {
-		return ErrOwnerRequired
-	}
-
-	return nil
-}
-
-func (p *Patient) IsValid() error {
-	if len(p.Name) == 0 {
-		p.SetFieldError("name", "Name can't be blank")
-	}
-
-	if p.Age <= 0 {
-		p.SetFieldError("age", "Age can't be blank")
-	}
-
-	if len(p.Phone) == 0 {
-		p.SetFieldError("phone", "Phone can't be blank")
-	}
-
-	if len(p.FieldErrors()) > 0 {
-		return errors.New("can't save invalid data")
+// BeforeInsert gives a patient without a UID a new one. Ant calls it before it
+// inserts one.
+func (p *Patient) BeforeInsert(context.Context) error {
+	if p.UID == "" {
+		p.UID = NewUID()
 	}
 
 	return nil

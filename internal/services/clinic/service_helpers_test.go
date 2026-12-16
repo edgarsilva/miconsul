@@ -20,7 +20,4 @@ func TestServiceIDGuards(t *testing.T) {
 	if err := svc.DeleteClinicByID(ctx, 1, ""); err != ErrIDRequired {
 		t.Fatalf("expected ErrIDRequired from DeleteClinicByID, got %v", err)
 	}
-	if _, err := svc.existsClinicByUIDAndUserID(ctx, 1, ""); err != ErrIDRequired {
-		t.Fatalf("expected ErrIDRequired from existsClinicByUIDAndUserID, got %v", err)
-	}
 }

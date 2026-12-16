@@ -27,6 +27,8 @@ func TestAppointmentServiceDBFlows(t *testing.T) {
 			PatientID: patient.ID,
 			BookedAt:  time.Now().Add(time.Hour),
 			Token:     "tok_1",
+			Duration:  30,
+			Price:     500_00,
 		}
 		if err := svc.CreateAppointment(ctx, &apnt); err != nil {
 			t.Fatalf("create appointment: %v", err)
@@ -61,7 +63,7 @@ func TestAppointmentServiceDBFlows(t *testing.T) {
 			t.Fatalf("take clinic by padded uid: %v", err)
 		}
 
-		apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_padded"}
+		apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_padded", Duration: 30, Price: 50000}
 		if err := svc.CreateAppointment(ctx, &apnt); err != nil {
 			t.Fatalf("create appointment: %v", err)
 		}
@@ -81,6 +83,8 @@ func TestAppointmentServiceDBFlows(t *testing.T) {
 			BookedAt:  time.Now().Add(2 * time.Hour),
 			Token:     "tok_flow",
 			Status:    models.AppointmentPending,
+			Duration:  30,
+			Price:     500_00,
 		}
 		if err := svc.CreateAppointment(ctx, &apnt); err != nil {
 			t.Fatalf("create appointment: %v", err)
@@ -156,6 +160,8 @@ func TestAppointmentServiceDBFlows(t *testing.T) {
 			BookedAt:  time.Now().Add(2 * time.Hour),
 			Token:     "tok_complete",
 			Status:    models.AppointmentInProgress,
+			Duration:  30,
+			Price:     500_00,
 		}
 		if err := svc.CreateAppointment(ctx, &apnt); err != nil {
 			t.Fatalf("create appointment to complete: %v", err)
@@ -186,6 +192,8 @@ func TestAppointmentServiceDBFlows(t *testing.T) {
 			BookedAt:  time.Now().Add(3 * time.Hour),
 			Token:     "tok_upd_del",
 			Status:    models.AppointmentPending,
+			Duration:  30,
+			Price:     500_00,
 		}
 		if err := svc.CreateAppointment(ctx, &apnt); err != nil {
 			t.Fatalf("create appointment for update/delete: %v", err)
@@ -267,6 +275,8 @@ func TestPatientLinkActionsAreIdempotent(t *testing.T) {
 		PatientID: patient.ID,
 		BookedAt:  time.Now().Add(24 * time.Hour),
 		Token:     "tok_idempotent",
+		Duration:  30,
+		Price:     500_00,
 	}
 	if err := svc.CreateAppointment(ctx, &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
@@ -327,6 +337,8 @@ func TestRequestDateChangeRecordsFeedEvent(t *testing.T) {
 		PatientID: patient.ID,
 		BookedAt:  time.Now().Add(24 * time.Hour),
 		Token:     "tok_date_change",
+		Duration:  30,
+		Price:     500_00,
 	}
 	if err := svc.CreateAppointment(ctx, &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
@@ -363,6 +375,8 @@ func TestPatientActionRefusedAfterConcurrentChange(t *testing.T) {
 		PatientID: patient.ID,
 		BookedAt:  time.Now().Add(24 * time.Hour),
 		Token:     "tok_concurrent",
+		Duration:  30,
+		Price:     500_00,
 	}
 	if err := svc.CreateAppointment(ctx, &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
@@ -401,6 +415,8 @@ func TestFindAppointmentsByStatus(t *testing.T) {
 			BookedAt:  time.Now(),
 			Status:    status,
 			Token:     fmt.Sprintf("tok_status_%d", i),
+			Duration:  30,
+			Price:     500_00,
 		}
 		if err := svc.CreateAppointment(ctx, &apnt); err != nil {
 			t.Fatalf("create %s appointment: %v", status, err)
@@ -438,6 +454,8 @@ func TestTakeAppointmentByUIDLoadsSoftDeletedPatient(t *testing.T) {
 		ClinicID:  clinic.ID,
 		PatientID: patient.ID,
 		BookedAt:  time.Now().Add(time.Hour),
+		Duration:  30,
+		Price:     500_00,
 	}
 	if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
@@ -457,12 +475,12 @@ func TestAppointmentWritesRejectInvalidInput(t *testing.T) {
 	svc, user, clinic, patient := newAppointmentServiceForTests(t)
 	ctx := t.Context()
 
-	bogus := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now(), Status: "bogus"}
+	bogus := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now(), Status: "bogus", Duration: 30, Price: 50000}
 	if err := svc.CreateAppointment(ctx, &bogus); err == nil {
 		t.Fatal("create with an unknown status succeeded, want an error")
 	}
 
-	apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now(), Token: "tok_invalid_input"}
+	apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now(), Token: "tok_invalid_input", Duration: 30, Price: 50000}
 	if err := svc.CreateAppointment(ctx, &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
 	}
@@ -470,8 +488,8 @@ func TestAppointmentWritesRejectInvalidInput(t *testing.T) {
 		"no clinic":  {PatientID: patient.ID},
 		"no patient": {ClinicID: clinic.ID},
 	} {
-		if err := svc.UpdateAppointmentByID(ctx, user.ID, apnt.UID, updates); !errors.Is(err, ErrInvalidAppointment) {
-			t.Fatalf("update with %s = %v, want ErrInvalidAppointment", name, err)
+		if err := svc.UpdateAppointmentByID(ctx, user.ID, apnt.UID, updates); ant.KindOf(err) != ant.KindInvalid {
+			t.Fatalf("update with %s = %v, want a failed rule", name, err)
 		}
 	}
 
@@ -495,8 +513,8 @@ func TestFindAppointmentsByFiltersOnDeletedRecordsAndTheTimeframe(t *testing.T) 
 	svc, user, clinic, patient := newAppointmentServiceForTests(t)
 	ctx := t.Context()
 
-	today := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now(), Token: "tok_today"}
-	later := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().AddDate(0, 2, 0), Token: "tok_later"}
+	today := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now(), Token: "tok_today", Duration: 30, Price: 50000}
+	later := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().AddDate(0, 2, 0), Token: "tok_later", Duration: 30, Price: 50000}
 	for _, apnt := range []*models.Appointment{&today, &later} {
 		if err := svc.CreateAppointment(ctx, apnt); err != nil {
 			t.Fatalf("create appointment: %v", err)
@@ -526,7 +544,7 @@ func TestPatientActionWithoutAPatientRecordsNoFeedEvent(t *testing.T) {
 	svc, user, clinic, patient := newAppointmentServiceForTests(t)
 	ctx := t.Context()
 
-	apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(24 * time.Hour), Token: "tok_no_patient"}
+	apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(24 * time.Hour), Token: "tok_no_patient", Duration: 30, Price: 50000}
 	if err := svc.CreateAppointment(ctx, &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
 	}

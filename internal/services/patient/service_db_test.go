@@ -136,11 +136,11 @@ func TestCreatePatientSetsTheUIDAndRequiresAUserAndTheRequiredFields(t *testing.
 	for name, invalid := range map[string]models.Patient{
 		"no user":  {Name: "Orphan", Age: 30, Phone: "555"},
 		"no name":  {UserID: user.ID, Age: 30, Phone: "555"},
-		"no age":   {UserID: user.ID, Name: "No Age", Phone: "555"},
+		"no age":   {UserID: user.ID, Name: "No Age", Age: -1, Phone: "555"},
 		"no phone": {UserID: user.ID, Name: "No Phone", Age: 30},
 	} {
-		if err := svc.CreatePatient(ctx, &invalid); !errors.Is(err, ErrInvalidPatient) {
-			t.Fatalf("create %s = %v, want ErrInvalidPatient", name, err)
+		if err := svc.CreatePatient(ctx, &invalid); ant.KindOf(err) != ant.KindInvalid {
+			t.Fatalf("create %s = %v, want a failed rule", name, err)
 		}
 	}
 

@@ -109,6 +109,10 @@ func (s *service) HandleCreate(c fiber.Ctx) error {
 	}
 
 	err = s.CreatePatient(c.Context(), &patient)
+	if message := models.ValidationMessage(err); message != "" {
+		patient.SetFieldErrors(err)
+		return s.respondWithPatientToast(c, patient, message, view.LevelWarning)
+	}
 	if err != nil {
 		patient.UID = ""
 		return s.respondWithPatientToast(c, patient, "Failed to create new patient", view.LevelError)
@@ -163,10 +167,9 @@ func (s *service) HandleUpdate(c fiber.Ctx) error {
 	}
 
 	err = s.UpdatePatientByID(c.Context(), cu.ID, patientID, patient)
-	if errors.Is(err, ErrInvalidPatient) {
-		_ = normalizePatient(&patient)
-		_ = patient.IsValid()
-		return s.respondWithPatientToast(c, patient, "Name, age and phone can't be blank", view.LevelWarning)
+	if message := models.ValidationMessage(err); message != "" {
+		patient.SetFieldErrors(err)
+		return s.respondWithPatientToast(c, patient, message, view.LevelWarning)
 	}
 	if errors.Is(err, ErrIDRequired) {
 		return s.RedirectWithToast(c, "/patients", "Can't update without an id", view.LevelError)

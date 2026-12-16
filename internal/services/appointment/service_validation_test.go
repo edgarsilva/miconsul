@@ -16,11 +16,6 @@ func TestServiceInputValidation(t *testing.T) {
 		if err := svc.CreateAppointment(ctx, nil); err == nil {
 			t.Fatalf("expected nil appointment error")
 		}
-
-		apnt := &models.Appointment{Status: models.AppointmentStatus("nope")}
-		if err := svc.CreateAppointment(ctx, apnt); err == nil {
-			t.Fatalf("expected invalid status error")
-		}
 	})
 
 	t.Run("id-guarded queries fail fast on blank id", func(t *testing.T) {

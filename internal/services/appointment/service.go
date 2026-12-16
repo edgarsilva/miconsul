@@ -9,6 +9,7 @@ import (
 	"strings"
 	"time"
 
+	"miconsul/internal/database"
 	"miconsul/internal/lib/libtime"
 	"miconsul/internal/models"
 	"miconsul/internal/server"
@@ -24,9 +25,6 @@ type service struct {
 var (
 	ErrIDRequired    = errors.New("id is required")
 	ErrTokenRequired = errors.New("token is required")
-	// ErrInvalidAppointment means the appointment lacks its user, clinic or
-	// patient.
-	ErrInvalidAppointment = errors.New("appointment is invalid")
 	// ErrAppointmentChanged means the appointment's status changed after it
 	// was loaded, so the action was not applied.
 	ErrAppointmentChanged = errors.New("appointment changed since it was loaded")
@@ -93,14 +91,6 @@ func (s *service) CreateAppointment(ctx context.Context, appointment *models.App
 
 	if appointment.Status == "" {
 		appointment.Status = models.AppointmentPending
-	}
-
-	if !appointment.Status.IsValid() {
-		return errors.New("invalid appointment status")
-	}
-
-	if appointment.UserID == 0 || appointment.ClinicID == 0 || appointment.PatientID == 0 {
-		return fmt.Errorf("%w: user, clinic and patient are required", ErrInvalidAppointment)
 	}
 
 	appointment.BookedAt = appointment.BookedAt.UTC()
@@ -183,11 +173,18 @@ func (s *service) UpdateAppointmentByID(ctx context.Context, userID uint, appoin
 		return ErrIDRequired
 	}
 
-	if updates.ClinicID == 0 || updates.PatientID == 0 {
-		return fmt.Errorf("%w: clinic and patient are required", ErrInvalidAppointment)
-	}
+	err := s.DB.Tx(ctx, func(tx *database.AppDB) error {
+		if err := s.applyAppointmentUpdates(ant.InTx(ctx, tx), userID, appointmentID, updates); err != nil {
+			return err
+		}
 
-	if err := s.applyAppointmentUpdates(ctx, userID, appointmentID, updates); err != nil {
+		if err := tx.Appointments.Where(ant.Eq(&models.Appointments.UID, appointmentID)).Check(ctx); err != nil {
+			return fmt.Errorf("check appointment: %w", err)
+		}
+
+		return nil
+	})
+	if err != nil {
 		return err
 	}
 

@@ -17,7 +17,7 @@ func TestRecordFeedEventLogsFailures(t *testing.T) {
 	svc, user, clinic, patient := newAppointmentServiceForTests(t)
 	ctx := context.Background()
 
-	apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_feed"}
+	apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_feed", Duration: 30, Price: 50000}
 	if err := svc.CreateAppointment(ctx, &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
 	}

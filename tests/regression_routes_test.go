@@ -81,6 +81,7 @@ func TestPatchAndDeleteRoutesForPatientAndAppointment(t *testing.T) {
 				"clinicId":  {clinic.UID},
 				"patientId": {patient.UID},
 				"duration":  {"45"},
+				"price":     {"500"},
 				"bookedAt":  {time.Now().Add(3 * time.Hour).Format("2006-01-02T15:04")},
 			},
 		})

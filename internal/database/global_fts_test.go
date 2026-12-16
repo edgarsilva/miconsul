@@ -27,7 +27,7 @@ func TestGlobalFTSKeepsPatientsAndClinicsApart(t *testing.T) {
 		t.Fatalf("create user: %v", err)
 	}
 
-	clinic := models.Clinic{UID: models.NewUID(), UserID: user.ID, Name: "Clinica Norte", Phone: "5550001"}
+	clinic := models.Clinic{UID: models.NewUID(), UserID: user.ID, Name: "Clinica Norte", Phone: "5550001", Email: "clinic@example.com", Price: 50000}
 	if err := adb.Clinics.Insert(t.Context(), &clinic); err != nil {
 		t.Fatalf("create clinic: %v", err)
 	}
@@ -101,11 +101,11 @@ func TestGlobalFTSKeepsPatientsAndClinicsApart(t *testing.T) {
 	})
 
 	t.Run("best match comes first", func(t *testing.T) {
-		byEmail := models.Patient{UID: models.NewUID(), UserID: user.ID, Name: "Bruno Chavez", Email: "orozco@example.com"}
+		byEmail := models.Patient{UID: models.NewUID(), UserID: user.ID, Name: "Bruno Chavez", Email: "orozco@example.com", Phone: "555", Age: 30}
 		if err := adb.Patients.Insert(t.Context(), &byEmail); err != nil {
 			t.Fatalf("create patient matched by email: %v", err)
 		}
-		byName := models.Patient{UID: models.NewUID(), UserID: user.ID, Name: "Orozco Medina", Email: "medina@example.com"}
+		byName := models.Patient{UID: models.NewUID(), UserID: user.ID, Name: "Orozco Medina", Email: "medina@example.com", Phone: "555", Age: 30}
 		if err := adb.Patients.Insert(t.Context(), &byName); err != nil {
 			t.Fatalf("create patient matched by name: %v", err)
 		}

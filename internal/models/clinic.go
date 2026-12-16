@@ -2,11 +2,11 @@ package models
 
 import (
 	"context"
-	"errors"
 
 	"miconsul/internal/lib/amount"
 
 	"github.com/skudra-go/ant"
+	"github.com/skudra-go/ant/validate"
 )
 
 type Clinic struct {
@@ -31,14 +31,13 @@ type Clinic struct {
 // Clinics is the field probe of Clinic: its field addresses name the columns of Clinic.
 var Clinics = ant.Fields[Clinic]()
 
-// BeforeInsert gives a clinic without a UID a new one. Ant calls it before it
-// inserts one.
-func (c *Clinic) BeforeInsert(context.Context) error {
-	if c.UID == "" {
-		c.UID = NewUID()
-	}
-
-	return nil
+// Configure sets the rules a clinic meets before Ant inserts or saves one.
+func (Clinic) Configure(b *ant.ModelBuilder[Clinic]) {
+	b.Validate(&Clinics.UserID, validate.Required[uint]())
+	b.Validate(&Clinics.Name, requiredName)
+	b.Validate(&Clinics.Phone, requiredPhone)
+	b.Validate(&Clinics.Email, requiredEmail)
+	b.Validate(&Clinics.Price, validPrice)
 }
 
 // IsDeleted reports whether the clinic was deleted. Its row and history stay.
@@ -46,23 +45,11 @@ func (c Clinic) IsDeleted() bool {
 	return c.DeletedAt.Valid
 }
 
-// Validate rejects a clinic without an owner. Ant calls it before it inserts or
-// updates one.
-func (c *Clinic) Validate(context.Context) error {
-	if c.UserID == 0 {
-		return ErrOwnerRequired
-	}
-
-	return nil
-}
-
-func (c *Clinic) IsValid() error {
-	if len(c.Name) == 0 {
-		c.SetFieldError("name", "Name can't be blank")
-	}
-
-	if len(c.fieldErrors) > 0 {
-		return errors.New("can't save invalid data")
+// BeforeInsert gives a clinic without a UID a new one. Ant calls it before it
+// inserts one.
+func (c *Clinic) BeforeInsert(context.Context) error {
+	if c.UID == "" {
+		c.UID = NewUID()
 	}
 
 	return nil

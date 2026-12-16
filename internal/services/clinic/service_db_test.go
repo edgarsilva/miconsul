@@ -21,7 +21,7 @@ func TestClinicServiceDBFlows(t *testing.T) {
 	svc, user := newClinicServiceForTests(t)
 	ctx := context.Background()
 
-	base := models.Clinic{UserID: user.ID, Name: "Alpha Clinic", Email: "alpha@example.com", Phone: "111"}
+	base := models.Clinic{UserID: user.ID, Name: "Alpha Clinic", Email: "alpha@example.com", Phone: "111", Price: 50000}
 	if err := svc.CreateClinic(ctx, &base); err != nil {
 		t.Fatalf("create base clinic: %v", err)
 	}
@@ -46,7 +46,7 @@ func TestClinicServiceDBFlows(t *testing.T) {
 	})
 
 	t.Run("update clinic and existence branches", func(t *testing.T) {
-		upd := models.Clinic{Name: "  Beta Clinic  ", Email: "  BETA@EXAMPLE.COM  ", Phone: " 999 "}
+		upd := models.Clinic{Name: "  Beta Clinic  ", Email: "  BETA@EXAMPLE.COM  ", Phone: " 999 ", Price: 50000}
 		if err := svc.UpdateClinicByID(ctx, user.ID, base.UID, upd); err != nil {
 			t.Fatalf("update clinic by id: %v", err)
 		}
@@ -65,22 +65,6 @@ func TestClinicServiceDBFlows(t *testing.T) {
 
 		if err := svc.UpdateClinicByID(ctx, user.ID, base.UID, models.Clinic{Email: strings.Repeat("e", 255)}); err == nil {
 			t.Fatalf("expected normalization error on too long email")
-		}
-
-		exists, err := svc.existsClinicByUIDAndUserID(ctx, user.ID, base.UID)
-		if err != nil {
-			t.Fatalf("clinic exists check: %v", err)
-		}
-		if !exists {
-			t.Fatalf("expected clinic to exist")
-		}
-
-		exists, err = svc.existsClinicByUIDAndUserID(ctx, user.ID, "missing")
-		if err != nil {
-			t.Fatalf("missing clinic exists check: %v", err)
-		}
-		if exists {
-			t.Fatalf("expected missing clinic to not exist")
 		}
 	})
 
@@ -157,7 +141,7 @@ func TestCreateClinicSetsTheUIDAndRequiresAUser(t *testing.T) {
 	svc, user := newClinicServiceForTests(t)
 	ctx := context.Background()
 
-	clinic := models.Clinic{UserID: user.ID, Name: "Norte"}
+	clinic := models.Clinic{UserID: user.ID, Name: "Norte", Email: "clinic@example.com", Phone: "555", Price: 50000}
 	if err := svc.CreateClinic(ctx, &clinic); err != nil {
 		t.Fatalf("create clinic: %v", err)
 	}
@@ -165,11 +149,11 @@ func TestCreateClinicSetsTheUIDAndRequiresAUser(t *testing.T) {
 		t.Fatalf("clinic = %+v, want the id and uid set", clinic)
 	}
 
-	if err := svc.CreateClinic(ctx, &models.Clinic{Name: "Orphan"}); !errors.Is(err, ErrInvalidClinic) {
-		t.Fatalf("create without a user = %v, want ErrInvalidClinic", err)
+	if err := svc.CreateClinic(ctx, &models.Clinic{Name: "Orphan", Email: "clinic@example.com", Phone: "555", Price: 50000}); ant.KindOf(err) != ant.KindInvalid {
+		t.Fatalf("create without a user = %v, want a failed rule", err)
 	}
-	if err := svc.CreateClinic(ctx, &models.Clinic{UserID: user.ID}); !errors.Is(err, ErrInvalidClinic) {
-		t.Fatalf("create without a name = %v, want ErrInvalidClinic", err)
+	if err := svc.CreateClinic(ctx, &models.Clinic{UserID: user.ID}); ant.KindOf(err) != ant.KindInvalid {
+		t.Fatalf("create without a name = %v, want a failed rule", err)
 	}
 }
 
@@ -178,8 +162,8 @@ func TestClinicQueriesStayWithinTheUsersOwnClinics(t *testing.T) {
 	other := newOtherUser(t, svc)
 	ctx := context.Background()
 
-	mine := models.Clinic{UserID: user.ID, Name: "Mine"}
-	theirs := models.Clinic{UserID: other.ID, Name: "Theirs"}
+	mine := models.Clinic{UserID: user.ID, Name: "Mine", Email: "clinic@example.com", Phone: "555", Price: 50000}
+	theirs := models.Clinic{UserID: other.ID, Name: "Theirs", Email: "clinic@example.com", Phone: "555", Price: 50000}
 	for _, c := range []*models.Clinic{&mine, &theirs} {
 		if err := svc.CreateClinic(ctx, c); err != nil {
 			t.Fatalf("create clinic: %v", err)
@@ -189,7 +173,7 @@ func TestClinicQueriesStayWithinTheUsersOwnClinics(t *testing.T) {
 	if _, err := svc.TakeClinicByUIDAndUserID(ctx, user.ID, theirs.UID); !errors.Is(err, ant.ErrNotFound) {
 		t.Fatalf("take another user's clinic = %v, want ant.ErrNotFound", err)
 	}
-	if err := svc.UpdateClinicByID(ctx, user.ID, theirs.UID, models.Clinic{Name: "Hijacked"}); !errors.Is(err, ant.ErrNotFound) {
+	if err := svc.UpdateClinicByID(ctx, user.ID, theirs.UID, models.Clinic{Name: "Hijacked", Email: "clinic@example.com", Phone: "555", Price: 50000}); !errors.Is(err, ant.ErrNotFound) {
 		t.Fatalf("update another user's clinic = %v, want ant.ErrNotFound", err)
 	}
 	if err := svc.DeleteClinicByID(ctx, user.ID, theirs.UID); !errors.Is(err, ant.ErrNotFound) {
@@ -211,7 +195,7 @@ func TestDeleteClinicKeepsTheRowAndHidesItFromEveryQuery(t *testing.T) {
 	svc, user := newClinicServiceForTests(t)
 	ctx := context.Background()
 
-	clinic := models.Clinic{UserID: user.ID, Name: "Closing Clinic"}
+	clinic := models.Clinic{UserID: user.ID, Name: "Closing Clinic", Email: "clinic@example.com", Phone: "555", Price: 50000}
 	if err := svc.CreateClinic(ctx, &clinic); err != nil {
 		t.Fatalf("create clinic: %v", err)
 	}
@@ -227,7 +211,7 @@ func TestDeleteClinicKeepsTheRowAndHidesItFromEveryQuery(t *testing.T) {
 	if _, err := svc.TakeClinicByUIDAndUserID(ctx, user.ID, clinic.UID); !errors.Is(err, ant.ErrNotFound) {
 		t.Fatalf("take deleted clinic = %v, want ant.ErrNotFound", err)
 	}
-	if err := svc.UpdateClinicByID(ctx, user.ID, clinic.UID, models.Clinic{Name: "Revived"}); !errors.Is(err, ant.ErrNotFound) {
+	if err := svc.UpdateClinicByID(ctx, user.ID, clinic.UID, models.Clinic{Name: "Revived", Email: "clinic@example.com", Phone: "555", Price: 50000}); !errors.Is(err, ant.ErrNotFound) {
 		t.Fatalf("update deleted clinic = %v, want ant.ErrNotFound", err)
 	}
 
@@ -244,7 +228,7 @@ func TestFindClinicsBySearchTermRanksMatchesAndKeepsKindsApart(t *testing.T) {
 	ctx := context.Background()
 
 	for _, name := range []string{"Alma Norte", "Zeta Alma Alma", "Bruno"} {
-		clinic := models.Clinic{UserID: user.ID, Name: name}
+		clinic := models.Clinic{UserID: user.ID, Name: name, Email: "clinic@example.com", Phone: "555", Price: 50000}
 		if err := svc.CreateClinic(ctx, &clinic); err != nil {
 			t.Fatalf("create clinic: %v", err)
 		}
@@ -290,11 +274,11 @@ func TestClinicSearchFollowsRenamesAndDeletes(t *testing.T) {
 	svc, user := newClinicServiceForTests(t)
 	ctx := context.Background()
 
-	clinic := models.Clinic{UserID: user.ID, Name: "Alfa Norte"}
+	clinic := models.Clinic{UserID: user.ID, Name: "Alfa Norte", Email: "clinic@example.com", Phone: "555", Price: 50000}
 	if err := svc.CreateClinic(ctx, &clinic); err != nil {
 		t.Fatalf("create clinic: %v", err)
 	}
-	if err := svc.UpdateClinicByID(ctx, user.ID, clinic.UID, models.Clinic{Name: "Bravo Sur"}); err != nil {
+	if err := svc.UpdateClinicByID(ctx, user.ID, clinic.UID, models.Clinic{Name: "Bravo Sur", Email: "clinic@example.com", Phone: "555", Price: 50000}); err != nil {
 		t.Fatalf("rename clinic: %v", err)
 	}
 

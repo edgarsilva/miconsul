@@ -48,7 +48,7 @@ func TestAttachProfilePic(t *testing.T) {
 	t.Run("stores the upload and records the asset and the path", func(t *testing.T) {
 		t.Chdir(t.TempDir())
 		svc, user := newClinicServiceForTests(t)
-		clinic := models.Clinic{UserID: user.ID, Name: "Seed", ProfilePic: "old.png"}
+		clinic := models.Clinic{UserID: user.ID, Name: "Seed", ProfilePic: "old.png", Email: "clinic@example.com", Phone: "555", Price: 50000}
 		if err := svc.CreateClinic(t.Context(), &clinic); err != nil {
 			t.Fatalf("seed clinic: %v", err)
 		}
@@ -141,7 +141,7 @@ func runClinicCtx(t *testing.T, filename string, content []byte, fn func(c fiber
 func TestAttachProfilePicWithoutUploadKeepsTheCurrentPicture(t *testing.T) {
 	svc, user := newClinicServiceForTests(t)
 
-	clinic := models.Clinic{UserID: user.ID, Name: "Seed", ProfilePic: "old.png"}
+	clinic := models.Clinic{UserID: user.ID, Name: "Seed", ProfilePic: "old.png", Email: "clinic@example.com", Phone: "555", Price: 50000}
 	if err := svc.CreateClinic(t.Context(), &clinic); err != nil {
 		t.Fatalf("seed clinic: %v", err)
 	}
@@ -188,7 +188,7 @@ func TestAttachProfilePicRollsBackTheAssetWhenTheClinicIsMissing(t *testing.T) {
 func TestAttachProfilePicRollsBackTheAssetWhenTheClinicIsDeleted(t *testing.T) {
 	t.Chdir(t.TempDir())
 	svc, user := newClinicServiceForTests(t)
-	clinic := models.Clinic{UserID: user.ID, Name: "Closed"}
+	clinic := models.Clinic{UserID: user.ID, Name: "Closed", Email: "clinic@example.com", Phone: "555", Price: 50000}
 	if err := svc.CreateClinic(t.Context(), &clinic); err != nil {
 		t.Fatalf("seed clinic: %v", err)
 	}
@@ -219,7 +219,7 @@ func TestAttachProfilePicReturnsAFailedWriteAndRollsBack(t *testing.T) {
 			svc, user := newClinicServiceForTests(t)
 			objects := t.TempDir()
 			useDiskStore(t, svc, objects)
-			clinic := models.Clinic{UserID: user.ID, Name: "Seed", ProfilePic: "old.png"}
+			clinic := models.Clinic{UserID: user.ID, Name: "Seed", ProfilePic: "old.png", Email: "clinic@example.com", Phone: "555", Price: 50000}
 			if err := svc.CreateClinic(t.Context(), &clinic); err != nil {
 				t.Fatalf("seed clinic: %v", err)
 			}

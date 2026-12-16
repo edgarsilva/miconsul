@@ -135,10 +135,10 @@ func TestPatientHandlers(t *testing.T) {
 		}
 	})
 
-	t.Run("update returns unprocessable for invalid boundaries", func(t *testing.T) {
+	t.Run("update shows the errors of invalid fields", func(t *testing.T) {
 		patient := h.createPatient(u.ID, "Patient Invalid")
 
-		resp, _ := h.doRequest(requestOptions{
+		resp, body := h.doRequest(requestOptions{
 			method:    http.MethodPatch,
 			path:      "/patients/" + patient.UID,
 			authToken: token,
@@ -150,8 +150,8 @@ func TestPatientHandlers(t *testing.T) {
 			},
 		})
 
-		if resp.StatusCode != http.StatusNoContent {
-			t.Fatalf("expected 204 for invalid patient boundaries redirect, got %d", resp.StatusCode)
+		if resp.StatusCode != http.StatusOK || !strings.Contains(body, "Name must have at most 120 characters") {
+			t.Fatalf("expected 200 with the patient form and its errors, got %d", resp.StatusCode)
 		}
 	})
 
