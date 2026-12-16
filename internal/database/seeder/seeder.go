@@ -349,7 +349,7 @@ func ensureBaselineAppointments(ctx context.Context, db *database.Database, owne
 				Summary:   summary,
 				Token:     fmt.Sprintf("seed-baseline-token-%d", i+1),
 			}
-			if err := db.Appointments.InsertOnly(ctx, &candidate); err != nil {
+			if err := db.Appointments.Insert(ctx, &candidate); err != nil {
 				return 0, fmt.Errorf("create baseline appointment %s: %w", extID, err)
 			}
 			created++

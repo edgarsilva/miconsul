@@ -408,29 +408,6 @@ func TestAppointmentsNeverShowAnotherUsersPatientOrClinic(t *testing.T) {
 	}
 }
 
-func TestCreateAppointmentLeavesTheLoadedPatientAlone(t *testing.T) {
-	svc, user, clinic, patient := newAppointmentServiceForTests(t)
-	before, err := svc.DB.Patients.Count(t.Context())
-	if err != nil {
-		t.Fatalf("count patients: %v", err)
-	}
-
-	apnt := models.NewAppointment()
-	apnt.UserID = user.ID
-	apnt.ClinicID = clinic.ID
-	apnt.PatientID = patient.ID
-	apnt.BookedAt = time.Now().Add(time.Hour)
-	apnt.Token = "tok_insert_only"
-	if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
-		t.Fatalf("create appointment: %v", err)
-	}
-
-	after, err := svc.DB.Patients.Count(t.Context())
-	if err != nil || after != before || apnt.PatientID != patient.ID {
-		t.Fatalf("patients = %d, %v, patient id %d, want %d and %d", after, err, apnt.PatientID, before, patient.ID)
-	}
-}
-
 func TestTakeAppointmentByTokenToleratesAMissingUser(t *testing.T) {
 	svc, user, clinic, patient := newAppointmentServiceForTests(t)
 	ctx := context.Background()
@@ -459,4 +436,35 @@ func countNotifications(t testing.TB, svc *service, owner models.Notifiable, nam
 	}
 
 	return count
+}
+
+func TestCreateAppointmentLinksItsRelationsWithoutWritingThem(t *testing.T) {
+	svc, user, clinic, patient := newAppointmentServiceForTests(t)
+	ctx := t.Context()
+
+	patient.Name = "Changed in memory"
+	input := appointmentUpsertInput{}
+	appointment := input.toAppointment(user, clinic, patient, "tok_links")
+	if err := svc.CreateAppointment(ctx, &appointment); err != nil {
+		t.Fatalf("create appointment: %v", err)
+	}
+
+	if appointment.UserID != user.ID || appointment.ClinicID != clinic.ID || appointment.PatientID != patient.ID {
+		t.Errorf("ids = %d/%d/%d, want %d/%d/%d", appointment.UserID, appointment.ClinicID, appointment.PatientID, user.ID, clinic.ID, patient.ID)
+	}
+
+	users, _ := svc.DB.Users.WithDeleted().Count(ctx)
+	clinics, _ := svc.DB.Clinics.WithDeleted().Count(ctx)
+	patients, _ := svc.DB.Patients.WithDeleted().Count(ctx)
+	if users != 1 || clinics != 1 || patients != 1 {
+		t.Errorf("rows after create: users=%d clinics=%d patients=%d, want 1 each", users, clinics, patients)
+	}
+
+	stored, err := svc.DB.Patients.Find(ctx, patient.ID)
+	if err != nil {
+		t.Fatalf("find patient: %v", err)
+	}
+	if stored.Name == "Changed in memory" {
+		t.Error("creating the appointment rewrote its patient row")
+	}
 }

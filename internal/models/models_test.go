@@ -312,3 +312,12 @@ func TestInitials(t *testing.T) {
 		t.Errorf("blank user initials = %q, want PA", got)
 	}
 }
+
+func TestIsDeletedIsFalseForZeroValues(t *testing.T) {
+	if (Patient{}).IsDeleted() {
+		t.Error("zero Patient reports deleted")
+	}
+	if (Clinic{}).IsDeleted() {
+		t.Error("zero Clinic reports deleted")
+	}
+}

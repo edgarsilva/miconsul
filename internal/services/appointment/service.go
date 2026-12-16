@@ -105,7 +105,7 @@ func (s *service) CreateAppointment(ctx context.Context, appointment *models.App
 
 	appointment.UID = models.NewUID()
 	appointment.BookedAt = appointment.BookedAt.UTC()
-	if err := s.DB.Appointments.InsertOnly(ctx, appointment); err != nil {
+	if err := s.DB.Appointments.Insert(ctx, appointment); err != nil {
 		return fmt.Errorf("create appointment: %w", err)
 	}
 

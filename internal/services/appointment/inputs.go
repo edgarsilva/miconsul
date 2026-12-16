@@ -34,14 +34,19 @@ func (in appointmentUpsertInput) bookedAtUTC() time.Time {
 	return bookedAt
 }
 
-func (in appointmentUpsertInput) toAppointment(userID, clinicID, patientID uint, token string) models.Appointment {
+// toAppointment maps the input to a new appointment of user with clinic and
+// patient. Inserting it links the three rows, it does not write them.
+func (in appointmentUpsertInput) toAppointment(user models.User, clinic models.Clinic, patient models.Patient, token string) models.Appointment {
 	bookedAt := in.bookedAtUTC()
 
 	return models.Appointment{
 		Token:        token,
-		UserID:       userID,
-		ClinicID:     clinicID,
-		PatientID:    patientID,
+		UserID:       user.ID,
+		ClinicID:     clinic.ID,
+		PatientID:    patient.ID,
+		User:         &user,
+		Clinic:       &clinic,
+		Patient:      &patient,
 		BookedAt:     bookedAt,
 		BookedYear:   bookedAt.Year(),
 		BookedMonth:  int(bookedAt.Month()),

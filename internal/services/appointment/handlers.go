@@ -274,7 +274,7 @@ func (s *service) HandleCreate(c fiber.Ctx) error {
 	if err != nil {
 		return s.RedirectWithToast(c, "/appointments/new", "Invalid patient selected", view.LevelError)
 	}
-	appointment := input.toAppointment(cu.ID, clinic.ID, patient.ID, rand.Text())
+	appointment := input.toAppointment(cu, clinic, patient, rand.Text())
 
 	err = s.CreateAppointment(c.Context(), &appointment)
 	if err != nil {

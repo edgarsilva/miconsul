@@ -116,7 +116,7 @@ Name data-access methods `<Verb><Model>[By<Field>]`, verb first. Exported or une
 - Model columns are plain values, never pointers; the service or model validates that every association id is non-zero before writing.
 - A to-one Ant relation is a pointer (`Patient *Patient`). `Appointment.AfterInclude` fills relations that are missing on every appointment a query returns, and `models.NewAppointment()` does it for one that is not saved yet, so views and mailers read relations without nil checks.
 - A deleted patient or clinic keeps its row. Load the ones a record already refers to with deleted rows included (`Appointment.WithPatientAndClinic`, `takePatientOrZero`), and show them with `PatientName` and `ClinicName`, which mark them. Only a new choice, such as a picker search or a different clinic on an appointment, is limited to rows that are not deleted.
-- Create a record with `InsertOnly` when its model has relations.
+- Create a record with its relations set to the loaded rows (`toAppointment(user, clinic, patient, token)`) and call `Insert`: Ant links a parent that already has its key and does not write it again. Never insert a value from `NewAppointment()`; its blank relations would be inserted as rows.
 
 ## Code Rules
 
