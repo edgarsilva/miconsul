@@ -946,6 +946,75 @@ func getPage(t *testing.T, app *fiber.App, path string) string {
 	return string(body)
 }
 
+func TestHandleCreateLinksOnlyTheUsersLivePatientAndClinic(t *testing.T) {
+	svc, user, clinic, patient := newAppointmentServiceForTests(t)
+	insertPatient := func(p models.Patient) models.Patient {
+		p.Age, p.Phone = 30, "555"
+		dbtest.Insert(t, &svc.DB.Patients, &p)
+		return p
+	}
+	insertClinic := func(c models.Clinic) models.Clinic {
+		dbtest.Insert(t, &svc.DB.Clinics, &c)
+		return c
+	}
+	deletedPatient := insertPatient(models.Patient{UserID: user.ID, Name: "Deleted"})
+	strangersPatient := insertPatient(models.Patient{UserID: user.ID + 1, Name: "Stranger"})
+	wanted := insertPatient(models.Patient{UserID: user.ID, Name: "Wanted"})
+	deletedClinic := insertClinic(models.Clinic{UserID: user.ID, Name: "Deleted"})
+	strangersClinic := insertClinic(models.Clinic{UserID: user.ID + 1, Name: "Stranger"})
+	execSQL(t, svc, "UPDATE patients SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", deletedPatient.ID)
+	execSQL(t, svc, "UPDATE clinics SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", deletedClinic.ID)
+	app := newFormAppForTests(svc, user)
+
+	tests := []struct {
+		name       string
+		clinicUID  string
+		patientUID string
+		want       string
+	}{
+		{"deleted patient", clinic.UID, deletedPatient.UID, ""},
+		{"another user's patient", clinic.UID, strangersPatient.UID, ""},
+		{"blank patient", clinic.UID, "", ""},
+		{"deleted clinic", deletedClinic.UID, patient.UID, ""},
+		{"another user's clinic", strangersClinic.UID, patient.UID, ""},
+		{"blank clinic", "", patient.UID, ""},
+		{"live pair", clinic.UID, wanted.UID, fmt.Sprintf("%d/%d/%d", user.ID, clinic.ID, wanted.ID)},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			form := url.Values{"bookedAt": {"2030-01-02T10:00"}, "price": {"321"}, "duration": {"30"}, "clinicId": {tt.clinicUID}, "patientId": {tt.patientUID}}
+			req := httptest.NewRequest(http.MethodPost, "/appointments", strings.NewReader(form.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			if _, err := app.Test(req); err != nil {
+				t.Fatalf("create: %v", err)
+			}
+
+			got := queryString(t, svc, "SELECT COALESCE(GROUP_CONCAT(user_id || '/' || clinic_id || '/' || patient_id), '') FROM appointments")
+			if got != tt.want {
+				t.Errorf("stored user/clinic/patient = %q, want %q", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestNewPageStartsWithTheFirstClinicsPrice(t *testing.T) {
+	svc, user, clinic, patient := newAppointmentServiceForTests(t)
+	execSQL(t, svc, "UPDATE clinics SET price = 7700 WHERE id = ?", clinic.ID)
+
+	page := getPage(t, newFormAppForTests(svc, user), "/appointments/new")
+
+	clinics, patients := checkedRadios(page, "clinicId"), checkedRadios(page, "patientId")
+	if len(clinics) != 1 || clinics[0] != clinic.UID || len(patients) != 1 || patients[0] != patient.UID {
+		t.Errorf("checked clinics %q and patients %q, want %q and %q", clinics, patients, clinic.UID, patient.UID)
+	}
+	if !strings.Contains(page, `value="77.00"`) {
+		t.Error("the price is not the selected clinic's 77.00")
+	}
+	if strings.Contains(page, "Deleted clinic") || strings.Contains(page, "Deleted patient") {
+		t.Error("a new appointment lists a missing clinic or patient")
+	}
+}
+
 func TestOpenPageShowsThePreviousAppointmentInLocalTime(t *testing.T) {
 	svc, user, clinic, patient := newAppointmentServiceForTests(t)
 	apnt := seedAppointment(t, svc, user, clinic, patient, "tok_open", time.Date(2026, 12, 16, 20, 17, 0, 0, time.UTC))
@@ -994,5 +1063,22 @@ func TestPatientLinkPageShowsLocalTimeAndPlainNames(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+func TestNewPageWithoutClinicsOrPatientsListsNone(t *testing.T) {
+	svc, user, _, _ := newAppointmentServiceForTests(t)
+	execSQL(t, svc, "DELETE FROM clinics")
+	execSQL(t, svc, "DELETE FROM patients")
+
+	page := getPage(t, newFormAppForTests(svc, user), "/appointments/new")
+
+	if clinics, patients := checkedRadios(page, "clinicId"), checkedRadios(page, "patientId"); len(clinics) != 0 || len(patients) != 0 {
+		t.Errorf("checked clinics %q and patients %q, want none", clinics, patients)
+	}
+	for _, want := range []string{"No clinics found", "No patients found"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("new page lacks %q", want)
+		}
 	}
 }

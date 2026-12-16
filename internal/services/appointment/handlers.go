@@ -281,11 +281,6 @@ func (s *service) HandleCreate(c fiber.Ctx) error {
 		return s.RedirectWithToast(c, "/appointments", "failed to create appointment", view.LevelError)
 	}
 
-	appointment, err = s.TakeAppointmentByUIDAndUserID(c.Context(), cu.ID, appointment.UID)
-	if err != nil {
-		return s.RedirectWithToast(c, "/appointments", "Appointment created, but failed to load related records", view.LevelWarning)
-	}
-
 	err = s.DispatchBookedAlert(appointment)
 	if err != nil {
 		return s.RedirectWithToast(c, "/appointments", "Appointment created, but failed to queue alert", view.LevelWarning)
@@ -638,8 +633,8 @@ func appointmentFilterFromQuery(c fiber.Ctx) appointmentFilter {
 
 // renderFormPage renders the appointment form page for appointment, with the
 // user's recent clinics and patients (and the appointment's own) to pick from. A
-// new appointment gets the first clinic and patient, which the pickers show
-// selected. A saved appointment whose clinic or patient row is gone lists a blank
+// new appointment gets the first clinic, its price and the first patient, which
+// the pickers show selected. A saved appointment whose clinic or patient row is gone lists a blank
 // one first.
 func (s *service) renderFormPage(c fiber.Ctx, appointment models.Appointment) error {
 	cu := s.CurrentUser(c)
@@ -658,6 +653,7 @@ func (s *service) renderFormPage(c fiber.Ctx, appointment models.Appointment) er
 		appointment.Clinic, appointment.Patient = &models.Clinic{}, &models.Patient{}
 		if len(clinics) > 0 {
 			appointment.Clinic = &clinics[0]
+			appointment.Price = clinics[0].Price
 		}
 		if len(patients) > 0 {
 			appointment.Patient = &patients[0]
