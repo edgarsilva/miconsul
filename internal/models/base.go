@@ -1,11 +1,20 @@
 package models
 
 import (
+	"errors"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/skudra-go/ant"
+)
+
+var (
+	// ErrOwnerRequired means a clinic or patient has no user.
+	ErrOwnerRequired = errors.New("user id is required")
+
+	// ErrIdentityRequired means a user has neither an email nor an external id.
+	ErrIdentityRequired = errors.New("email or external id is required")
 )
 
 type ModelBase struct {

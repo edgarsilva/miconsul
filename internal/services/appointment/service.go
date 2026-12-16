@@ -31,10 +31,6 @@ var (
 	// was loaded, so the action was not applied.
 	ErrAppointmentChanged = errors.New("appointment changed since it was loaded")
 
-	// ErrAppointmentPatientMissing means the appointment's patient row does
-	// not exist.
-	ErrAppointmentPatientMissing = errors.New("appointment patient not found")
-
 	errFeedEventNoPatient = errors.New("appointment has no patient")
 )
 
@@ -127,21 +123,59 @@ func (s *service) TakeAppointmentByUIDAndUserID(ctx context.Context, userID uint
 	a := models.Appointments
 	row, err := s.DB.Appointments.
 		Where(ant.Eq(&a.UID, appointmentUID), ant.Eq(&a.UserID, userID)).
+		Scope(a.WithPatientAndClinic()).
 		First(ctx)
 	if err != nil {
 		return models.Appointment{}, fmt.Errorf("take appointment: %w", err)
 	}
+	return *row, nil
+}
 
-	loaded := []models.Appointment{*row}
-	if err := s.findAppointmentRelations(ctx, loaded, true); err != nil {
-		return models.Appointment{}, err
-	}
-	appointment := loaded[0]
-	if appointment.Patient.ID == 0 {
-		return models.Appointment{}, fmt.Errorf("load appointment %s: %w", appointmentUID, ErrAppointmentPatientMissing)
+// FindPreviousAppointmentsByPatientID returns the patient's latest done
+// appointment, or none.
+func (s *service) FindPreviousAppointmentsByPatientID(ctx context.Context, userID, patientID uint) ([]models.Appointment, error) {
+	a := models.Appointments
+	rows, err := s.DB.Appointments.
+		Where(ant.Eq(&a.UserID, userID), ant.Eq(&a.PatientID, patientID), ant.Eq(&a.Status, models.AppointmentDone)).
+		OrderByDesc(&a.BookedAt).
+		Limit(1).
+		All(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("find previous appointments: %w", err)
 	}
 
-	return appointment, nil
+	appointments := make([]models.Appointment, 0, len(rows))
+	for _, row := range rows {
+		appointments = append(appointments, *row)
+	}
+
+	return appointments, nil
+}
+
+// takeClinicIDForUpdate returns the id of the clinic with clinicUID for an
+// update of appointment. The clinic the appointment already has is accepted
+// even when deleted; any other must not be.
+func (s *service) takeClinicIDForUpdate(ctx context.Context, appointment models.Appointment, clinicUID string) (uint, error) {
+	if strings.TrimSpace(clinicUID) == appointment.Clinic.UID {
+		return appointment.ClinicID, nil
+	}
+
+	clinic, err := s.TakeClinicByUIDAndUserID(ctx, appointment.UserID, clinicUID)
+
+	return clinic.ID, err
+}
+
+// takePatientIDForUpdate returns the id of the patient with patientUID for an
+// update of appointment. The patient the appointment already has is accepted
+// even when deleted; any other must not be.
+func (s *service) takePatientIDForUpdate(ctx context.Context, appointment models.Appointment, patientUID string) (uint, error) {
+	if strings.TrimSpace(patientUID) == appointment.Patient.UID {
+		return appointment.PatientID, nil
+	}
+
+	patient, err := s.TakePatientByUIDAndUserID(ctx, appointment.UserID, patientUID)
+
+	return patient.ID, err
 }
 
 func (s *service) UpdateAppointmentByID(ctx context.Context, userID uint, appointmentID string, updates appointmentUpdates) error {
@@ -288,26 +322,14 @@ func (s *service) TakeAppointmentByToken(ctx context.Context, token string) (mod
 	a := models.Appointments
 	row, err := s.DB.Appointments.
 		Where(ant.Eq(&a.Token, token), ant.Gt(&a.BookedAt, patientLinkValidAfter())).
+		Scope(a.WithPatientAndClinic()).
+		IncludeOne(&a.User).
 		First(ctx)
 	if err != nil {
 		return models.Appointment{}, fmt.Errorf("take appointment by token: %w", err)
 	}
 
-	loaded := []models.Appointment{*row}
-	if err := s.findAppointmentRelations(ctx, loaded, false); err != nil {
-		return models.Appointment{}, err
-	}
-	appointment := loaded[0]
-
-	user, err := s.DB.Users.Where(ant.Eq(&models.Users.ID, appointment.UserID)).First(ctx)
-	if err != nil && !errors.Is(err, ant.ErrNotFound) {
-		return models.Appointment{}, fmt.Errorf("take appointment user: %w", err)
-	}
-	if err == nil {
-		appointment.User = *user
-	}
-
-	return appointment, nil
+	return *row, nil
 }
 
 // ConfirmAppointment marks a loaded appointment as confirmed by its patient
@@ -375,6 +397,10 @@ func (s *service) recordFeedEvent(ctx context.Context, userID uint, appointmentU
 	}
 	if err != nil {
 		log.Warnf("record %s feed event for appointment %s: %v", action, appointmentUID, err)
+		return
+	}
+	if appointment.Patient.ID == 0 {
+		log.Warnf("record %s feed event for appointment %s: %v", action, appointmentUID, errFeedEventNoPatient)
 		return
 	}
 
@@ -445,7 +471,7 @@ func (s *service) FindAppointmentsBy(ctx context.Context, userID uint, f appoint
 	}
 
 	rows, err := query.
-		Scope(a.BookedIn(f.Timeframe), a.WithStatus(f.Statuses...)).
+		Scope(a.BookedIn(f.Timeframe), a.WithStatus(f.Statuses...), a.WithPatientAndClinic()).
 		OrderByDesc(&a.BookedAt).
 		Limit(20).
 		All(ctx)
@@ -457,20 +483,19 @@ func (s *service) FindAppointmentsBy(ctx context.Context, userID uint, f appoint
 	for _, row := range rows {
 		appointments = append(appointments, *row)
 	}
-	if err := s.findAppointmentRelations(ctx, appointments, false); err != nil {
-		return nil, err
-	}
 
 	return appointments, nil
 }
 
+// findPatientIDsBySearchTerm returns the ids of the user's patients that match
+// searchTerm, deleted ones included.
 func (s *service) findPatientIDsBySearchTerm(ctx context.Context, userID uint, searchTerm string) ([]uint, error) {
 	if searchTerm == "" {
 		return []uint{}, nil
 	}
 
 	p := models.Patients
-	query := s.DB.Patients.Where(ant.Eq(&p.UserID, userID)).Limit(50)
+	query := s.DB.Patients.WithDeleted().Where(ant.Eq(&p.UserID, userID)).Limit(50)
 	rows, err := p.SearchByTerm(query, searchTerm).All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("find patient ids by search: %w", err)
@@ -484,13 +509,15 @@ func (s *service) findPatientIDsBySearchTerm(ctx context.Context, userID uint, s
 	return ids, nil
 }
 
+// findClinicIDsBySearchTerm returns the ids of the user's clinics that match
+// searchTerm, deleted ones included.
 func (s *service) findClinicIDsBySearchTerm(ctx context.Context, userID uint, searchTerm string) ([]uint, error) {
 	if searchTerm == "" {
 		return []uint{}, nil
 	}
 
 	c := models.Clinics
-	query := s.DB.Clinics.Where(ant.Eq(&c.UserID, userID)).Limit(50)
+	query := s.DB.Clinics.WithDeleted().Where(ant.Eq(&c.UserID, userID)).Limit(50)
 	rows, err := c.SearchByTerm(query, searchTerm).All(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("find clinic ids by search: %w", err)
@@ -620,70 +647,21 @@ func (s *service) setAppointmentStatus(ctx context.Context, appointment models.A
 }
 
 // recordPatientFeedEvent records an action the patient took on the
-// appointment.
+// appointment. It logs and records nothing when the patient's row is gone.
 func (s *service) recordPatientFeedEvent(ctx context.Context, appointment models.Appointment, action models.EventAction) error {
 	actorName := appointment.Patient.Name
 	if actorName == "" {
 		actorName = "Miconsul"
 	}
 	if appointment.Patient.ID == 0 {
-		return fmt.Errorf("record feed event: %w", errFeedEventNoPatient)
+		log.Warnf("record %s feed event for appointment %s: %v", action, appointment.UID, errFeedEventNoPatient)
+		return nil
 	}
 
 	event := models.NewFeedEvent(action, actorName, appointment.Patient.UID, "/patients/"+appointment.Patient.UID, appointment)
 	event.UID = models.NewUID()
 	if err := s.DB.FeedEvents.Insert(ctx, &event); err != nil {
 		return fmt.Errorf("record feed event: %w", err)
-	}
-
-	return nil
-}
-
-// findAppointmentRelations sets the patient and clinic of each appointment.
-// A deleted clinic leaves its zero value, and so does a deleted patient unless
-// withDeletedPatients is set.
-func (s *service) findAppointmentRelations(ctx context.Context, appointments []models.Appointment, withDeletedPatients bool) error {
-	if len(appointments) == 0 {
-		return nil
-	}
-
-	patientIDs := make([]uint, 0, len(appointments))
-	clinicIDs := make([]uint, 0, len(appointments))
-	for _, appointment := range appointments {
-		patientIDs = append(patientIDs, appointment.PatientID)
-		clinicIDs = append(clinicIDs, appointment.ClinicID)
-	}
-	slices.Sort(patientIDs)
-	slices.Sort(clinicIDs)
-	patientIDs = slices.Compact(patientIDs)
-	clinicIDs = slices.Compact(clinicIDs)
-
-	patientQuery := s.DB.Patients.Where(ant.In(&models.Patients.ID, patientIDs...))
-	if withDeletedPatients {
-		patientQuery = patientQuery.WithDeleted()
-	}
-	patients, err := patientQuery.All(ctx)
-	if err != nil {
-		return fmt.Errorf("find appointment patients: %w", err)
-	}
-
-	clinics, err := s.DB.Clinics.Where(ant.In(&models.Clinics.ID, clinicIDs...)).All(ctx)
-	if err != nil {
-		return fmt.Errorf("find appointment clinics: %w", err)
-	}
-
-	patientsByID := make(map[uint]models.Patient, len(patients))
-	for _, patient := range patients {
-		patientsByID[patient.ID] = *patient
-	}
-	clinicsByID := make(map[uint]models.Clinic, len(clinics))
-	for _, clinic := range clinics {
-		clinicsByID[clinic.ID] = *clinic
-	}
-
-	for i := range appointments {
-		appointments[i].Patient = patientsByID[appointments[i].PatientID]
-		appointments[i].Clinic = clinicsByID[appointments[i].ClinicID]
 	}
 
 	return nil
@@ -711,24 +689,40 @@ func ensurePatientListed(patients []models.Patient, patient models.Patient) []mo
 	return append(patients, patient)
 }
 
-// takePatientOrZero returns the user's patient with patientUID, or a zero
-// Patient when patientUID is blank.
+// takePatientOrZero returns the user's patient with patientUID, deleted or not,
+// or a zero Patient when patientUID is blank.
 func (s *service) takePatientOrZero(ctx context.Context, userID uint, patientUID string) (models.Patient, error) {
 	patientUID = strings.TrimSpace(patientUID)
 	if patientUID == "" {
 		return models.Patient{}, nil
 	}
 
-	return s.TakePatientByUIDAndUserID(ctx, userID, patientUID)
+	p := models.Patients
+	patient, err := s.DB.Patients.WithDeleted().
+		Where(ant.Eq(&p.UID, patientUID), ant.Eq(&p.UserID, userID)).
+		First(ctx)
+	if err != nil {
+		return models.Patient{}, fmt.Errorf("take patient: %w", err)
+	}
+
+	return *patient, nil
 }
 
-// takeClinicOrZero returns the user's clinic with clinicUID, or a zero
-// Clinic when clinicUID is blank.
+// takeClinicOrZero returns the user's clinic with clinicUID, deleted or not, or
+// a zero Clinic when clinicUID is blank.
 func (s *service) takeClinicOrZero(ctx context.Context, userID uint, clinicUID string) (models.Clinic, error) {
 	clinicUID = strings.TrimSpace(clinicUID)
 	if clinicUID == "" {
 		return models.Clinic{}, nil
 	}
 
-	return s.TakeClinicByUIDAndUserID(ctx, userID, clinicUID)
+	c := models.Clinics
+	clinic, err := s.DB.Clinics.WithDeleted().
+		Where(ant.Eq(&c.UID, clinicUID), ant.Eq(&c.UserID, userID)).
+		First(ctx)
+	if err != nil {
+		return models.Clinic{}, fmt.Errorf("take clinic: %w", err)
+	}
+
+	return *clinic, nil
 }

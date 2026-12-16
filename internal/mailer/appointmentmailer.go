@@ -10,19 +10,20 @@ import (
 	"gopkg.in/gomail.v2"
 )
 
+var errPatientMissing = errors.New("appointment patient is missing")
+
 func SendAppointmentBookedEmail(env *appenv.Env, appointment models.Appointment) error {
 	if env == nil {
 		return errors.New("appointment booked mailer requires non-nil env")
 	}
 
-	if appointment.Patient.ID == 0 || appointment.Clinic.ID == 0 {
-		return errors.New("appointment Clinic or Patient association is missing, they must be Preloaded")
+	if appointment.Patient.ID == 0 {
+		return errPatientMissing
 	}
 
 	m := gomail.NewMessage()
 	m.SetHeader("From", env.EmailFromAddress)
 	m.SetHeader("To", appointment.Patient.Email)
-	m.SetAddressHeader("Bcc", "edgarsilva.dev@gmail.com", "edgarsilva")
 	m.SetHeader("Subject", "Miconsul: "+l(emailLocale(), "email.confirm_appointment_title"))
 
 	emailHTML := bytes.Buffer{}
@@ -45,14 +46,13 @@ func SendAppointmentReminderEmail(env *appenv.Env, appointment models.Appointmen
 		return errors.New("appointment reminder mailer requires non-nil env")
 	}
 
-	if appointment.Patient.ID == 0 || appointment.Clinic.ID == 0 {
-		return errors.New("appointment Clinic or Patient association is missing, they must be Preloaded")
+	if appointment.Patient.ID == 0 {
+		return errPatientMissing
 	}
 
 	m := gomail.NewMessage()
 	m.SetHeader("From", env.EmailFromAddress)
 	m.SetHeader("To", appointment.Patient.Email)
-	m.SetAddressHeader("Bcc", "edgarsilva.dev@gmail.com", "edgarsilva")
 	m.SetHeader("Subject", "Miconsul: "+l(emailLocale(), "email.confirm_appointment_title"))
 
 	emailHTML := bytes.Buffer{}
@@ -75,8 +75,8 @@ func SendAppointmentRescheduledEmail(env *appenv.Env, appointment models.Appoint
 		return errors.New("appointment rescheduled mailer requires non-nil env")
 	}
 
-	if appointment.Patient.ID == 0 || appointment.Clinic.ID == 0 {
-		return errors.New("appointment Clinic or Patient association is missing, they must be Preloaded")
+	if appointment.Patient.ID == 0 {
+		return errPatientMissing
 	}
 
 	m := gomail.NewMessage()

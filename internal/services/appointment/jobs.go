@@ -205,20 +205,19 @@ func (s *service) handleRescheduledAlertJob(ctx context.Context, job jobs.Job) e
 	return nil
 }
 
+// takeAppointmentByUID returns the appointment with its patient and clinic,
+// deleted ones included.
 func (s *service) takeAppointmentByUID(ctx context.Context, appointmentUID string) (models.Appointment, error) {
+	a := models.Appointments
 	row, err := s.DB.Appointments.
-		Where(ant.Eq(&models.Appointments.UID, appointmentUID)).
+		Where(ant.Eq(&a.UID, appointmentUID)).
+		Scope(a.WithPatientAndClinic()).
 		First(ctx)
 	if err != nil {
 		return models.Appointment{}, fmt.Errorf("take appointment: %w", err)
 	}
 
-	loaded := []models.Appointment{*row}
-	if err := s.findAppointmentRelations(ctx, loaded, false); err != nil {
-		return models.Appointment{}, err
-	}
-
-	return loaded[0], nil
+	return *row, nil
 }
 
 func (s *service) notificationSentAnyMedium(ctx context.Context, appointment models.Appointment, name string) (bool, error) {
@@ -280,7 +279,7 @@ func (s *service) appointmentsToRemind(ctx context.Context, appointments []model
 	n := models.Notifications
 	reminders, err := s.DB.Notifications.
 		Where(
-			ant.Eq(&n.NotifiableType, "appointments"),
+			ant.Eq(&n.NotifiableType, models.Appointments.NotifiableType()),
 			ant.Eq(&n.Name, "appointment_reminder"),
 			ant.In(&n.Status, models.NotificationSent, models.NotificationSuccess),
 			ant.In(&n.NotifiableID, notifiableIDs...),

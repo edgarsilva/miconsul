@@ -381,13 +381,14 @@ func seedFeedEvents(ctx context.Context, db *database.Database, owner models.Use
 	f := models.FeedEvents
 	ownerAppointmentUIDs := ant.SubOf(db.Appointments.WithDeleted().Where(ant.Eq(&a.UserID, owner.ID)), &a.UID)
 	if _, err := db.FeedEvents.
-		Where(ant.Eq(&f.FeedEventableType, "appointments"), ant.InSub(&f.FeedEventableID, ownerAppointmentUIDs)).
+		Where(ant.Eq(&f.FeedEventableType, a.FeedEventableType()), ant.InSub(&f.FeedEventableID, ownerAppointmentUIDs)).
 		Delete(ctx); err != nil {
 		return 0, fmt.Errorf("delete old feed events: %w", err)
 	}
 
 	rows, err := db.Appointments.
 		Where(ant.Eq(&a.UserID, owner.ID)).
+		Scope(a.WithPatientAndClinic()).
 		OrderByDesc(&a.CreatedAt).
 		Limit(20).
 		All(ctx)
@@ -397,19 +398,6 @@ func seedFeedEvents(ctx context.Context, db *database.Database, owner models.Use
 
 	if len(rows) == 0 {
 		return 0, nil
-	}
-
-	patientIDs := make([]uint, 0, len(rows))
-	for _, row := range rows {
-		patientIDs = append(patientIDs, row.PatientID)
-	}
-	patientRows, err := db.Patients.Where(ant.In(&models.Patients.ID, patientIDs...)).All(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("fetch patients for feed events: %w", err)
-	}
-	patientsByID := make(map[uint]models.Patient, len(patientRows))
-	for _, patient := range patientRows {
-		patientsByID[patient.ID] = *patient
 	}
 
 	actions := []models.EventAction{
@@ -424,7 +412,6 @@ func seedFeedEvents(ctx context.Context, db *database.Database, owner models.Use
 	created := 0
 	for i, row := range rows {
 		apnt := *row
-		apnt.Patient = patientsByID[apnt.PatientID]
 		eventCount := 1 + (i % 3)
 		for j := 0; j < eventCount && j < len(actions); j++ {
 			action := actions[j]

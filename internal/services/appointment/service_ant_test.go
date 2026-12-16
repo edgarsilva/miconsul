@@ -215,14 +215,24 @@ func TestAppointmentRelationsHonourDeletedRows(t *testing.T) {
 	}
 
 	byToken, err := svc.TakeAppointmentByToken(ctx, apnt.Token)
-	if err != nil || byToken.Patient.ID != 0 || byToken.Clinic.ID != clinic.ID || byToken.User.ID != user.ID {
-		t.Fatalf("take by token with deleted patient = %+v, %v, want zero patient, clinic and user loaded", byToken, err)
+	if err != nil || byToken.Patient.Name != patient.Name || byToken.Clinic.ID != clinic.ID || byToken.User.ID != user.ID {
+		t.Fatalf("take by token with deleted patient = %+v, %v, want the deleted patient, clinic and user loaded", byToken, err)
 	}
 
 	execSQL(t, svc, "UPDATE clinics SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", clinic.ID)
 	byUID, err = svc.TakeAppointmentByUIDAndUserID(ctx, user.ID, apnt.UID)
-	if err != nil || byUID.Clinic.ID != 0 {
-		t.Fatalf("take by uid with deleted clinic = %+v, %v, want zero clinic", byUID, err)
+	if err != nil || byUID.Clinic.Name != clinic.Name {
+		t.Fatalf("take by uid with deleted clinic = %+v, %v, want the deleted clinic loaded", byUID, err)
+	}
+
+	listed, err := svc.FindAppointmentsBy(ctx, user.ID, appointmentFilter{Timeframe: libtime.TimeframeMonth})
+	if err != nil || len(listed) != 1 || listed[0].Patient.Name != patient.Name || listed[0].Clinic.Name != clinic.Name {
+		t.Fatalf("list with deleted patient and clinic = %+v, %v, want both names", listed, err)
+	}
+
+	forJob, err := svc.takeAppointmentByUID(ctx, apnt.UID)
+	if err != nil || !forJob.Patient.IsDeleted() || forJob.Clinic.Name != clinic.Name {
+		t.Fatalf("take for a job with deleted patient and clinic = %+v, %v, want both loaded", forJob, err)
 	}
 
 	if _, err := svc.TakePatientByUIDAndUserID(ctx, user.ID, patient.UID); !errors.Is(err, ant.ErrNotFound) {
@@ -371,6 +381,33 @@ func TestCreateAppointmentRequiresUserClinicAndPatient(t *testing.T) {
 	}
 }
 
+func TestAppointmentsOfAPatientThatNoLongerExistsStillList(t *testing.T) {
+	svc, user, clinic, patient := newAppointmentServiceForTests(t)
+	apnt := seedAppointment(t, svc, user, clinic, patient, "tok_gone_relations", time.Now().Add(time.Hour))
+	execSQL(t, svc, "DELETE FROM patients WHERE id = ?", patient.ID)
+	execSQL(t, svc, "DELETE FROM clinics WHERE id = ?", clinic.ID)
+
+	listed, err := svc.FindAppointmentsBy(t.Context(), user.ID, appointmentFilter{Timeframe: libtime.TimeframeMonth})
+	if err != nil || len(listed) != 1 || listed[0].UID != apnt.UID {
+		t.Fatalf("list = %+v, %v, want the appointment", listed, err)
+	}
+	if listed[0].Patient == nil || listed[0].Clinic == nil || listed[0].User == nil {
+		t.Fatalf("relations = %v %v %v, want blank ones", listed[0].Patient, listed[0].Clinic, listed[0].User)
+	}
+}
+
+func TestAppointmentsNeverShowAnotherUsersPatientOrClinic(t *testing.T) {
+	svc, user, clinic, patient := newAppointmentServiceForTests(t)
+	apnt := seedAppointment(t, svc, user, clinic, patient, "tok_reused_ids", time.Now().Add(time.Hour))
+	execSQL(t, svc, "UPDATE patients SET user_id = ? WHERE id = ?", user.ID+1, patient.ID)
+	execSQL(t, svc, "UPDATE clinics SET user_id = ? WHERE id = ?", user.ID+1, clinic.ID)
+
+	got, err := svc.TakeAppointmentByUIDAndUserID(t.Context(), user.ID, apnt.UID)
+	if err != nil || got.Patient.ID != 0 || got.Clinic.ID != 0 {
+		t.Fatalf("appointment = %+v, %v, want a blank patient and clinic", got, err)
+	}
+}
+
 func TestTakeAppointmentByTokenToleratesAMissingUser(t *testing.T) {
 	svc, user, clinic, patient := newAppointmentServiceForTests(t)
 	ctx := context.Background()
@@ -399,4 +436,72 @@ func countNotifications(t testing.TB, svc *service, owner models.Notifiable, nam
 	}
 
 	return count
+}
+
+func TestCreateAppointmentLinksItsRelationsWithoutWritingThem(t *testing.T) {
+	svc, user, clinic, patient := newAppointmentServiceForTests(t)
+	ctx := t.Context()
+
+	patient.Name = "Changed in memory"
+	input := appointmentUpsertInput{}
+	appointment := input.toAppointment(user, clinic, patient, "tok_links")
+	if err := svc.CreateAppointment(ctx, &appointment); err != nil {
+		t.Fatalf("create appointment: %v", err)
+	}
+
+	if appointment.UserID != user.ID || appointment.ClinicID != clinic.ID || appointment.PatientID != patient.ID {
+		t.Errorf("ids = %d/%d/%d, want %d/%d/%d", appointment.UserID, appointment.ClinicID, appointment.PatientID, user.ID, clinic.ID, patient.ID)
+	}
+
+	users, _ := svc.DB.Users.WithDeleted().Count(ctx)
+	clinics, _ := svc.DB.Clinics.WithDeleted().Count(ctx)
+	patients, _ := svc.DB.Patients.WithDeleted().Count(ctx)
+	if users != 1 || clinics != 1 || patients != 1 {
+		t.Errorf("rows after create: users=%d clinics=%d patients=%d, want 1 each", users, clinics, patients)
+	}
+
+	stored, err := svc.DB.Patients.Find(ctx, patient.ID)
+	if err != nil {
+		t.Fatalf("find patient: %v", err)
+	}
+	if stored.Name == "Changed in memory" {
+		t.Error("creating the appointment rewrote its patient row")
+	}
+}
+
+func TestCreateRefusesALoadedAppointmentWithBlankRelations(t *testing.T) {
+	removals := map[string]string{
+		"blank user":    "",
+		"blank patient": "DELETE FROM patients",
+		"blank clinic":  "DELETE FROM clinics",
+	}
+	for name, removal := range removals {
+		t.Run(name, func(t *testing.T) {
+			svc, user, clinic, patient := newAppointmentServiceForTests(t)
+			ctx := t.Context()
+			apnt := seedAppointment(t, svc, user, clinic, patient, "tok_loaded", time.Now().Add(time.Hour))
+			if removal != "" {
+				execSQL(t, svc, removal)
+			}
+			rows := "SELECT (SELECT COUNT(*) FROM users) || '/' || (SELECT COUNT(*) FROM patients) || '/' || (SELECT COUNT(*) FROM clinics) || '/' || (SELECT COUNT(*) FROM appointments)"
+			before := queryString(t, svc, rows)
+
+			loaded, err := svc.TakeAppointmentByUIDAndUserID(ctx, user.ID, apnt.UID)
+			if err != nil {
+				t.Fatalf("take appointment: %v", err)
+			}
+			if removal != "" {
+				loaded.User = &user
+			}
+			loaded.ID, loaded.Token = 0, "tok_again"
+
+			err = svc.CreateAppointment(ctx, &loaded)
+			if !errors.Is(err, models.ErrOwnerRequired) && !errors.Is(err, models.ErrIdentityRequired) {
+				t.Errorf("create = %v, want the blank relation refused", err)
+			}
+			if after := queryString(t, svc, rows); after != before {
+				t.Errorf("users/patients/clinics/appointments = %s, want %s", after, before)
+			}
+		})
+	}
 }

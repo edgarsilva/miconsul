@@ -74,7 +74,7 @@ templ revenuePatients(c *Ctx, report models.RevenueReport) {
 										<a href={ templ.URL("/patients/" + patient.UID) } class="link font-medium underline-offset-4">{ patient.Name }</a>
 									}
 									if patient.Deleted {
-										<span class="badge badge-ghost badge-xs ml-1">{ c.l("str.deleted") }</span>
+										<span class="badge badge-ghost badge-xs ml-1">{ c.l("str.inactive") }</span>
 									}
 								</td>
 								<td class="tabular-nums text-base-content/70">{ revenueDayLabel(c, patient.LastAppointment) }</td>
@@ -109,7 +109,7 @@ templ revenueClinics(c *Ctx, report models.RevenueReport) {
 							<span class="text-base-content/70 truncate">
 								{ clinic.Name }
 								if clinic.Deleted {
-									<span class="badge badge-ghost badge-xs ml-1">{ c.l("str.deleted") }</span>
+									<span class="badge badge-ghost badge-xs ml-1">{ c.l("str.closed") }</span>
 								}
 							</span>
 							<span class="ml-auto tabular-nums font-medium">{ amount.Format(clinic.Total, c.Locale) }</span>

@@ -6,31 +6,35 @@ import (
 	"strconv"
 )
 
-templ AppointmentStartPage(c *Ctx, appointment models.Appointment) {
+// AppointmentStartPage renders the session page of appointment; previous holds the
+// patient's last done appointment, if any.
+templ AppointmentStartPage(c *Ctx, appointment models.Appointment, previous []models.Appointment) {
 	@DefaultLayout(c) {
 		<div class="px-4 lg:px-8">
 			@CmpBackBtn(c.l("btn.back"), "/appointments")
 		</div>
 		<section id="appointment_profile_cont" class="grow flex flex-col px-0 sm:px-4 md:px-8 py-8 lg:justify-center lg:w-2/3 lg:max-w-4xl lg:mx-auto">
-			@AppointmentStartSection(c, appointment)
+			@AppointmentStartSection(c, appointment, previous)
 		</section>
 	}
 }
 
-templ AppointmentPatientCard(c *Ctx, patient models.Patient) {
+templ AppointmentPatientCard(c *Ctx, patient models.Patient, previous []models.Appointment) {
 	<div>
 		<hgroup
 			class="flex justify-between items-center pb-4 pl-4 sm:pl-0"
 			hx-boost:inherited="true"
 		>
 			<h1 class="font-bold text-2xl">{ c.l("str.patient") }</h1>
-			<a
-				href={ templ.URL("/appointments?timeframe=month&patientId=" + url.QueryEscape(patient.UID)) }
-				class="btn btn-primary btn-sm"
-			>
-				@CmpCalendarIcon("w-5 h-5")
-				{ c.l("btn.appointments") }
-			</a>
+			if patient.ID != 0 {
+				<a
+					href={ templ.URL("/appointments?timeframe=month&patientId=" + url.QueryEscape(patient.UID)) }
+					class="btn btn-primary btn-sm"
+				>
+					@CmpCalendarIcon("w-5 h-5")
+					{ c.l("btn.appointments") }
+				</a>
+			}
 		</hgroup>
 		<section class="grid grid-cols-6 app-card ">
 			<div class="col-span-full flex flex-col gap-10 sm:flex-row">
@@ -39,34 +43,42 @@ templ AppointmentPatientCard(c *Ctx, patient models.Patient) {
 				</figure>
 				<div class="flex flex-col max-w-xl grow">
 					<div class="pt-2 flex flex-wrap items-center gap-2">
-						<a
-							href={ templ.URL("/patients/" + patient.UID) }
-							target="_blank"
-							rel="noopener noreferrer"
-							class="text-xl font-semibold tracking-tight mr-2 link link-hover"
-						>{ patient.Name }</a>
-						<span class="badge badge-ghost">{ c.l("str.age") + ": " + strconv.Itoa(patient.Age) }</span>
-						<span class="badge badge-ghost">{ c.l("str.ocupation") + ": " + patient.Ocupation }</span>
+						if patient.ID == 0 || patient.IsDeleted() {
+							<span class="text-xl font-semibold tracking-tight mr-2">
+								@PatientName(c, patient)
+							</span>
+						} else {
+							<a
+								href={ templ.URL("/patients/" + patient.UID) }
+								target="_blank"
+								rel="noopener noreferrer"
+								class="text-xl font-semibold tracking-tight mr-2 link link-hover"
+							>{ patient.Name }</a>
+						}
+						if patient.ID != 0 {
+							<span class="badge badge-ghost">{ c.l("str.age") + ": " + strconv.Itoa(patient.Age) }</span>
+							<span class="badge badge-ghost">{ c.l("str.ocupation") + ": " + patient.Ocupation }</span>
+						}
 					</div>
 					<div class="mt-4 text-base leading-7 text-base-content/60">
-						if len(patient.Appointments) > 0 {
+						if len(previous) > 0 {
 							<h3 class="text-base-content text-sm font-semibold">Summary</h3>
 							<blockquote class="mb-4">
-								{ patient.Appointments[0].Summary }
+								{ previous[0].Summary }
 							</blockquote>
 							<h3 class="text-base-content text-sm font-semibold">Notes</h3>
 							<blockquote class="mb-4">
-								{ patient.Appointments[0].Notes }
+								{ previous[0].Notes }
 							</blockquote>
 						} else {
 							<h3 class="text-base-content/30 text-md font-semibold">{ c.l("str.no_prev_apnt") }</h3>
 						}
 					</div>
-					if len(patient.Appointments) > 0 {
+					if len(previous) > 0 {
 						<div class="flex justify-end items-end grow" hx-boost:inherited="true">
 							<a href="/appointments" class="link link-hover text-sm font-medium inline-flex items-center gap-1.5">
 								<span>{ c.l("str.last_appointment") }</span>
-								@CmpTime(patient.Appointments[0].BookedAt)
+								@CmpTimeInTimezone(previous[0].BookedAt, previous[0].LocalTimezone())
 							</a>
 						</div>
 					}
@@ -76,10 +88,10 @@ templ AppointmentPatientCard(c *Ctx, patient models.Patient) {
 	</div>
 }
 
-templ AppointmentStartSection(c *Ctx, appointment models.Appointment) {
+templ AppointmentStartSection(c *Ctx, appointment models.Appointment, previous []models.Appointment) {
 	<span class="absolute top-2 right-2 loading loading-ring text-primary loading-md htmx-indicator"></span>
 	<div class="space-y-10 ">
-		@AppointmentPatientCard(c, appointment.Patient)
+		@AppointmentPatientCard(c, *appointment.Patient, previous)
 		<div class="pt-8 gap-x-8 gap-y-8">
 			<hgroup
 				class="flex justify-between items-center pb-4 pl-4 sm:pl-0"
@@ -91,7 +103,7 @@ templ AppointmentStartSection(c *Ctx, appointment models.Appointment) {
 				<input type="hidden" name="id" value={ appointment.UID } id="mb_appointment_id"/>
 				<div class="flex items-start justify-between p-4 pb-0 text-base-content/50">
 					@AppointmentSessionStatusBadge(c, appointment)
-					@CmpTime(appointment.BookedAt)
+					@CmpTimeInTimezone(appointment.BookedAt, appointment.LocalTimezone())
 				</div>
 				<form
 					id="save_appointment_session"

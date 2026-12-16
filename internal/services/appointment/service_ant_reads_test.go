@@ -112,12 +112,6 @@ func TestReadsAreScopedToTheOwnersLiveRows(t *testing.T) {
 			t.Fatalf("recent patients = %d, %v, want none", len(rows), err)
 		}
 		for _, term := range []string{"", "Patient", "Clinic"} {
-			if ids, err := svc.findPatientIDsBySearchTerm(ctx, user.ID, term); err != nil || len(ids) != 0 {
-				t.Fatalf("patient ids for %q = %v, %v, want none", term, ids, err)
-			}
-			if ids, err := svc.findClinicIDsBySearchTerm(ctx, user.ID, term); err != nil || len(ids) != 0 {
-				t.Fatalf("clinic ids for %q = %v, %v, want none", term, ids, err)
-			}
 			if rows, err := svc.FindPatientsBySearchTerm(ctx, user.ID, term); err != nil || len(rows) != 0 {
 				t.Fatalf("patients for %q = %d, %v, want none", term, len(rows), err)
 			}
@@ -128,7 +122,7 @@ func TestReadsAreScopedToTheOwnersLiveRows(t *testing.T) {
 	})
 }
 
-func TestPatientForStartPageLoadsTheLastDoneAppointment(t *testing.T) {
+func TestFindPreviousAppointmentsReturnsTheLastDoneOne(t *testing.T) {
 	svc, user, clinic, patient := newAppointmentServiceForTests(t)
 	ctx := context.Background()
 	stranger := seedBystander(t, svc, user, clinic, patient)
@@ -146,17 +140,19 @@ func TestPatientForStartPageLoadsTheLastDoneAppointment(t *testing.T) {
 	execSQL(t, svc, "UPDATE appointments SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", removed.ID)
 	_ = pending
 
-	got, err := svc.PatientForStartPage(ctx, user.ID, patient.ID)
-	if err != nil || len(got.Appointments) != 1 || got.Appointments[0].UID != newer.UID {
-		t.Fatalf("start page patient = %+v, %v, want only the newest live done appointment %s", got.Appointments, err, newer.UID)
+	previous, err := svc.FindPreviousAppointmentsByPatientID(ctx, user.ID, patient.ID)
+	if err != nil || len(previous) != 1 || previous[0].UID != newer.UID {
+		t.Fatalf("previous appointments = %+v, %v, want only the newest live done appointment %s", previous, err, newer.UID)
 	}
 
-	if _, err := svc.PatientForStartPage(ctx, stranger.UserID, patient.ID); !errors.Is(err, ant.ErrNotFound) {
-		t.Fatalf("start page for another user = %v, want ant.ErrNotFound", err)
+	previous, err = svc.FindPreviousAppointmentsByPatientID(ctx, user.ID, patient.ID+1)
+	if err != nil || len(previous) != 0 {
+		t.Fatalf("previous appointments of another patient = %+v, %v, want none", previous, err)
 	}
-	execSQL(t, svc, "UPDATE patients SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", patient.ID)
-	if _, err := svc.PatientForStartPage(ctx, user.ID, patient.ID); !errors.Is(err, ant.ErrNotFound) {
-		t.Fatalf("start page for a deleted patient = %v, want ant.ErrNotFound", err)
+
+	previous, err = svc.FindPreviousAppointmentsByPatientID(ctx, stranger.UserID, patient.ID)
+	if err != nil || len(previous) != 0 {
+		t.Fatalf("previous appointments for another user = %+v, %v, want none", previous, err)
 	}
 }
 
@@ -223,5 +219,51 @@ func TestReminderQueriesRespectBoundariesStatusesAndOwners(t *testing.T) {
 	reminded, err := svc.notificationSentAnyMedium(ctx, notified, "appointment_reminder")
 	if err != nil || reminded {
 		t.Fatalf("a patient notification with the same id counted = %v, %v, want false", reminded, err)
+	}
+}
+
+func TestPickerSearchFindsLiveMatchesOnly(t *testing.T) {
+	svc, user, _, _ := newAppointmentServiceForTests(t)
+	ctx := context.Background()
+
+	patientNames := []string{"Alma Ruiz", "Alma Soto", "Bruno Diaz"}
+	for _, name := range patientNames {
+		patient := models.Patient{UserID: user.ID, Name: name, Age: 30, Phone: "555", Email: name + "@example.com"}
+		dbtest.Insert(t, &svc.DB.Patients, &patient)
+	}
+	clinicNames := []string{"Alma Norte", "Alma Sur", "Zeta"}
+	for _, name := range clinicNames {
+		clinic := models.Clinic{UserID: user.ID, Name: name, Email: name + "@example.com", Phone: "123"}
+		dbtest.Insert(t, &svc.DB.Clinics, &clinic)
+	}
+	execSQL(t, svc, "UPDATE patients SET deleted_at = CURRENT_TIMESTAMP WHERE name = ?", "Alma Soto")
+	execSQL(t, svc, "UPDATE clinics SET deleted_at = CURRENT_TIMESTAMP WHERE name = ?", "Alma Sur")
+
+	patients, err := svc.FindPatientsBySearchTerm(ctx, user.ID, "alma")
+	if err != nil || len(patients) != 1 || patients[0].Name != "Alma Ruiz" {
+		t.Fatalf("patients for alma = %v, %v, want only the live Alma Ruiz", patients, err)
+	}
+	clinics, err := svc.FindClinicsBySearchTerm(ctx, user.ID, "alma")
+	if err != nil || len(clinics) != 1 || clinics[0].Name != "Alma Norte" {
+		t.Fatalf("clinics for alma = %v, %v, want only the live Alma Norte", clinics, err)
+	}
+}
+
+func TestListSearchFindsAppointmentsOfDeletedPatientsAndClinics(t *testing.T) {
+	svc, user, clinic, patient := newAppointmentServiceForTests(t)
+	apnt := seedAppointment(t, svc, user, clinic, patient, "tok_search_deleted", time.Now().Add(time.Hour))
+	execSQL(t, svc, "UPDATE patients SET deleted_at = CURRENT_TIMESTAMP, name = 'Almendra' WHERE id = ?", patient.ID)
+	execSQL(t, svc, "UPDATE clinics SET deleted_at = CURRENT_TIMESTAMP, name = 'Centro' WHERE id = ?", clinic.ID)
+
+	for _, term := range []string{"Almendra", "Centro"} {
+		found, err := svc.FindAppointmentsBy(t.Context(), user.ID, appointmentFilter{Timeframe: libtime.TimeframeMonth, SearchTerm: term})
+		if err != nil || len(found) != 1 || found[0].UID != apnt.UID {
+			t.Errorf("search %q = %d appointments, %v, want the one it is listed on", term, len(found), err)
+		}
+
+		found, err = svc.FindAppointmentsBy(t.Context(), user.ID+1, appointmentFilter{Timeframe: libtime.TimeframeMonth, SearchTerm: term})
+		if err != nil || len(found) != 0 {
+			t.Errorf("another user's search %q = %d appointments, %v, want none", term, len(found), err)
+		}
 	}
 }

@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"slices"
 	"strconv"
 	"strings"
@@ -67,11 +68,11 @@ type Appointment struct {
 	Status        AppointmentStatus `form:"status"`
 	FeedEvents    []FeedEvent       `ant:"-"`
 	Notifications []Notification    `ant:"-"`
-	Clinic        Clinic            `ant:"-"`
-	User          User              `ant:"-"`
-	Patient       Patient           `ant:"-"`
-	Duration      int               `form:"duration"`
-	Price         int               `form:"-"`
+	Clinic        *Clinic
+	User          *User
+	Patient       *Patient
+	Duration      int `form:"duration"`
+	Price         int `form:"-"`
 	BookedYear    int
 	BookedMonth   int
 	BookedDay     int
@@ -83,6 +84,42 @@ type Appointment struct {
 
 // Appointments is the field probe of Appointment: its field addresses name the columns of Appointment.
 var Appointments = ant.Fields[Appointment]()
+
+// WithPatientAndClinic loads the patient and clinic of each appointment, deleted
+// ones included. It does not read its receiver; call it on any Appointment, such
+// as the probe from ant.Fields.
+func (Appointment) WithPatientAndClinic() func(*ant.Query[Appointment]) *ant.Query[Appointment] {
+	return func(q *ant.Query[Appointment]) *ant.Query[Appointment] {
+		a := Appointments
+
+		return q.
+			IncludeOne(&a.Patient, func(q *ant.Query[Patient]) *ant.Query[Patient] { return q.WithDeleted() }).
+			IncludeOne(&a.Clinic, func(q *ant.Query[Clinic]) *ant.Query[Clinic] { return q.WithDeleted() })
+	}
+}
+
+// AfterInclude sets each relation the query did not load, or did not find, to a
+// blank value, and so for a patient or clinic of another user. Ant calls it on
+// every appointment a query returns.
+func (a *Appointment) AfterInclude(context.Context) error {
+	if a.Patient != nil && a.Patient.UserID != a.UserID {
+		a.Patient = nil
+	}
+	if a.Clinic != nil && a.Clinic.UserID != a.UserID {
+		a.Clinic = nil
+	}
+	if a.Patient == nil {
+		a.Patient = &Patient{}
+	}
+	if a.Clinic == nil {
+		a.Clinic = &Clinic{}
+	}
+	if a.User == nil {
+		a.User = &User{}
+	}
+
+	return nil
+}
 
 func (a *Appointment) PriceInputValue() string {
 	return amount.InputValue(a.Price)
@@ -96,6 +133,16 @@ const PatientLinkGrace = time.Hour
 // canceled yet.
 func (a Appointment) AwaitingVisit() bool {
 	return slices.Contains(AwaitingVisitStatuses, a.Status)
+}
+
+// NotificationsEnabled reports whether the patient gets notifications about the
+// appointment. A deleted patient never does.
+func (a Appointment) NotificationsEnabled() bool {
+	if a.Patient.IsDeleted() {
+		return false
+	}
+
+	return a.EnableNotifications || a.Patient.EnableNotifications
 }
 
 // IsBookedAtChanged reports whether t is a different time than BookedAt.
@@ -143,6 +190,7 @@ func (a Appointment) NotifiableID() string {
 	return strconv.FormatUint(uint64(a.ID), 10)
 }
 
+// NotifiableType returns the type that the notifications of an appointment store.
 func (a Appointment) NotifiableType() string {
 	return "appointments"
 }
@@ -223,14 +271,20 @@ func (a *Appointment) BookedAtInLocalTime() time.Time {
 	return localTime
 }
 
+// FeedEventableType returns the type that the feed events of an appointment
+// store.
+func (a Appointment) FeedEventableType() string {
+	return "appointments"
+}
+
 // FeedEventRef returns the polymorphic identity for this appointment.
 func (a Appointment) FeedEventRef() (id string, typ string) {
-	return a.UID, "appointments"
+	return a.UID, a.FeedEventableType()
 }
 
 // FeedEventSubject returns the appointment as the subject of the event.
 func (a Appointment) FeedEventSubject() (name, id, typ, url string) {
-	return "Appointment", a.UID, "appointments", "/appointments/" + a.UID
+	return "Appointment", a.UID, a.FeedEventableType(), "/appointments/" + a.UID
 }
 
 // FeedEventTarget returns the patient as the target of the event.

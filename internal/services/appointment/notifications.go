@@ -65,8 +65,7 @@ func (s *service) sendReminderNow(ctx context.Context, appointment models.Appoin
 
 	span.SetAttributes(attribute.String("appointment.uid", appointment.UID))
 
-	enabled := appointment.EnableNotifications || appointment.Patient.EnableNotifications
-	if !enabled {
+	if !appointment.NotificationsEnabled() {
 		span.SetAttributes(attribute.Bool("notification.enabled", false))
 		return
 	}
@@ -107,8 +106,7 @@ func (s *service) sendBookedNow(ctx context.Context, appointment models.Appointm
 
 	span.SetAttributes(attribute.String("appointment.uid", appointment.UID))
 
-	enabled := appointment.EnableNotifications || appointment.Patient.EnableNotifications
-	if !enabled {
+	if !appointment.NotificationsEnabled() {
 		span.SetAttributes(attribute.Bool("notification.enabled", false))
 		return
 	}
@@ -149,8 +147,7 @@ func (s *service) sendRescheduledNow(ctx context.Context, appointment models.App
 
 	span.SetAttributes(attribute.String("appointment.uid", appointment.UID))
 
-	enabled := appointment.EnableNotifications || appointment.Patient.EnableNotifications
-	if !enabled {
+	if !appointment.NotificationsEnabled() {
 		span.SetAttributes(attribute.Bool("notification.enabled", false))
 		return
 	}

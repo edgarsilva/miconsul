@@ -122,7 +122,7 @@ templ AppointmentBookedEmail(env *appenv.Env, appointment models.Appointment) {
 															<td align="center" valign="top" style="padding:0;Margin:0;width:520px">
 																<table celvcadding="0" cellspacing="0" width="100%" bgcolor="#DEEBE9" style="mso-table-lspace:0pt;mso-table-rspace:0pt;border-collapse:separate;border-spacing:0px;background-color:#deebe9;border-radius:10px" role="presentation">
 																	<tr>
-																		<td align="left" style="Margin:0;padding-left:20px;padding-right:20px;padding-top:25px;padding-bottom:25px"><h2 style="Margin:0;line-height:34px;mso-line-height-rule:exactly;font-family:Oswald, sans-serif;font-size:28px;font-style:normal;font-weight:normal;color:#2F1A31">{ appointment.BookedAt.Format(ViewTimeFormat) }</h2></td>
+																		<td align="left" style="Margin:0;padding-left:20px;padding-right:20px;padding-top:25px;padding-bottom:25px"><h2 style="Margin:0;line-height:34px;mso-line-height-rule:exactly;font-family:Oswald, sans-serif;font-size:28px;font-style:normal;font-weight:normal;color:#2F1A31">{ appointment.BookedAtInLocalTime().Format(ViewTimeFormat) }</h2></td>
 																	</tr>
 																</table>
 															</td>
@@ -151,21 +151,23 @@ templ AppointmentBookedEmail(env *appenv.Env, appointment models.Appointment) {
 																			</span>
 																		</td>
 																	</tr>
-																	<tr>
-																		<td align="center" style="padding-top:20px;Margin:0;">
-																			<span
-																				class="msohide es-button-border"
-																				style="border-style:solid;border-color:#2CB543;background:#93c47d;border-width:0px;display:inline-block;border-radius:15px;width:100%;mso-hide:all"
-																			>
-																<a
-																	href={ templ.URL(waURL(appointment.Clinic.Phone, "Me gustaria cambiar la fecha de mi cita.")) }
-																	class="es-button"
-																	target="_blank"
-																	style="mso-style-priority:100 !important;text-decoration:none;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;color:#FFFFFF;font-size:20px;display:inline-block;background:#93c47d;border-radius:15px;font-family:Oswald, sans-serif;font-weight:normal;font-style:normal;line-height:24px;width:auto;text-align:center;padding:10px 0px 10px 0px;mso-padding-alt:0;mso-border-alt:10px solid #93c47d;width:100%;display:inline-block;"
-																	>Contact us on WhatsApp</a>
-																</span>
-															</td>
-														</tr>
+																	if appointment.Clinic.ID != 0 {
+																		<tr>
+																			<td align="center" style="padding-top:20px;Margin:0;">
+																				<span
+																					class="msohide es-button-border"
+																					style="border-style:solid;border-color:#2CB543;background:#93c47d;border-width:0px;display:inline-block;border-radius:15px;width:100%;mso-hide:all"
+																				>
+																	<a
+																		href={ templ.URL(waURL(appointment.Clinic.Phone, "Me gustaria cambiar la fecha de mi cita.")) }
+																		class="es-button"
+																		target="_blank"
+																		style="mso-style-priority:100 !important;text-decoration:none;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;color:#FFFFFF;font-size:20px;display:inline-block;background:#93c47d;border-radius:15px;font-family:Oswald, sans-serif;font-weight:normal;font-style:normal;line-height:24px;width:auto;text-align:center;padding:10px 0px 10px 0px;mso-padding-alt:0;mso-border-alt:10px solid #93c47d;width:100%;display:inline-block;"
+																		>Contact us on WhatsApp</a>
+																	</span>
+																</td>
+															</tr>
+																	}
 																</table>
 															</td>
 														</tr>
@@ -207,20 +209,22 @@ templ AppointmentBookedEmail(env *appenv.Env, appointment models.Appointment) {
 													<table celvcadding="0" cellspacing="0" class="es-left" align="left" role="none" style="mso-table-lspace:0pt;mso-table-rspace:0pt;border-collapse:collapse;border-spacing:0px;float:left">
 														<tr>
 															<td class="es-m-p20b" align="left" style="padding:0;Margin:0;width:335px">
-																<table celvcadding="0" cellspacing="0" width="100%" bgcolor="#DEEBE9" style="mso-table-lspace:0pt;mso-table-rspace:0pt;border-collapse:separate;border-spacing:0px;background-color:#deebe9;border-radius:10px" role="presentation">
-																	<tr>
-																		<td align="left" style="Margin:0;padding-left:15px;padding-right:15px;padding-top:0px;padding-bottom:20px">
-																			<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px"><br/></p>
-																			<h1 style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:32px;color:#2F1A31;font-size:16px">{ appointment.Clinic.Name }</h1>
-																			<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px">{ appointment.Clinic.Line1 }</p>
-																			<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px">{ appointment.Clinic.City }, { appointment.Clinic.State }</p>
-																			<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px"><br/></p>
-																			<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px">tel: { appointment.Clinic.Phone }</p>
-																			<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px">email: { appointment.Clinic.Email }</p>
-																			<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px"><br/></p>
-																		</td>
-																	</tr>
-																</table>
+																if appointment.Clinic.ID != 0 {
+																	<table celvcadding="0" cellspacing="0" width="100%" bgcolor="#DEEBE9" style="mso-table-lspace:0pt;mso-table-rspace:0pt;border-collapse:separate;border-spacing:0px;background-color:#deebe9;border-radius:10px" role="presentation">
+																		<tr>
+																			<td align="left" style="Margin:0;padding-left:15px;padding-right:15px;padding-top:0px;padding-bottom:20px">
+																				<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px"><br/></p>
+																				<h1 style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:32px;color:#2F1A31;font-size:16px">{ appointment.Clinic.Name }</h1>
+																				<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px">{ appointment.Clinic.Line1 }</p>
+																				<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px">{ appointment.Clinic.City }, { appointment.Clinic.State }</p>
+																				<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px"><br/></p>
+																				<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px">tel: { appointment.Clinic.Phone }</p>
+																				<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px">email: { appointment.Clinic.Email }</p>
+																				<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px"><br/></p>
+																			</td>
+																		</tr>
+																	</table>
+																}
 															</td>
 														</tr>
 													</table><!--[if mso]></td><td style="width:20px"></td><td style="width:165px" valign="top"><![endif]-->
@@ -468,7 +472,7 @@ templ AppointmentReminderEmail(env *appenv.Env, appointment models.Appointment) 
 															<td align="center" valign="top" style="padding:0;Margin:0;width:520px">
 																<table celvcadding="0" cellspacing="0" width="100%" bgcolor="#DEEBE9" style="mso-table-lspace:0pt;mso-table-rspace:0pt;border-collapse:separate;border-spacing:0px;background-color:#deebe9;border-radius:10px" role="presentation">
 																	<tr>
-																		<td align="left" style="Margin:0;padding-left:20px;padding-right:20px;padding-top:25px;padding-bottom:25px"><h2 style="Margin:0;line-height:34px;mso-line-height-rule:exactly;font-family:Oswald, sans-serif;font-size:28px;font-style:normal;font-weight:normal;color:#2F1A31">{ appointment.BookedAt.Format(ViewTimeFormat) }</h2></td>
+																		<td align="left" style="Margin:0;padding-left:20px;padding-right:20px;padding-top:25px;padding-bottom:25px"><h2 style="Margin:0;line-height:34px;mso-line-height-rule:exactly;font-family:Oswald, sans-serif;font-size:28px;font-style:normal;font-weight:normal;color:#2F1A31">{ appointment.BookedAtInLocalTime().Format(ViewTimeFormat) }</h2></td>
 																	</tr>
 																</table>
 															</td>
@@ -497,21 +501,23 @@ templ AppointmentReminderEmail(env *appenv.Env, appointment models.Appointment) 
 																			</span>
 																		</td>
 																	</tr>
-																	<tr>
-																		<td align="center" style="padding-top:20px;Margin:0;">
-																			<span
-																				class="msohide es-button-border"
-																				style="border-style:solid;border-color:#2CB543;background:#93c47d;border-width:0px;display:inline-block;border-radius:15px;width:100%;mso-hide:all"
-																			>
-																<a
-																	href={ templ.URL(waURL(appointment.Clinic.Phone, "Me gustaria cambiar la fecha de mi cita.")) }
-																	class="es-button"
-																	target="_blank"
-																	style="mso-style-priority:100 !important;text-decoration:none;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;color:#FFFFFF;font-size:20px;display:inline-block;background:#93c47d;border-radius:15px;font-family:Oswald, sans-serif;font-weight:normal;font-style:normal;line-height:24px;width:auto;text-align:center;padding:10px 0px 10px 0px;mso-padding-alt:0;mso-border-alt:10px solid #93c47d;width:100%;display:inline-block;"
-																	>Contact us on WhatsApp</a>
-																</span>
-															</td>
-														</tr>
+																	if appointment.Clinic.ID != 0 {
+																		<tr>
+																			<td align="center" style="padding-top:20px;Margin:0;">
+																				<span
+																					class="msohide es-button-border"
+																					style="border-style:solid;border-color:#2CB543;background:#93c47d;border-width:0px;display:inline-block;border-radius:15px;width:100%;mso-hide:all"
+																				>
+																	<a
+																		href={ templ.URL(waURL(appointment.Clinic.Phone, "Me gustaria cambiar la fecha de mi cita.")) }
+																		class="es-button"
+																		target="_blank"
+																		style="mso-style-priority:100 !important;text-decoration:none;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;color:#FFFFFF;font-size:20px;display:inline-block;background:#93c47d;border-radius:15px;font-family:Oswald, sans-serif;font-weight:normal;font-style:normal;line-height:24px;width:auto;text-align:center;padding:10px 0px 10px 0px;mso-padding-alt:0;mso-border-alt:10px solid #93c47d;width:100%;display:inline-block;"
+																		>Contact us on WhatsApp</a>
+																	</span>
+																</td>
+															</tr>
+																	}
 																</table>
 															</td>
 														</tr>
@@ -553,20 +559,22 @@ templ AppointmentReminderEmail(env *appenv.Env, appointment models.Appointment) 
 													<table celvcadding="0" cellspacing="0" class="es-left" align="left" role="none" style="mso-table-lspace:0pt;mso-table-rspace:0pt;border-collapse:collapse;border-spacing:0px;float:left">
 														<tr>
 															<td class="es-m-p20b" align="left" style="padding:0;Margin:0;width:335px">
-																<table celvcadding="0" cellspacing="0" width="100%" bgcolor="#DEEBE9" style="mso-table-lspace:0pt;mso-table-rspace:0pt;border-collapse:separate;border-spacing:0px;background-color:#deebe9;border-radius:10px" role="presentation">
-																	<tr>
-																		<td align="left" style="Margin:0;padding-left:15px;padding-right:15px;padding-top:0px;padding-bottom:20px">
-																			<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px"><br/></p>
-																			<h1 style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:32px;color:#2F1A31;font-size:16px">{ appointment.Clinic.Name }</h1>
-																			<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px">{ appointment.Clinic.Line1 }</p>
-																			<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px">{ appointment.Clinic.City }, { appointment.Clinic.State }</p>
-																			<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px"><br/></p>
-																			<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px">tel: { appointment.Clinic.Phone }</p>
-																			<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px">email: { appointment.Clinic.Email }</p>
-																			<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px"><br/></p>
-																		</td>
-																	</tr>
-																</table>
+																if appointment.Clinic.ID != 0 {
+																	<table celvcadding="0" cellspacing="0" width="100%" bgcolor="#DEEBE9" style="mso-table-lspace:0pt;mso-table-rspace:0pt;border-collapse:separate;border-spacing:0px;background-color:#deebe9;border-radius:10px" role="presentation">
+																		<tr>
+																			<td align="left" style="Margin:0;padding-left:15px;padding-right:15px;padding-top:0px;padding-bottom:20px">
+																				<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px"><br/></p>
+																				<h1 style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:32px;color:#2F1A31;font-size:16px">{ appointment.Clinic.Name }</h1>
+																				<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px">{ appointment.Clinic.Line1 }</p>
+																				<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px">{ appointment.Clinic.City }, { appointment.Clinic.State }</p>
+																				<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px"><br/></p>
+																				<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px">tel: { appointment.Clinic.Phone }</p>
+																				<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px">email: { appointment.Clinic.Email }</p>
+																				<p style="Margin:0;-webkit-text-size-adjust:none;-ms-text-size-adjust:none;mso-line-height-rule:exactly;font-family:lato, 'helvetica neue', helvetica, arial, sans-serif;line-height:24px;color:#2F1A31;font-size:16px"><br/></p>
+																			</td>
+																		</tr>
+																	</table>
+																}
 															</td>
 														</tr>
 													</table><!--[if mso]></td><td style="width:20px"></td><td style="width:165px" valign="top"><![endif]-->
@@ -715,12 +723,14 @@ templ AppointmentRescheduledEmail(locale string, appointment models.Appointment)
 			<br/>
 			<b>{ appointment.BookedAtInLocalTime().Format(ViewTimeFormat) }</b>
 			<br/>
-			{ appointment.Clinic.Name }
-			<br/>
-			{ appointment.Clinic.Line1 }
-			<br/>
-			{ appointment.Clinic.City }, { appointment.Clinic.State }
-			<br/>
+			if appointment.Clinic.ID != 0 {
+				{ appointment.Clinic.Name }
+				<br/>
+				{ appointment.Clinic.Line1 }
+				<br/>
+				{ appointment.Clinic.City }, { appointment.Clinic.State }
+				<br/>
+			}
 			<br/>
 			<span>{ l(locale, "email.rescheduled_closing") }</span>
 		</p>

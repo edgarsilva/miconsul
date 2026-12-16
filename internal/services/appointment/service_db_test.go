@@ -431,24 +431,6 @@ func TestFindAppointmentsByStatus(t *testing.T) {
 	}
 }
 
-func TestTakeAppointmentByUIDRefusesMissingPatient(t *testing.T) {
-	svc, user, clinic, _ := newAppointmentServiceForTests(t)
-	apnt := models.Appointment{
-		UserID:    user.ID,
-		ClinicID:  clinic.ID,
-		PatientID: 999999,
-		BookedAt:  time.Now().Add(time.Hour),
-	}
-	if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
-		t.Fatalf("create appointment: %v", err)
-	}
-
-	_, err := svc.TakeAppointmentByUIDAndUserID(t.Context(), user.ID, apnt.UID)
-	if !errors.Is(err, ErrAppointmentPatientMissing) {
-		t.Fatalf("TakeAppointmentByUIDAndUserID error = %v, want ErrAppointmentPatientMissing", err)
-	}
-}
-
 func TestTakeAppointmentByUIDLoadsSoftDeletedPatient(t *testing.T) {
 	svc, user, clinic, patient := newAppointmentServiceForTests(t)
 	apnt := models.Appointment{
@@ -548,14 +530,15 @@ func TestPatientActionWithoutAPatientRecordsNoFeedEvent(t *testing.T) {
 	if err := svc.CreateAppointment(ctx, &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
 	}
-	execSQL(t, svc, "UPDATE patients SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", patient.ID)
+	execSQL(t, svc, "DELETE FROM patients WHERE id = ?", patient.ID)
 
 	loaded, err := svc.TakeAppointmentByToken(ctx, apnt.Token)
 	if err != nil {
 		t.Fatalf("take by token: %v", err)
 	}
-	if _, err := svc.ConfirmAppointment(ctx, loaded); !errors.Is(err, errFeedEventNoPatient) {
-		t.Fatalf("confirm without a patient = %v, want errFeedEventNoPatient", err)
+	confirmed, err := svc.ConfirmAppointment(ctx, loaded)
+	if err != nil || confirmed.Status != models.AppointmentConfirmed {
+		t.Fatalf("confirm without a patient = %q, %v, want confirmed", confirmed.Status, err)
 	}
 
 	f := models.FeedEvents

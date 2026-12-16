@@ -40,6 +40,30 @@ func TestTakePatientAndClinicOrZero(t *testing.T) {
 		}
 	})
 
+	t.Run("deleted records are still returned", func(t *testing.T) {
+		execSQL(t, svc, "UPDATE patients SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", patient.ID)
+		execSQL(t, svc, "UPDATE clinics SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", clinic.ID)
+
+		gotPatient, err := svc.takePatientOrZero(ctx, user.ID, patient.UID)
+		if err != nil || !gotPatient.IsDeleted() {
+			t.Fatalf("patient = (%+v, %v), want the deleted patient", gotPatient, err)
+		}
+
+		gotClinic, err := svc.takeClinicOrZero(ctx, user.ID, clinic.UID)
+		if err != nil || !gotClinic.IsDeleted() {
+			t.Fatalf("clinic = (%+v, %v), want the deleted clinic", gotClinic, err)
+		}
+	})
+
+	t.Run("another user's uids return not found", func(t *testing.T) {
+		if _, err := svc.takePatientOrZero(ctx, user.ID+1, patient.UID); !errors.Is(err, ant.ErrNotFound) {
+			t.Fatalf("another user's patient err = %v, want record not found", err)
+		}
+		if _, err := svc.takeClinicOrZero(ctx, user.ID+1, clinic.UID); !errors.Is(err, ant.ErrNotFound) {
+			t.Fatalf("another user's clinic err = %v, want record not found", err)
+		}
+	})
+
 	t.Run("missing uids return not found", func(t *testing.T) {
 		if _, err := svc.takePatientOrZero(ctx, user.ID, "missing"); !errors.Is(err, ant.ErrNotFound) {
 			t.Fatalf("missing patient err = %v, want record not found", err)

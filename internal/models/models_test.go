@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/skudra-go/ant"
 )
 
 func TestAppointmentHelpers(t *testing.T) {
@@ -310,5 +312,37 @@ func TestInitials(t *testing.T) {
 	}
 	if got := (User{Name: " "}).Initials(); got != "PA" {
 		t.Errorf("blank user initials = %q, want PA", got)
+	}
+}
+
+func TestIsDeletedIsFalseForZeroValues(t *testing.T) {
+	if (Patient{}).IsDeleted() {
+		t.Error("zero Patient reports deleted")
+	}
+	if (Clinic{}).IsDeleted() {
+		t.Error("zero Clinic reports deleted")
+	}
+}
+
+func TestAppointmentNotificationsEnabled(t *testing.T) {
+	deleted := ant.DeletedAt{Valid: true}
+	tests := []struct {
+		name        string
+		appointment bool
+		patient     Patient
+		want        bool
+	}{
+		{"neither", false, Patient{}, false},
+		{"appointment only", true, Patient{}, true},
+		{"patient only", false, Patient{EnableNotifications: true}, true},
+		{"deleted patient", true, Patient{EnableNotifications: true, DeletedAt: deleted}, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			a := Appointment{EnableNotifications: tt.appointment, Patient: &tt.patient}
+			if got := a.NotificationsEnabled(); got != tt.want {
+				t.Errorf("NotificationsEnabled() = %v, want %v", got, tt.want)
+			}
+		})
 	}
 }

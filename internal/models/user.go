@@ -1,6 +1,7 @@
 package models
 
 import (
+	"context"
 	"time"
 
 	"github.com/skudra-go/ant"
@@ -42,6 +43,16 @@ type User struct {
 
 // Users is the field probe of User: its field addresses name the columns of User.
 var Users = ant.Fields[User]()
+
+// Validate rejects a user with neither an email nor an external id. Ant calls it
+// before it inserts or updates one.
+func (u *User) Validate(context.Context) error {
+	if u.Email == "" && u.ExtID == "" {
+		return ErrIdentityRequired
+	}
+
+	return nil
+}
 
 func (u User) IsLoggedIn() bool {
 	return u.UID != ""

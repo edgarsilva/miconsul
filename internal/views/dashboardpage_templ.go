@@ -794,7 +794,7 @@ func feedEventColorClass(action string) string {
 }
 
 func feedEventSubjectLabel(c *Ctx, event models.FeedEvent) string {
-	if event.SubjectType == "appointments" {
+	if event.SubjectType == models.Appointments.FeedEventableType() {
 		return c.l("str.appointment")
 	}
 
@@ -810,7 +810,7 @@ func feedEventShortDateTime(t time.Time) string {
 }
 
 func feedEventTitle(c *Ctx, event models.FeedEvent) string {
-	if event.SubjectType == "appointments" && event.Action == "created" {
+	if event.SubjectType == models.Appointments.FeedEventableType() && event.Action == "created" {
 		return c.l("str.feed_new_appointment")
 	}
 

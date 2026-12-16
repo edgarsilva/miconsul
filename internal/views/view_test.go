@@ -14,6 +14,7 @@ import (
 
 	"github.com/a-h/templ"
 	"github.com/gofiber/fiber/v3"
+	"github.com/skudra-go/ant"
 )
 
 type staticComponent struct{ body string }
@@ -372,6 +373,27 @@ func TestAuthPagesUseThemeColors(t *testing.T) {
 	})
 }
 
+func TestAppointmentFilterChipsMarkDeletedRecords(t *testing.T) {
+	deletedAt := ant.DeletedAt{Valid: true}
+	patient := models.Patient{ID: 1, Name: "Alma", Email: "alma@example.com", DeletedAt: deletedAt}
+	clinic := models.Clinic{ID: 1, Name: "Centro", DeletedAt: deletedAt}
+
+	runViewCtx(t, "/ctx?patientId=p1&clinicId=c1", func(fc fiber.Ctx) {
+		var html strings.Builder
+		props := AppointmentListSectionProps{SelectedPatient: patient, SelectedClinic: clinic, PagePath: "/appointments", SectionPath: "/appointments/search"}
+		if err := AppointmentListSection(NewCtx(fc, WithLocale("en-US")), props).Render(fc.Context(), &html); err != nil {
+			t.Fatalf("render: %v", err)
+		}
+
+		got := html.String()
+		for _, want := range []string{"alma@example.com", "Inactive", "Centro", "Closed"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("expected %q in the filter chips", want)
+			}
+		}
+	})
+}
+
 func TestDashboardViewAllLinks(t *testing.T) {
 	runViewCtx(t, "/ctx", func(fc fiber.Ctx) {
 		var html strings.Builder
@@ -548,10 +570,10 @@ func TestCmpFlashAlert(t *testing.T) {
 
 func TestAppointmentStartEndSessionPostsComplete(t *testing.T) {
 	runViewCtx(t, "/ctx", func(fc fiber.Ctx) {
-		appointment := models.Appointment{UID: "apnt_1"}
+		appointment := models.Appointment{UID: "apnt_1", Patient: &models.Patient{}}
 
 		var html strings.Builder
-		if err := AppointmentStartSection(NewCtx(fc), appointment).Render(fc.Context(), &html); err != nil {
+		if err := AppointmentStartSection(NewCtx(fc), appointment, nil).Render(fc.Context(), &html); err != nil {
 			t.Fatalf("render: %v", err)
 		}
 
@@ -1134,5 +1156,48 @@ func TestAvatarComponentsRenderTheStoredPicOrInitials(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+func TestAppointmentLiLinksAPatientThatExists(t *testing.T) {
+	runViewCtx(t, "/ctx", func(fc fiber.Ctx) {
+		for _, patient := range []models.Patient{{ID: 1, UID: "p1", Name: "Alma", Phone: "5551234"}, {}} {
+			var html strings.Builder
+			appointment := models.Appointment{UID: "a1", Patient: &patient, Clinic: &models.Clinic{ID: 1}}
+			if err := AppointmentLi(NewCtx(fc, WithLocale("en-US")), appointment).Render(fc.Context(), &html); err != nil {
+				t.Fatalf("render: %v", err)
+			}
+			exists := patient.ID != 0
+			if got := strings.Contains(html.String(), "patientId="); got != exists {
+				t.Errorf("patient %d: links to the patient = %v, want %v", patient.ID, got, exists)
+			}
+			if exists && !strings.Contains(html.String(), "5551234") {
+				t.Error("the patient's phone is missing")
+			}
+		}
+	})
+}
+
+func TestRevenueIndexPageMarksDeletedRecords(t *testing.T) {
+	month := models.RevenueMonth{Start: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Total: 100, Appointments: 1}
+	for _, deleted := range []bool{true, false} {
+		report := models.RevenueReport{
+			Months:       []models.RevenueMonth{month},
+			Selected:     month,
+			Patients:     []models.RevenuePatient{{UID: "p1", Name: "Alma", Deleted: deleted, Total: 100, Appointments: 1}},
+			PatientCount: 1,
+			Clinics:      []models.RevenueClinic{{Name: "Centro", Deleted: deleted, Total: 100, Appointments: 1}},
+		}
+		runViewCtx(t, "/ctx", func(fc fiber.Ctx) {
+			var html strings.Builder
+			if err := RevenueIndexPage(NewCtx(fc, WithLocale("en-US")), report).Render(fc.Context(), &html); err != nil {
+				t.Fatalf("render: %v", err)
+			}
+			for _, badge := range []string{"Inactive", "Closed"} {
+				if got := strings.Contains(html.String(), badge); got != deleted {
+					t.Errorf("deleted %v: shows %q = %v", deleted, badge, got)
+				}
+			}
+		})
 	}
 }
