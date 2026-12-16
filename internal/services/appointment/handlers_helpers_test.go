@@ -55,6 +55,15 @@ func TestTakePatientAndClinicOrZero(t *testing.T) {
 		}
 	})
 
+	t.Run("another user's uids return not found", func(t *testing.T) {
+		if _, err := svc.takePatientOrZero(ctx, user.ID+1, patient.UID); !errors.Is(err, ant.ErrNotFound) {
+			t.Fatalf("another user's patient err = %v, want record not found", err)
+		}
+		if _, err := svc.takeClinicOrZero(ctx, user.ID+1, clinic.UID); !errors.Is(err, ant.ErrNotFound) {
+			t.Fatalf("another user's clinic err = %v, want record not found", err)
+		}
+	})
+
 	t.Run("missing uids return not found", func(t *testing.T) {
 		if _, err := svc.takePatientOrZero(ctx, user.ID, "missing"); !errors.Is(err, ant.ErrNotFound) {
 			t.Fatalf("missing patient err = %v, want record not found", err)
