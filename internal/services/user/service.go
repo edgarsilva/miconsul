@@ -166,10 +166,10 @@ func normalizeUserWriteInput(user *models.User) error {
 	if user.Name == "" {
 		return fmt.Errorf("%w: name can't be blank", ErrInvalidUser)
 	}
-	if len(user.Name) > 120 {
+	if len(user.Name) > models.NameMaxLen {
 		return errors.New("name exceeds max length")
 	}
-	if len(user.Email) > 254 {
+	if len(user.Email) > models.EmailMaxLen {
 		return errors.New("email exceeds max length")
 	}
 	if len(user.Phone) > 40 {

@@ -28,6 +28,8 @@ func TestAppointmentHandlersFlows(t *testing.T) {
 		PatientID: patient.ID,
 		BookedAt:  time.Now().Add(time.Hour),
 		Token:     "tok_handlers",
+		Duration:  30,
+		Price:     500_00,
 	}
 	if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
 		t.Fatalf("seed appointment: %v", err)
@@ -204,6 +206,8 @@ func TestAppointmentHandlersFlows(t *testing.T) {
 			PatientID: patient.ID,
 			BookedAt:  time.Now().Add(5 * time.Hour),
 			Token:     "tok_patient_routes",
+			Duration:  30,
+			Price:     500_00,
 		}
 		if err := svc.CreateAppointment(t.Context(), &tokenApnt); err != nil {
 			t.Fatalf("seed token appointment: %v", err)
@@ -804,6 +808,8 @@ func TestHandleUpdateStampsRescheduledAtOnlyWhenTheTimeMoves(t *testing.T) {
 		PatientID: patient.ID,
 		BookedAt:  bookedAtWithSeconds,
 		Token:     "tok_reschedule_handler",
+		Duration:  30,
+		Price:     500_00,
 	}
 	if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
 		t.Fatalf("seed appointment: %v", err)
@@ -869,6 +875,8 @@ func TestHandleUpdateSendsRescheduleNoticeOutsideTheReminderWindow(t *testing.T)
 				PatientID: patient.ID,
 				BookedAt:  now.Add(48 * time.Hour),
 				Token:     "tok_notice_" + strings.ReplaceAll(tt.name, " ", "_"),
+				Duration:  30,
+				Price:     500_00,
 			}
 			if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
 				t.Fatalf("seed appointment: %v", err)
@@ -1079,6 +1087,47 @@ func TestNewPageWithoutClinicsOrPatientsListsNone(t *testing.T) {
 	for _, want := range []string{"No clinics found", "No patients found"} {
 		if !strings.Contains(page, want) {
 			t.Errorf("new page lacks %q", want)
+		}
+	}
+}
+
+func TestBookingFormRejectsInvalidValues(t *testing.T) {
+	svc, user, clinic, patient := newAppointmentServiceForTests(t)
+	app := newFormAppForTests(svc, user)
+	app.Post("/appointments", svc.HandleCreate)
+	app.Patch("/appointments/:id", svc.HandleUpdate)
+	apnt := seedAppointment(t, svc, user, clinic, patient, "tok_rules", time.Now().Add(time.Hour))
+	stored := "SELECT COUNT(*) || '/' || MAX(booked_at) || '/' || MAX(price) || '/' || MAX(duration) FROM appointments"
+	before := queryString(t, svc, stored)
+
+	tests := []struct {
+		name, field, value, want string
+	}{
+		{"no date", "bookedAt", "", "Booked at is required"},
+		{"malformed date", "bookedAt", "tomorrow", "Booked at is required"},
+		{"no duration", "duration", "0", "Duration must be from 1 to 120"},
+		{"no price", "price", "", "Price must be from 1 to 100000"},
+	}
+	for _, tt := range tests {
+		for method, path := range map[string]string{http.MethodPost: "/appointments", http.MethodPatch: "/appointments/" + apnt.UID} {
+			t.Run(method+" "+tt.name, func(t *testing.T) {
+				form := url.Values{"clinicId": {clinic.UID}, "patientId": {patient.UID}, "bookedAt": {"2027-01-04T10:30"}, "duration": {"30"}, "price": {"500"}}
+				form.Set(tt.field, tt.value)
+				req := httptest.NewRequest(method, path, strings.NewReader(form.Encode()))
+				req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+				req.Header.Set("HX-Request", "true")
+				resp, err := app.Test(req)
+				if err != nil {
+					t.Fatalf("submit form: %v", err)
+				}
+
+				if message, level := servertest.FlashToast(t, resp); message != tt.want || level != "warning" {
+					t.Errorf("toast = %q (%s), want %q", message, level, tt.want)
+				}
+				if after := queryString(t, svc, stored); after != before {
+					t.Errorf("appointments = %s, want %s", after, before)
+				}
+			})
 		}
 	}
 }

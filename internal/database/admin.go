@@ -37,7 +37,6 @@ func EnsureAdminUser(ctx context.Context, env *appenv.Env, db *Database) error {
 	}
 
 	user := models.User{
-		UID:               models.NewUID(),
 		Email:             email,
 		Password:          string(hashedPassword),
 		Role:              models.UserRoleAdmin,

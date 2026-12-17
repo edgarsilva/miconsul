@@ -20,7 +20,7 @@ func seedBystander(t *testing.T, svc *service, user models.User, clinic models.C
 	other := models.User{Email: "bystander@example.com", Password: "hash", Role: models.UserRoleUser}
 	dbtest.Insert(t, &svc.DB.Users, &other)
 
-	bystander := models.Appointment{UserID: other.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(3 * time.Hour), Token: "tok_bystander"}
+	bystander := models.Appointment{UserID: other.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(3 * time.Hour), Token: "tok_bystander", Duration: 30, Price: 50000}
 	if err := svc.CreateAppointment(t.Context(), &bystander); err != nil {
 		t.Fatalf("create bystander appointment: %v", err)
 	}
@@ -33,14 +33,14 @@ func TestAppointmentWritesAreScopedToTheOwnersLiveRows(t *testing.T) {
 	ctx := context.Background()
 	bystander := seedBystander(t, svc, user, clinic, patient)
 
-	apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(2 * time.Hour), Token: "tok_scoped"}
+	apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(2 * time.Hour), Token: "tok_scoped", Duration: 30, Price: 50000}
 	if err := svc.CreateAppointment(ctx, &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
 	}
 
 	writes := map[string]func(userID uint, uid string) error{
 		"update": func(userID uint, uid string) error {
-			return svc.UpdateAppointmentByID(ctx, userID, uid, appointmentUpdates{BookedAt: time.Now(), Price: 99, ClinicID: apnt.ClinicID, PatientID: apnt.PatientID})
+			return svc.UpdateAppointmentByID(ctx, userID, uid, appointmentUpdates{BookedAt: time.Now(), Price: 99_00, ClinicID: apnt.ClinicID, PatientID: apnt.PatientID, Duration: 30})
 		},
 		"complete": func(userID uint, uid string) error {
 			return svc.CompleteAppointmentByID(ctx, userID, uid, appointmentCompleteUpdates{Status: models.AppointmentDone, DoneAt: time.Now(), Summary: "x"})
@@ -62,7 +62,7 @@ func TestAppointmentWritesAreScopedToTheOwnersLiveRows(t *testing.T) {
 				t.Fatalf("%s by another user = %v, want ant.ErrNotFound", name, err)
 			}
 			got, err := svc.TakeAppointmentByUIDAndUserID(ctx, user.ID, apnt.UID)
-			if err != nil || got.Status != models.AppointmentPending || got.Price != 0 || got.Summary != "" {
+			if err != nil || got.Status != models.AppointmentPending || got.Price != 500_00 || got.Summary != "" {
 				t.Fatalf("appointment after foreign %s = %+v, %v, want it untouched", name, got, err)
 			}
 		})
@@ -79,7 +79,7 @@ func TestAppointmentWritesAreScopedToTheOwnersLiveRows(t *testing.T) {
 		}
 
 		got, err := svc.TakeAppointmentByUIDAndUserID(ctx, bystander.UserID, bystander.UID)
-		if err != nil || got.Status != models.AppointmentPending || got.Price != 0 || got.Summary != "" || !got.CanceledAt.IsZero() || !got.DoneAt.IsZero() {
+		if err != nil || got.Status != models.AppointmentPending || got.Price != 500_00 || got.Summary != "" || !got.CanceledAt.IsZero() || !got.DoneAt.IsZero() {
 			t.Fatalf("bystander after owner writes = %+v, %v, want it untouched", got, err)
 		}
 	})
@@ -121,7 +121,7 @@ func TestAppointmentStoresBookedAtInUTC(t *testing.T) {
 	}
 	bookedAt := time.Now().In(mx).Add(time.Hour)
 
-	apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: bookedAt, Token: "tok_utc"}
+	apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: bookedAt, Token: "tok_utc", Duration: 30, Price: 50000}
 	if err := svc.CreateAppointment(ctx, &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
 	}
@@ -132,7 +132,7 @@ func TestAppointmentStoresBookedAtInUTC(t *testing.T) {
 	}
 
 	rescheduled := time.Now().In(mx).Add(2 * time.Hour)
-	if err := svc.UpdateAppointmentByID(ctx, user.ID, apnt.UID, appointmentUpdates{BookedAt: rescheduled, ClinicID: clinic.ID, PatientID: patient.ID}); err != nil {
+	if err := svc.UpdateAppointmentByID(ctx, user.ID, apnt.UID, appointmentUpdates{BookedAt: rescheduled, ClinicID: clinic.ID, PatientID: patient.ID, Duration: 30, Price: 500_00}); err != nil {
 		t.Fatalf("update appointment: %v", err)
 	}
 	stored = queryString(t, svc, "SELECT booked_at FROM appointments WHERE uid = ?", apnt.UID)
@@ -158,8 +158,8 @@ func TestFindAppointmentsBySearchMatchesPatientOrClinic(t *testing.T) {
 	quokka := models.Clinic{UserID: user.ID, Name: "Quokka Clinic", Email: "q@example.com", Phone: "124"}
 	dbtest.Insert(t, &svc.DB.Clinics, &quokka)
 
-	byPatient := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: zebra.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_by_patient"}
-	byClinic := models.Appointment{UserID: user.ID, ClinicID: quokka.ID, PatientID: patient.ID, BookedAt: time.Now().Add(2 * time.Hour), Token: "tok_by_clinic"}
+	byPatient := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: zebra.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_by_patient", Duration: 30, Price: 50000}
+	byClinic := models.Appointment{UserID: user.ID, ClinicID: quokka.ID, PatientID: patient.ID, BookedAt: time.Now().Add(2 * time.Hour), Token: "tok_by_clinic", Duration: 30, Price: 50000}
 	for _, apnt := range []*models.Appointment{&byPatient, &byClinic} {
 		if err := svc.CreateAppointment(ctx, apnt); err != nil {
 			t.Fatalf("create appointment: %v", err)
@@ -202,7 +202,7 @@ func TestAppointmentRelationsHonourDeletedRows(t *testing.T) {
 	svc, user, clinic, patient := newAppointmentServiceForTests(t)
 	ctx := context.Background()
 
-	apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_relations"}
+	apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_relations", Duration: 30, Price: 50000}
 	if err := svc.CreateAppointment(ctx, &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
 	}
@@ -253,7 +253,7 @@ func TestPatientLinkStatusChangeRequiresTheLoadedStatus(t *testing.T) {
 	ctx := context.Background()
 	bystander := seedBystander(t, svc, user, clinic, patient)
 
-	apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_guard"}
+	apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_guard", Duration: 30, Price: 50000}
 	if err := svc.CreateAppointment(ctx, &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
 	}
@@ -293,7 +293,7 @@ func TestPatientLinkStatusChangeRequiresTheLoadedStatus(t *testing.T) {
 		"confirmed_at": svc.ConfirmAppointment,
 	}
 	for column, act := range stamped {
-		target := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_stamp_" + column}
+		target := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_stamp_" + column, Duration: 30, Price: 50000}
 		if err := svc.CreateAppointment(ctx, &target); err != nil {
 			t.Fatalf("create appointment: %v", err)
 		}
@@ -315,12 +315,12 @@ func TestInsertedRowsGetUIDs(t *testing.T) {
 	svc, user, clinic, patient := newAppointmentServiceForTests(t)
 	ctx := context.Background()
 
-	apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_uid", UID: "caller-chosen"}
+	apnt := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_uid", Duration: 30, Price: 50000}
 	if err := svc.CreateAppointment(ctx, &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
 	}
-	if apnt.UID == "" || apnt.UID == "caller-chosen" {
-		t.Fatalf("appointment uid = %q, want a generated one", apnt.UID)
+	if apnt.UID == "" {
+		t.Fatal("appointment has no uid, want a generated one")
 	}
 
 	svc.appendNotification(ctx, apnt, models.Notification{Name: "appointment_booked", Medium: models.NotificationMediumEmail, Status: models.NotificationSent})
@@ -369,9 +369,10 @@ func TestCreateAppointmentRequiresUserClinicAndPatient(t *testing.T) {
 	}
 	for missing, apnt := range cases {
 		apnt.BookedAt = time.Now().Add(time.Hour)
+		apnt.Duration, apnt.Price = 30, 500_00
 		apnt.Token = "tok_missing_" + missing
-		if err := svc.CreateAppointment(ctx, &apnt); !errors.Is(err, ErrInvalidAppointment) {
-			t.Fatalf("create without %s = %v, want ErrInvalidAppointment", missing, err)
+		if err := svc.CreateAppointment(ctx, &apnt); ant.KindOf(err) != ant.KindInvalid {
+			t.Fatalf("create without %s = %v, want a failed rule", missing, err)
 		}
 	}
 
@@ -443,7 +444,7 @@ func TestCreateAppointmentLinksItsRelationsWithoutWritingThem(t *testing.T) {
 	ctx := t.Context()
 
 	patient.Name = "Changed in memory"
-	input := appointmentUpsertInput{}
+	input := appointmentUpsertInput{BookedAt: "2026-12-01T10:30", Duration: 30, Price: "500"}
 	appointment := input.toAppointment(user, clinic, patient, "tok_links")
 	if err := svc.CreateAppointment(ctx, &appointment); err != nil {
 		t.Fatalf("create appointment: %v", err)
@@ -496,12 +497,44 @@ func TestCreateRefusesALoadedAppointmentWithBlankRelations(t *testing.T) {
 			loaded.ID, loaded.Token = 0, "tok_again"
 
 			err = svc.CreateAppointment(ctx, &loaded)
-			if !errors.Is(err, models.ErrOwnerRequired) && !errors.Is(err, models.ErrIdentityRequired) {
+			if ant.KindOf(err) != ant.KindInvalid && !errors.Is(err, models.ErrIdentityRequired) {
 				t.Errorf("create = %v, want the blank relation refused", err)
 			}
 			if after := queryString(t, svc, rows); after != before {
 				t.Errorf("users/patients/clinics/appointments = %s, want %s", after, before)
 			}
 		})
+	}
+}
+
+func TestUpdateAppointmentMovesItToAnotherClinicAndPatient(t *testing.T) {
+	svc, user, clinic, patient := newAppointmentServiceForTests(t)
+	ctx := t.Context()
+	apnt := seedAppointment(t, svc, user, clinic, patient, "tok_move", time.Now().Add(time.Hour))
+	newClinic := models.Clinic{UserID: user.ID, Name: "Clinica Sur", Phone: "555", Email: "sur@example.com", Price: 500_00}
+	if err := svc.DB.Clinics.Insert(ctx, &newClinic); err != nil {
+		t.Fatalf("create clinic: %v", err)
+	}
+	newPatient := models.Patient{UserID: user.ID, Name: "Bruno", Phone: "555", Age: 40}
+	if err := svc.DB.Patients.Insert(ctx, &newPatient); err != nil {
+		t.Fatalf("create patient: %v", err)
+	}
+	rows := "SELECT (SELECT COUNT(*) FROM users) || '/' || (SELECT COUNT(*) FROM clinics) || '/' || (SELECT COUNT(*) FROM patients)"
+	before := queryString(t, svc, rows)
+
+	updates := appointmentUpdates{BookedAt: time.Now().Add(2 * time.Hour), Duration: 45, Price: 600_00, ClinicID: newClinic.ID, PatientID: newPatient.ID}
+	if err := svc.UpdateAppointmentByID(ctx, user.ID, apnt.UID, updates); err != nil {
+		t.Fatalf("update appointment: %v", err)
+	}
+
+	got, err := svc.TakeAppointmentByUIDAndUserID(ctx, user.ID, apnt.UID)
+	if err != nil {
+		t.Fatalf("reload appointment: %v", err)
+	}
+	if got.ClinicID != newClinic.ID || got.PatientID != newPatient.ID || got.UserID != user.ID || got.Duration != 45 || got.Price != 600_00 {
+		t.Errorf("saved clinic %d, patient %d, user %d, duration %d, price %d", got.ClinicID, got.PatientID, got.UserID, got.Duration, got.Price)
+	}
+	if after := queryString(t, svc, rows); after != before {
+		t.Errorf("users/clinics/patients = %s, want %s", after, before)
 	}
 }

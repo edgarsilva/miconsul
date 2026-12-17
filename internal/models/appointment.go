@@ -2,6 +2,7 @@ package models
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"miconsul/internal/lib/libtime"
 
 	"github.com/skudra-go/ant"
+	"github.com/skudra-go/ant/validate"
 )
 
 const DefaultTimezone = string(libtime.AmericaMexicoCity)
@@ -84,6 +86,39 @@ type Appointment struct {
 
 // Appointments is the field probe of Appointment: its field addresses name the columns of Appointment.
 var Appointments = ant.Fields[Appointment]()
+
+// Configure sets the rules an appointment meets before Ant inserts or saves one.
+func (Appointment) Configure(b *ant.ModelBuilder[Appointment]) {
+	b.Validate(&Appointments.UserID, validate.Required[uint]())
+	b.Validate(&Appointments.ClinicID, validate.Required[uint]())
+	b.Validate(&Appointments.PatientID, validate.Required[uint]())
+	b.Validate(&Appointments.BookedAt, validate.Required[time.Time]())
+	b.Validate(&Appointments.Duration, validDuration)
+	b.Validate(&Appointments.Price, validPrice)
+	b.Validate(&Appointments.Status, validStatus)
+}
+
+// ValidateForm applies the rules of the fields the booking form edits. It returns an
+// *ant.ValidationError for each field that fails, joined.
+func (a Appointment) ValidateForm() error {
+	return errors.Join(
+		fieldRule("Appointment", "ClinicID", validate.Required[uint]()(a.ClinicID)),
+		fieldRule("Appointment", "PatientID", validate.Required[uint]()(a.PatientID)),
+		fieldRule("Appointment", "BookedAt", validate.Required[time.Time]()(a.BookedAt)),
+		fieldRule("Appointment", "Duration", validDuration(a.Duration)),
+		fieldRule("Appointment", "Price", validPrice(a.Price)),
+	)
+}
+
+// BeforeInsert gives an appointment without a UID a new one. Ant calls it before it
+// inserts one.
+func (a *Appointment) BeforeInsert(context.Context) error {
+	if a.UID == "" {
+		a.UID = NewUID()
+	}
+
+	return nil
+}
 
 // WithPatientAndClinic loads the patient and clinic of each appointment, deleted
 // ones included. It does not read its receiver; call it on any Appointment, such

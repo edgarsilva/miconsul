@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"reflect"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -32,6 +33,8 @@ func TestHandleUpdateSavesClearedFields(t *testing.T) {
 
 	var full patientUpsertInput
 	fillFields(&full)
+	full.Name = "Original"
+	full.Email = "patient@example.com"
 	filled := full.toPatient(0, "", user.ID)
 
 	notInForm := []string{"Line2", "Whatsapp", "Telegram", "Messenger", "Instagram", "Facebook"}
@@ -194,21 +197,21 @@ func TestHandleUpdateProfilePic(t *testing.T) {
 
 func TestUpdatePatientByIDRejectsBlankRequiredFields(t *testing.T) {
 	svc, user := newPatientServiceForTests(t)
-	seed := patientUpsertInput{Name: "Original", Age: 30, Phone: "555"}.toPatient(0, "", user.ID)
+	seed := patientUpsertInput{Name: "Original", Age: "30", Phone: "555"}.toPatient(0, "", user.ID)
 	if err := svc.CreatePatient(t.Context(), &seed); err != nil {
 		t.Fatalf("seed patient: %v", err)
 	}
 
 	cases := map[string]models.Patient{
 		"blank name":  {Name: "", Age: 30, Phone: "555"},
-		"zero age":    {Name: "Original", Age: 0, Phone: "555"},
+		"no age":      {Name: "Original", Age: -1, Phone: "555"},
 		"blank phone": {Name: "Original", Age: 30, Phone: " "},
 	}
 	for name, updates := range cases {
 		t.Run(name, func(t *testing.T) {
 			err := svc.UpdatePatientByID(t.Context(), user.ID, seed.UID, updates)
-			if !errors.Is(err, ErrInvalidPatient) {
-				t.Fatalf("expected ErrInvalidPatient, got %v", err)
+			if ant.KindOf(err) != ant.KindInvalid {
+				t.Fatalf("expected a failed rule, got %v", err)
 			}
 
 			saved, err := svc.TakePatientByUIDAndUserID(t.Context(), user.ID, seed.UID)
@@ -224,7 +227,7 @@ func TestUpdatePatientByIDRejectsBlankRequiredFields(t *testing.T) {
 
 func TestHandleUpdateRejectsBlankRequiredFields(t *testing.T) {
 	svc, user := newPatientServiceForTests(t)
-	seed := patientUpsertInput{Name: "Original", Age: 30, Phone: "555"}.toPatient(0, "", user.ID)
+	seed := patientUpsertInput{Name: "Original", Age: "30", Phone: "555"}.toPatient(0, "", user.ID)
 	if err := svc.CreatePatient(t.Context(), &seed); err != nil {
 		t.Fatalf("seed patient: %v", err)
 	}
@@ -247,7 +250,7 @@ func TestHandleUpdateRejectsBlankRequiredFields(t *testing.T) {
 	}
 	raw, _ := io.ReadAll(resp.Body)
 	body := html.UnescapeString(string(raw))
-	if !strings.Contains(body, "Name, age and phone can't be blank") {
+	if !strings.Contains(body, "Phone is required") {
 		t.Fatalf("body has no blank-field toast")
 	}
 	if !strings.Contains(body, `value="Original Name"`) {
@@ -565,6 +568,59 @@ func TestHandlePatientPictureUploadFailureStillSaves(t *testing.T) {
 			}
 			if saved.ProfilePic != tt.wantPic {
 				t.Errorf("ProfilePic = %q, want %q", saved.ProfilePic, tt.wantPic)
+			}
+		})
+	}
+}
+
+func TestPatientFormAge(t *testing.T) {
+	svc, user := newPatientServiceForTests(t)
+	app := fiber.New()
+	app.Use(func(c fiber.Ctx) error {
+		c.Locals("current_user", user)
+		return c.Next()
+	})
+	app.Post("/patients", svc.HandleCreate)
+	app.Get("/patients/:id", svc.HandleEditPage)
+
+	tests := []struct {
+		name, age string
+		saved     bool
+	}{
+		{"newborn", "0", true},
+		{"blank", "", false},
+		{"not a number", "abc", false},
+		{"too old", "121", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			form := url.Values{"name": {"Baby " + tt.name}, "phone": {"555"}, "age": {tt.age}}
+			req := httptest.NewRequest(http.MethodPost, "/patients", strings.NewReader(form.Encode()))
+			req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+			req.Header.Set("HX-Request", "true")
+			resp, err := app.Test(req)
+			if err != nil {
+				t.Fatalf("create patient: %v", err)
+			}
+			raw, _ := io.ReadAll(resp.Body)
+			if got := strings.Contains(string(raw), "Age must be from 0 to 120"); got == tt.saved {
+				t.Errorf("form shows the age error = %v, want %v", got, !tt.saved)
+			}
+
+			patients, err := svc.DB.Patients.Where(ant.Eq(&models.Patients.Name, "Baby "+tt.name)).All(t.Context())
+			if err != nil || (len(patients) == 1) != tt.saved {
+				t.Fatalf("patients stored = %d, %v, want saved %v", len(patients), err, tt.saved)
+			}
+			if !tt.saved {
+				return
+			}
+			page, err := app.Test(httptest.NewRequest(http.MethodGet, "/patients/"+patients[0].UID, nil))
+			if err != nil {
+				t.Fatalf("open patient: %v", err)
+			}
+			raw, _ = io.ReadAll(page.Body)
+			if !regexp.MustCompile(`name="age"[^>]*value="0"`).Match(raw) {
+				t.Error("edit form does not show the age 0")
 			}
 		})
 	}

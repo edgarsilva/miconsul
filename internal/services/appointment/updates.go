@@ -8,7 +8,7 @@ import (
 	"github.com/skudra-go/ant"
 )
 
-// appointmentAssigner is implemented by every updates type: the assignments it writes, zero values included.
+// appointmentAssigner is an updates type that lists its own assignments, zero values included.
 type appointmentAssigner interface {
 	assignments() []ant.Assignment
 }
@@ -57,25 +57,15 @@ type appointmentPauseUpdates struct {
 	PendingAt time.Time
 }
 
-func (u appointmentUpdates) assignments() []ant.Assignment {
-	a := models.Appointments
-	assignments := []ant.Assignment{
-		ant.Set(&a.BookedAt, u.BookedAt.UTC()),
-		ant.Set(&a.BookedYear, u.BookedYear),
-		ant.Set(&a.BookedMonth, u.BookedMonth),
-		ant.Set(&a.BookedDay, u.BookedDay),
-		ant.Set(&a.BookedHour, u.BookedHour),
-		ant.Set(&a.BookedMinute, u.BookedMinute),
-		ant.Set(&a.Price, u.Price),
-		ant.Set(&a.ClinicID, u.ClinicID),
-		ant.Set(&a.PatientID, u.PatientID),
-		ant.Set(&a.Duration, u.Duration),
-	}
-	if !u.RescheduledAt.IsZero() {
-		assignments = append(assignments, ant.Set(&a.RescheduledAt, u.RescheduledAt.UTC()))
-	}
-
-	return assignments
+// validate applies the rules of the booking form's fields to the updates.
+func (u appointmentUpdates) validate() error {
+	return models.Appointment{
+		ClinicID:  u.ClinicID,
+		PatientID: u.PatientID,
+		BookedAt:  u.BookedAt,
+		Duration:  u.Duration,
+		Price:     u.Price,
+	}.ValidateForm()
 }
 
 func (u appointmentCompleteUpdates) assignments() []ant.Assignment {

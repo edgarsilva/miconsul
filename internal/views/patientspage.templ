@@ -167,7 +167,7 @@ templ PatientProfile(c *Ctx, patient models.Patient) {
 						<div class="sm:col-span-3">
 							<label for="name" class="block text-sm font-medium leading-6 text-base-content">{ c.l("str.name") }</label>
 							<div class="mt-2">
-								<input required min="2" type="text" name="name" value={ patient.Name } id="name" autocomplete="family-name" class="input block w-full"/>
+								<input required minlength={ strconv.Itoa(models.NameMinLen) } maxlength={ strconv.Itoa(models.NameMaxLen) } type="text" name="name" value={ patient.Name } id="name" autocomplete="family-name" class="input block w-full"/>
 								if patient.FieldError("name") != "" {
 									<div class="label">
 										<span class="text-error">{ patient.FieldError("name") }</span>
@@ -178,7 +178,7 @@ templ PatientProfile(c *Ctx, patient models.Patient) {
 						<div class="sm:col-span-4">
 							<label for="phone" class="block text-sm font-medium leading-6 text-base-content">{ c.l("str.phone") }</label>
 							<div class="mt-2">
-								<input required type="tel" name="phone" value={ patient.Phone } id="phone" autocomplete="tel" class="input block w-full"/>
+								<input required maxlength={ strconv.Itoa(models.PhoneMaxLen) } type="tel" name="phone" value={ patient.Phone } id="phone" autocomplete="tel" class="input block w-full"/>
 								if patient.FieldError("phone") != "" {
 									<div class="label">
 										<span class="text-error">{ patient.FieldError("phone") }</span>
@@ -189,7 +189,7 @@ templ PatientProfile(c *Ctx, patient models.Patient) {
 						<div class="sm:col-span-4">
 							<label for="email" class="block text-sm font-medium leading-6 text-base-content">{ c.l("str.email_address") }</label>
 							<div class="mt-2">
-								<input type="email" name="email" value={ patient.Email } id="email" autocomplete="email" class="input block w-full"/>
+								<input maxlength={ strconv.Itoa(models.EmailMaxLen) } type="email" name="email" value={ patient.Email } id="email" autocomplete="email" class="input block w-full"/>
 								if patient.FieldError("email") != "" {
 									<div class="label">
 										<span class="text-error">{ patient.FieldError("email") }</span>
@@ -203,11 +203,11 @@ templ PatientProfile(c *Ctx, patient models.Patient) {
 								<input
 									required
 									min="0"
-									max="120"
+									max={ strconv.Itoa(models.AgeMax) }
 									type="number"
 									id="age"
 									name="age"
-									if patient.Age == 0 {
+									if patient.Age < 0 || patient.UID == "" && len(patient.FieldErrors()) == 0 {
 										value=""
 									} else {
 										value={ strconv.Itoa(patient.Age) }
@@ -215,6 +215,11 @@ templ PatientProfile(c *Ctx, patient models.Patient) {
 									autocomplete="age"
 									class="input block w-full"
 								/>
+								if patient.FieldError("age") != "" {
+									<div class="label">
+										<span class="text-error">{ patient.FieldError("age") }</span>
+									</div>
+								}
 							</div>
 						</div>
 						<div class="sm:col-span-4">

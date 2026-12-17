@@ -79,7 +79,7 @@ func TestClinicHandlerBranches(t *testing.T) {
 func TestClinicHandlersHappyPaths(t *testing.T) {
 	svc, user := newClinicServiceForTests(t)
 
-	clinic := models.Clinic{UserID: user.ID, Name: "Alpha", Email: "alpha@example.com", Phone: "123"}
+	clinic := models.Clinic{UserID: user.ID, Name: "Alpha", Email: "alpha@example.com", Phone: "123", Price: 50000}
 	if err := svc.CreateClinic(t.Context(), &clinic); err != nil {
 		t.Fatalf("seed clinic: %v", err)
 	}
@@ -154,7 +154,7 @@ func TestHandleUpdateClinicProfilePic(t *testing.T) {
 		form  map[string]string
 		saved bool
 	}{
-		{"valid update saves the uploaded picture", map[string]string{"name": "Renamed", "price": "0"}, true},
+		{"valid update saves the uploaded picture", map[string]string{"name": "Renamed", "email": "clinic@example.com", "phone": "555", "price": "500"}, true},
 		{"invalid update keeps the old picture and writes no file", map[string]string{"name": "   ", "price": "0"}, false},
 	}
 
@@ -165,7 +165,7 @@ func TestHandleUpdateClinicProfilePic(t *testing.T) {
 
 			svc, user := newClinicServiceForTests(t)
 			useDiskStore(t, svc, assetsDir)
-			seed := models.Clinic{UserID: user.ID, Name: "Seed", ProfilePic: "old.png"}
+			seed := models.Clinic{UserID: user.ID, Name: "Seed", ProfilePic: "old.png", Email: "clinic@example.com", Phone: "555", Price: 50000}
 			if err := svc.CreateClinic(t.Context(), &seed); err != nil {
 				t.Fatalf("seed clinic: %v", err)
 			}
@@ -237,7 +237,7 @@ func TestAttachClinicProfilePicRecordsAFailedSave(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	svc.Tracer = sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)).Tracer("test")
 
-	clinic := models.Clinic{UserID: user.ID, Name: "Seed", ProfilePic: "old.png"}
+	clinic := models.Clinic{UserID: user.ID, Name: "Seed", ProfilePic: "old.png", Email: "clinic@example.com", Phone: "555", Price: 50000}
 	if err := svc.CreateClinic(t.Context(), &clinic); err != nil {
 		t.Fatalf("seed clinic: %v", err)
 	}
@@ -290,7 +290,7 @@ func TestAttachClinicProfilePicRecordsAFailedDBUpdate(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	svc.Tracer = sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder)).Tracer("test")
 
-	clinic := models.Clinic{UserID: user.ID, Name: "Seed", ProfilePic: "old.png"}
+	clinic := models.Clinic{UserID: user.ID, Name: "Seed", ProfilePic: "old.png", Email: "clinic@example.com", Phone: "555", Price: 50000}
 	if err := svc.CreateClinic(t.Context(), &clinic); err != nil {
 		t.Fatalf("seed clinic: %v", err)
 	}
@@ -342,7 +342,7 @@ func TestAttachClinicProfilePicKeepsThePreviousAsset(t *testing.T) {
 	assetsDir := t.TempDir()
 	useDiskStore(t, svc, assetsDir)
 
-	clinic := models.Clinic{UserID: user.ID, Name: "Alpha"}
+	clinic := models.Clinic{UserID: user.ID, Name: "Alpha", Email: "clinic@example.com", Phone: "555", Price: 50000}
 	if err := svc.CreateClinic(t.Context(), &clinic); err != nil {
 		t.Fatalf("seed clinic: %v", err)
 	}
@@ -415,7 +415,7 @@ func TestHandleUpdateSavesTheRestWhenThePictureUploadFails(t *testing.T) {
 	svc, user := newClinicServiceForTests(t)
 	svc.ObjectStore = objstoretest.Failing{Err: errors.New("store down")}
 
-	seed := models.Clinic{UserID: user.ID, Name: "Seed", ProfilePic: "old.png"}
+	seed := models.Clinic{UserID: user.ID, Name: "Seed", ProfilePic: "old.png", Email: "clinic@example.com", Phone: "555", Price: 50000}
 	if err := svc.CreateClinic(t.Context(), &seed); err != nil {
 		t.Fatalf("seed clinic: %v", err)
 	}
@@ -429,7 +429,9 @@ func TestHandleUpdateSavesTheRestWhenThePictureUploadFails(t *testing.T) {
 	body := &bytes.Buffer{}
 	writer := multipart.NewWriter(body)
 	_ = writer.WriteField("name", "Renamed")
-	_ = writer.WriteField("price", "0")
+	_ = writer.WriteField("email", "clinic@example.com")
+	_ = writer.WriteField("phone", "555")
+	_ = writer.WriteField("price", "500")
 	part, err := writer.CreateFormFile("profilePic", "logo.png")
 	if err != nil {
 		t.Fatalf("create multipart file: %v", err)

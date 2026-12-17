@@ -96,6 +96,7 @@ func TestClinicHandlers(t *testing.T) {
 				"name":  {"Clinic Updated"},
 				"email": {"clinic@example.com"},
 				"phone": {"555-0200"},
+				"price": {"500"},
 			},
 		})
 
@@ -119,7 +120,8 @@ func TestClinicHandlers(t *testing.T) {
 	})
 
 	t.Run("update with unchanged values remains success", func(t *testing.T) {
-		clinic := h.createClinic(u.ID, "Clinic Stable")
+		clinic := models.Clinic{UserID: u.ID, Name: "Clinic Stable", Email: "stable@example.com", Phone: "555-0300", Price: 500_00}
+		dbtest.Insert(t, &h.db.Clinics, &clinic)
 
 		resp, _ := h.doRequest(requestOptions{
 			method:    http.MethodPatch,
@@ -128,8 +130,9 @@ func TestClinicHandlers(t *testing.T) {
 			htmx:      true,
 			body: url.Values{
 				"name":  {"Clinic Stable"},
-				"email": {""},
-				"phone": {""},
+				"email": {"stable@example.com"},
+				"phone": {"555-0300"},
+				"price": {"500"},
 			},
 		})
 
@@ -141,10 +144,10 @@ func TestClinicHandlers(t *testing.T) {
 		}
 	})
 
-	t.Run("update returns unprocessable for invalid boundaries", func(t *testing.T) {
+	t.Run("update shows the errors of invalid fields", func(t *testing.T) {
 		clinic := h.createClinic(u.ID, "Clinic Invalid")
 
-		resp, _ := h.doRequest(requestOptions{
+		resp, body := h.doRequest(requestOptions{
 			method:    http.MethodPatch,
 			path:      "/clinics/" + clinic.UID,
 			authToken: token,
@@ -154,8 +157,8 @@ func TestClinicHandlers(t *testing.T) {
 			},
 		})
 
-		if resp.StatusCode != http.StatusNoContent {
-			t.Fatalf("expected 204 for invalid clinic boundaries redirect, got %d", resp.StatusCode)
+		if resp.StatusCode != http.StatusOK || !strings.Contains(body, "Name must have at most 120 characters") {
+			t.Fatalf("expected 200 with the clinic form and its errors, got %d", resp.StatusCode)
 		}
 	})
 

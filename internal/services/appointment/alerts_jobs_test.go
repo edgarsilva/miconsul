@@ -25,6 +25,8 @@ func TestSendReminderAlertExecutesWorkerPath(t *testing.T) {
 		BookedAt:  time.Now().Add(time.Hour),
 		Token:     "tok_reminder",
 		Patient:   &patient,
+		Duration:  30,
+		Price:     500_00,
 	}
 	if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
@@ -56,6 +58,8 @@ func TestFindAppointmentsDueForReminderComparesInUTC(t *testing.T) {
 			PatientID: patient.ID,
 			BookedAt:  now.Add(in),
 			Token:     token,
+			Duration:  30,
+			Price:     500_00,
 		}
 		if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
 			t.Fatalf("create appointment %s: %v", token, err)
@@ -81,6 +85,8 @@ func TestHandleBookedAlertJobSkipsWhenAlreadySent(t *testing.T) {
 		BookedAt:  time.Now().Add(time.Hour),
 		Token:     "tok_booked",
 		Patient:   &patient,
+		Duration:  30,
+		Price:     500_00,
 	}
 	if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
@@ -114,6 +120,8 @@ func TestAppendNotificationPersistsPrimaryKeyNotifiableID(t *testing.T) {
 		BookedAt:  time.Now().Add(time.Hour),
 		Token:     "tok_uid_persist",
 		Patient:   &patient,
+		Duration:  30,
+		Price:     500_00,
 	}
 	if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
@@ -154,6 +162,8 @@ func TestNotificationSentAnyMediumUsesPrimaryKeyNotifiableID(t *testing.T) {
 		BookedAt:  time.Now().Add(time.Hour),
 		Token:     "tok_legacy_numeric",
 		Patient:   &patient,
+		Duration:  30,
+		Price:     500_00,
 	}
 	if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
@@ -205,6 +215,8 @@ func TestFindAppointmentsDueForReminderSkipsVisitsNoLongerAwaited(t *testing.T) 
 			BookedAt:  time.Now().Add(time.Hour),
 			Token:     "tok_" + string(status),
 			Status:    status,
+			Duration:  30,
+			Price:     500_00,
 		}
 		if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
 			t.Fatalf("create %s appointment: %v", status, err)
@@ -236,6 +248,8 @@ func TestAlertJobsSendNothingForCanceledAppointments(t *testing.T) {
 			BookedAt:  time.Now().Add(time.Hour),
 			Token:     "tok_jobs_" + string(status),
 			Status:    status,
+			Duration:  30,
+			Price:     500_00,
 		}
 		if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
 			t.Fatalf("create appointment: %v", err)
@@ -302,6 +316,8 @@ func TestAppointmentsToRemindCountsOnlyRemindersSinceReschedule(t *testing.T) {
 			PatientID: patient.ID,
 			BookedAt:  time.Now().Add(time.Hour),
 			Token:     token,
+			Duration:  30,
+			Price:     500_00,
 		}
 		if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
 			t.Fatalf("create %s: %v", token, err)
@@ -363,6 +379,8 @@ func TestReminderJobRemindsAgainAfterReschedule(t *testing.T) {
 		PatientID: patient.ID,
 		BookedAt:  time.Now().Add(time.Hour),
 		Token:     "tok_reschedule_job",
+		Duration:  30,
+		Price:     500_00,
 	}
 	if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
@@ -417,6 +435,8 @@ func rescheduleForTest(t *testing.T, svc *service, apnt models.Appointment) {
 		BookedMinute:  bookedAt.Minute(),
 		ClinicID:      apnt.ClinicID,
 		PatientID:     apnt.PatientID,
+		Duration:      30,
+		Price:         500_00,
 	}
 	if err := svc.UpdateAppointmentByID(t.Context(), apnt.UserID, apnt.UID, updates); err != nil {
 		t.Fatalf("reschedule %s: %v", apnt.Token, err)
@@ -458,6 +478,8 @@ func TestRescheduledAlertJobNotifiesOncePerReschedule(t *testing.T) {
 		PatientID: patient.ID,
 		BookedAt:  time.Now().Add(72 * time.Hour),
 		Token:     "tok_rescheduled_alert",
+		Duration:  30,
+		Price:     500_00,
 	}
 	if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
@@ -521,6 +543,8 @@ func TestRescheduledAlertJobSkipsCanceledAppointments(t *testing.T) {
 		BookedAt:  time.Now().Add(72 * time.Hour),
 		Token:     "tok_rescheduled_canceled",
 		Status:    models.AppointmentCanceled,
+		Duration:  30,
+		Price:     500_00,
 	}
 	if err := svc.CreateAppointment(t.Context(), &apnt); err != nil {
 		t.Fatalf("create appointment: %v", err)
@@ -544,8 +568,8 @@ func TestRescheduledAlertJobSkipsCanceledAppointments(t *testing.T) {
 func TestNotificationSentSinceCountsOnlyThatAppointment(t *testing.T) {
 	svc, user, clinic, patient := newAppointmentServiceForTests(t)
 
-	notified := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_since_notified"}
-	quiet := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_since_quiet"}
+	notified := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_since_notified", Duration: 30, Price: 50000}
+	quiet := models.Appointment{UserID: user.ID, ClinicID: clinic.ID, PatientID: patient.ID, BookedAt: time.Now().Add(time.Hour), Token: "tok_since_quiet", Duration: 30, Price: 50000}
 	for _, apnt := range []*models.Appointment{&notified, &quiet} {
 		if err := svc.CreateAppointment(t.Context(), apnt); err != nil {
 			t.Fatalf("create appointment: %v", err)

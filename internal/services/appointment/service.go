@@ -24,9 +24,6 @@ type service struct {
 var (
 	ErrIDRequired    = errors.New("id is required")
 	ErrTokenRequired = errors.New("token is required")
-	// ErrInvalidAppointment means the appointment lacks its user, clinic or
-	// patient.
-	ErrInvalidAppointment = errors.New("appointment is invalid")
 	// ErrAppointmentChanged means the appointment's status changed after it
 	// was loaded, so the action was not applied.
 	ErrAppointmentChanged = errors.New("appointment changed since it was loaded")
@@ -95,15 +92,6 @@ func (s *service) CreateAppointment(ctx context.Context, appointment *models.App
 		appointment.Status = models.AppointmentPending
 	}
 
-	if !appointment.Status.IsValid() {
-		return errors.New("invalid appointment status")
-	}
-
-	if appointment.UserID == 0 || appointment.ClinicID == 0 || appointment.PatientID == 0 {
-		return fmt.Errorf("%w: user, clinic and patient are required", ErrInvalidAppointment)
-	}
-
-	appointment.UID = models.NewUID()
 	appointment.BookedAt = appointment.BookedAt.UTC()
 	if err := s.DB.Appointments.Insert(ctx, appointment); err != nil {
 		return fmt.Errorf("create appointment: %w", err)
@@ -184,12 +172,35 @@ func (s *service) UpdateAppointmentByID(ctx context.Context, userID uint, appoin
 		return ErrIDRequired
 	}
 
-	if updates.ClinicID == 0 || updates.PatientID == 0 {
-		return fmt.Errorf("%w: clinic and patient are required", ErrInvalidAppointment)
+	if err := updates.validate(); err != nil {
+		return fmt.Errorf("validate appointment: %w", err)
 	}
 
-	if err := s.applyAppointmentUpdates(ctx, userID, appointmentID, updates); err != nil {
-		return err
+	a := models.Appointments
+	assignments := []ant.Assignment{
+		ant.Set(&a.BookedAt, updates.BookedAt.UTC()),
+		ant.Set(&a.BookedYear, updates.BookedYear),
+		ant.Set(&a.BookedMonth, updates.BookedMonth),
+		ant.Set(&a.BookedDay, updates.BookedDay),
+		ant.Set(&a.BookedHour, updates.BookedHour),
+		ant.Set(&a.BookedMinute, updates.BookedMinute),
+		ant.Set(&a.Price, updates.Price),
+		ant.Set(&a.ClinicID, updates.ClinicID),
+		ant.Set(&a.PatientID, updates.PatientID),
+		ant.Set(&a.Duration, updates.Duration),
+	}
+	if !updates.RescheduledAt.IsZero() {
+		assignments = append(assignments, ant.Set(&a.RescheduledAt, updates.RescheduledAt.UTC()))
+	}
+
+	rowsAffected, err := s.DB.Appointments.
+		Where(ant.Eq(&a.UID, appointmentID), ant.Eq(&a.UserID, userID)).
+		Update(ctx, assignments...)
+	if err != nil {
+		return fmt.Errorf("update appointment: %w", err)
+	}
+	if rowsAffected != 1 {
+		return ant.ErrNotFound
 	}
 
 	s.recordFeedEvent(ctx, userID, appointmentID, models.EventActionUpdated)
@@ -417,7 +428,6 @@ func (s *service) recordFeedEvent(ctx context.Context, userID uint, appointmentU
 	}
 
 	event := models.NewFeedEvent(action, actorName, actorID, "/users/"+actorID, appointment)
-	event.UID = models.NewUID()
 	if err := s.DB.FeedEvents.Insert(ctx, &event); err != nil {
 		log.Warnf("record %s feed event for appointment %s: %v", action, appointmentUID, err)
 	}
@@ -659,7 +669,6 @@ func (s *service) recordPatientFeedEvent(ctx context.Context, appointment models
 	}
 
 	event := models.NewFeedEvent(action, actorName, appointment.Patient.UID, "/patients/"+appointment.Patient.UID, appointment)
-	event.UID = models.NewUID()
 	if err := s.DB.FeedEvents.Insert(ctx, &event); err != nil {
 		return fmt.Errorf("record feed event: %w", err)
 	}

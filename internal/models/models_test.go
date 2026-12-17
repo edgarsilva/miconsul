@@ -2,6 +2,8 @@ package models
 
 import (
 	"encoding/json/v2"
+	"errors"
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -57,23 +59,10 @@ func TestScopesAndBaseHelpers(t *testing.T) {
 	if len(countries) < 3 {
 		t.Fatalf("expected countries catalog, got %d", len(countries))
 	}
-
-	mb := &ModelBase{}
-	if err := mb.IsValid(); err != nil {
-		t.Fatalf("model base IsValid should initialize errors map: %v", err)
-	}
 }
 
-func TestClinicAndPatientValidationAndHelpers(t *testing.T) {
-	clinic := &Clinic{Name: ""}
-	if err := clinic.IsValid(); err == nil {
-		t.Fatalf("expected clinic validation error on blank name")
-	}
-
-	clinic = &Clinic{Name: "Clinic Name", Price: 2500, ProfilePic: "clinic.png"}
-	if err := clinic.IsValid(); err != nil {
-		t.Fatalf("clinic should be valid: %v", err)
-	}
+func TestClinicAndPatientHelpers(t *testing.T) {
+	clinic := &Clinic{Name: "Clinic Name", Price: 2500, ProfilePic: "clinic.png"}
 	if clinic.AvatarPic() != "clinic.png" {
 		t.Fatalf("unexpected clinic avatar")
 	}
@@ -81,15 +70,7 @@ func TestClinicAndPatientValidationAndHelpers(t *testing.T) {
 		t.Fatalf("unexpected clinic price input value %q", clinic.PriceInputValue())
 	}
 
-	patient := &Patient{Name: "", Age: 0, Phone: ""}
-	if err := patient.IsValid(); err == nil {
-		t.Fatalf("expected patient validation error")
-	}
-
-	patient = &Patient{Name: "Patient", Age: 20, Phone: "123", Email: "<script>alert(1)</script>a@b.com", ProfilePic: "patient.png"}
-	if err := patient.IsValid(); err != nil {
-		t.Fatalf("patient should be valid: %v", err)
-	}
+	patient := &Patient{Name: "Patient", Age: 20, Phone: "123", Email: "<script>alert(1)</script>a@b.com", ProfilePic: "patient.png"}
 	patient.Sanitize()
 	if strings.Contains(patient.Email, "<script") {
 		t.Fatalf("expected sanitized email, got %q", patient.Email)
@@ -344,5 +325,32 @@ func TestAppointmentNotificationsEnabled(t *testing.T) {
 				t.Errorf("NotificationsEnabled() = %v, want %v", got, tt.want)
 			}
 		})
+	}
+}
+
+func TestSetFieldErrorsNamesEachFailedRule(t *testing.T) {
+	err := fmt.Errorf("create patient: %w", errors.Join(
+		&ant.ValidationError{Model: "Patient", Field: "Name", Err: errors.New("is required")},
+		&ant.ValidationError{Model: "Appointment", Field: "BookedAt", Err: errors.New("is required")},
+	))
+
+	if got, want := ValidationMessage(err), "Name is required. Booked at is required"; got != want {
+		t.Errorf("ValidationMessage() = %q, want %q", got, want)
+	}
+	patient := Patient{}
+	patient.SetFieldErrors(err)
+	if got := patient.FieldError("name"); got != "Name is required" {
+		t.Errorf("name error = %q", got)
+	}
+	if got := patient.FieldError("bookedAt"); got != "Booked at is required" {
+		t.Errorf("bookedAt error = %q", got)
+	}
+
+	for _, other := range []error{nil, errors.New("disk is full")} {
+		patient := Patient{}
+		patient.SetFieldErrors(other)
+		if message := ValidationMessage(other); message != "" || len(patient.FieldErrors()) != 0 {
+			t.Errorf("%v gives %q and %v, want neither", other, message, patient.FieldErrors())
+		}
 	}
 }

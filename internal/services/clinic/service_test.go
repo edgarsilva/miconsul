@@ -1,7 +1,6 @@
 package clinic
 
 import (
-	"strings"
 	"testing"
 
 	"miconsul/internal/models"
@@ -32,26 +31,6 @@ func TestNormalizeClinicWriteInput(t *testing.T) {
 		}
 		if clinic.Phone != "+12345" {
 			t.Fatalf("expected trimmed phone, got %q", clinic.Phone)
-		}
-	})
-
-	t.Run("rejects over max lengths", func(t *testing.T) {
-		cases := []struct {
-			name   string
-			clinic models.Clinic
-		}{
-			{name: "name too long", clinic: models.Clinic{Name: strings.Repeat("n", 121)}},
-			{name: "email too long", clinic: models.Clinic{Email: strings.Repeat("e", 255)}},
-			{name: "phone too long", clinic: models.Clinic{Phone: strings.Repeat("p", 41)}},
-		}
-
-		for _, tc := range cases {
-			t.Run(tc.name, func(t *testing.T) {
-				c := tc.clinic
-				if err := normalizeClinic(&c); err == nil {
-					t.Fatalf("expected boundary validation error")
-				}
-			})
 		}
 	})
 }
