@@ -9,7 +9,6 @@ import (
 	"strings"
 	"time"
 
-	"miconsul/internal/database"
 	"miconsul/internal/lib/libtime"
 	"miconsul/internal/models"
 	"miconsul/internal/server"
@@ -173,19 +172,35 @@ func (s *service) UpdateAppointmentByID(ctx context.Context, userID uint, appoin
 		return ErrIDRequired
 	}
 
-	err := s.DB.Tx(ctx, func(tx *database.AppDB) error {
-		if err := s.applyAppointmentUpdates(ant.InTx(ctx, tx), userID, appointmentID, updates); err != nil {
-			return err
-		}
+	if err := updates.validate(); err != nil {
+		return fmt.Errorf("validate appointment: %w", err)
+	}
 
-		if err := tx.Appointments.Where(ant.Eq(&models.Appointments.UID, appointmentID)).Check(ctx); err != nil {
-			return fmt.Errorf("check appointment: %w", err)
-		}
+	a := models.Appointments
+	assignments := []ant.Assignment{
+		ant.Set(&a.BookedAt, updates.BookedAt.UTC()),
+		ant.Set(&a.BookedYear, updates.BookedYear),
+		ant.Set(&a.BookedMonth, updates.BookedMonth),
+		ant.Set(&a.BookedDay, updates.BookedDay),
+		ant.Set(&a.BookedHour, updates.BookedHour),
+		ant.Set(&a.BookedMinute, updates.BookedMinute),
+		ant.Set(&a.Price, updates.Price),
+		ant.Set(&a.ClinicID, updates.ClinicID),
+		ant.Set(&a.PatientID, updates.PatientID),
+		ant.Set(&a.Duration, updates.Duration),
+	}
+	if !updates.RescheduledAt.IsZero() {
+		assignments = append(assignments, ant.Set(&a.RescheduledAt, updates.RescheduledAt.UTC()))
+	}
 
-		return nil
-	})
+	rowsAffected, err := s.DB.Appointments.
+		Where(ant.Eq(&a.UID, appointmentID), ant.Eq(&a.UserID, userID)).
+		Update(ctx, assignments...)
 	if err != nil {
-		return err
+		return fmt.Errorf("update appointment: %w", err)
+	}
+	if rowsAffected != 1 {
+		return ant.ErrNotFound
 	}
 
 	s.recordFeedEvent(ctx, userID, appointmentID, models.EventActionUpdated)

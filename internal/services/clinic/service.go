@@ -102,19 +102,33 @@ func (s service) UpdateClinicByID(ctx context.Context, userID uint, clinicID str
 		return err
 	}
 
-	session := ant.Session(s.DB.AppDB)
-	c := models.Clinics
-	stored, err := session.Clinics.
-		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID)).
-		First(ctx)
-	if err != nil {
-		return fmt.Errorf("take clinic: %w", err)
+	if err := clinic.ValidateForm(); err != nil {
+		return fmt.Errorf("validate clinic: %w", err)
 	}
 
-	setClinicFormFields(stored, clinic)
-	err = session.SaveChanges(ctx)
+	c := models.Clinics
+	rowsAffected, err := s.DB.Clinics.
+		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID)).
+		Update(ctx,
+			ant.Set(&c.Name, clinic.Name),
+			ant.Set(&c.Email, clinic.Email),
+			ant.Set(&c.Phone, clinic.Phone),
+			ant.Set(&c.Price, clinic.Price),
+			ant.Set(&c.Line1, clinic.Line1),
+			ant.Set(&c.City, clinic.City),
+			ant.Set(&c.State, clinic.State),
+			ant.Set(&c.Country, clinic.Country),
+			ant.Set(&c.Zip, clinic.Zip),
+			ant.Set(&c.Whatsapp, clinic.Whatsapp),
+			ant.Set(&c.Telegram, clinic.Telegram),
+			ant.Set(&c.Instagram, clinic.Instagram),
+			ant.Set(&c.Facebook, clinic.Facebook),
+		)
 	if err != nil {
 		return fmt.Errorf("update clinic: %w", err)
+	}
+	if rowsAffected != 1 {
+		return ant.ErrNotFound
 	}
 
 	return nil
@@ -140,24 +154,6 @@ func (s service) DeleteClinicByID(ctx context.Context, userID uint, clinicID str
 	}
 
 	return nil
-}
-
-// setClinicFormFields copies the fields the clinic form edits from form to stored,
-// empty ones included.
-func setClinicFormFields(stored *models.Clinic, form models.Clinic) {
-	stored.Name = form.Name
-	stored.Email = form.Email
-	stored.Phone = form.Phone
-	stored.Price = form.Price
-	stored.Line1 = form.Line1
-	stored.City = form.City
-	stored.State = form.State
-	stored.Country = form.Country
-	stored.Zip = form.Zip
-	stored.Whatsapp = form.Whatsapp
-	stored.Telegram = form.Telegram
-	stored.Instagram = form.Instagram
-	stored.Facebook = form.Facebook
 }
 
 func normalizeClinic(clinic *models.Clinic) error {

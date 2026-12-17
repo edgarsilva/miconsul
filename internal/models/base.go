@@ -159,6 +159,15 @@ func ValidationMessage(err error) string {
 	return strings.Join(messages, ". ")
 }
 
+// fieldRule returns err as the failed rule of a model's field, or nil.
+func fieldRule(model, field string, err error) error {
+	if err == nil {
+		return nil
+	}
+
+	return &ant.ValidationError{Model: model, Field: field, Err: err}
+}
+
 // ruleMessage returns the failed rule as a sentence: "Age must be from 0 to 120".
 func ruleMessage(failed *ant.ValidationError) string {
 	return fieldLabel(failed.Field) + " " + failed.Err.Error()

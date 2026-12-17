@@ -120,7 +120,8 @@ func TestClinicHandlers(t *testing.T) {
 	})
 
 	t.Run("update with unchanged values remains success", func(t *testing.T) {
-		clinic := h.createClinic(u.ID, "Clinic Stable")
+		clinic := models.Clinic{UserID: u.ID, Name: "Clinic Stable", Email: "stable@example.com", Phone: "555-0300", Price: 500_00}
+		dbtest.Insert(t, &h.db.Clinics, &clinic)
 
 		resp, _ := h.doRequest(requestOptions{
 			method:    http.MethodPatch,
@@ -129,8 +130,9 @@ func TestClinicHandlers(t *testing.T) {
 			htmx:      true,
 			body: url.Values{
 				"name":  {"Clinic Stable"},
-				"email": {""},
-				"phone": {""},
+				"email": {"stable@example.com"},
+				"phone": {"555-0300"},
+				"price": {"500"},
 			},
 		})
 

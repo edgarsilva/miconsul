@@ -152,19 +152,38 @@ func (s service) UpdatePatientByID(ctx context.Context, userID uint, patientID s
 		return err
 	}
 
-	session := ant.Session(s.DB.AppDB)
-	p := models.Patients
-	stored, err := session.Patients.
-		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID)).
-		First(ctx)
-	if err != nil {
-		return fmt.Errorf("take patient: %w", err)
+	if err := patient.ValidateForm(); err != nil {
+		return fmt.Errorf("validate patient: %w", err)
 	}
 
-	setPatientFormFields(stored, patient)
-	err = session.SaveChanges(ctx)
+	p := models.Patients
+	rowsAffected, err := s.DB.Patients.
+		Where(ant.Eq(&p.UID, patientID), ant.Eq(&p.UserID, userID)).
+		Update(ctx,
+			ant.Set(&p.Name, patient.Name),
+			ant.Set(&p.Email, patient.Email),
+			ant.Set(&p.Phone, patient.Phone),
+			ant.Set(&p.Age, patient.Age),
+			ant.Set(&p.Ocupation, patient.Ocupation),
+			ant.Set(&p.FamilyHistory, patient.FamilyHistory),
+			ant.Set(&p.MedicalBackground, patient.MedicalBackground),
+			ant.Set(&p.Notes, patient.Notes),
+			ant.Set(&p.Line1, patient.Line1),
+			ant.Set(&p.City, patient.City),
+			ant.Set(&p.State, patient.State),
+			ant.Set(&p.Country, patient.Country),
+			ant.Set(&p.Zip, patient.Zip),
+			ant.Set(&p.EnableNotifications, patient.EnableNotifications),
+			ant.Set(&p.ViaEmail, patient.ViaEmail),
+			ant.Set(&p.ViaWhatsapp, patient.ViaWhatsapp),
+			ant.Set(&p.ViaTelegram, patient.ViaTelegram),
+			ant.Set(&p.ViaMessenger, patient.ViaMessenger),
+		)
 	if err != nil {
 		return fmt.Errorf("update patient: %w", err)
+	}
+	if rowsAffected != 1 {
+		return ant.ErrNotFound
 	}
 
 	return nil
@@ -236,29 +255,6 @@ func (s service) existsPatientByUIDAndUserID(ctx context.Context, userID uint, p
 	}
 
 	return exists, nil
-}
-
-// setPatientFormFields copies the fields the patient form edits from form to stored,
-// empty ones included.
-func setPatientFormFields(stored *models.Patient, form models.Patient) {
-	stored.Name = form.Name
-	stored.Email = form.Email
-	stored.Phone = form.Phone
-	stored.Age = form.Age
-	stored.Ocupation = form.Ocupation
-	stored.FamilyHistory = form.FamilyHistory
-	stored.MedicalBackground = form.MedicalBackground
-	stored.Notes = form.Notes
-	stored.Line1 = form.Line1
-	stored.City = form.City
-	stored.State = form.State
-	stored.Country = form.Country
-	stored.Zip = form.Zip
-	stored.EnableNotifications = form.EnableNotifications
-	stored.ViaEmail = form.ViaEmail
-	stored.ViaWhatsapp = form.ViaWhatsapp
-	stored.ViaTelegram = form.ViaTelegram
-	stored.ViaMessenger = form.ViaMessenger
 }
 
 func normalizePatient(patient *models.Patient) error {

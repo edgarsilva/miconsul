@@ -311,3 +311,22 @@ func countSearchMatches(t *testing.T, db *database.Database, term string) int {
 
 	return n
 }
+
+func TestUpdateClinicMovesTheSearchEntryToTheNewName(t *testing.T) {
+	svc, user := newClinicServiceForTests(t)
+	ctx := t.Context()
+	clinic := models.Clinic{UserID: user.ID, Name: "Zacatecas", Phone: "555", Email: "clinic@example.com", Price: 500_00}
+	if err := svc.CreateClinic(ctx, &clinic); err != nil {
+		t.Fatalf("create clinic: %v", err)
+	}
+	if err := svc.UpdateClinicByID(ctx, user.ID, clinic.UID, models.Clinic{Name: "Zitacuaro", Phone: "555", Email: "clinic@example.com", Price: 500_00}); err != nil {
+		t.Fatalf("update clinic: %v", err)
+	}
+
+	for term, want := range map[string]int{"Zacatecas": 0, "Zitacuaro": 1} {
+		found, err := svc.FindClinicsBySearchTerm(ctx, user, term)
+		if err != nil || len(found) != want {
+			t.Errorf("search %q = %d clinics, %v, want %d", term, len(found), err, want)
+		}
+	}
+}

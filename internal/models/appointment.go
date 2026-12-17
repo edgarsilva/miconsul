@@ -2,6 +2,7 @@ package models
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -95,6 +96,18 @@ func (Appointment) Configure(b *ant.ModelBuilder[Appointment]) {
 	b.Validate(&Appointments.Duration, validDuration)
 	b.Validate(&Appointments.Price, validPrice)
 	b.Validate(&Appointments.Status, validStatus)
+}
+
+// ValidateForm applies the rules of the fields the booking form edits. It returns an
+// *ant.ValidationError for each field that fails, joined.
+func (a Appointment) ValidateForm() error {
+	return errors.Join(
+		fieldRule("Appointment", "ClinicID", validate.Required[uint]()(a.ClinicID)),
+		fieldRule("Appointment", "PatientID", validate.Required[uint]()(a.PatientID)),
+		fieldRule("Appointment", "BookedAt", validate.Required[time.Time]()(a.BookedAt)),
+		fieldRule("Appointment", "Duration", validDuration(a.Duration)),
+		fieldRule("Appointment", "Price", validPrice(a.Price)),
+	)
 }
 
 // BeforeInsert gives an appointment without a UID a new one. Ant calls it before it

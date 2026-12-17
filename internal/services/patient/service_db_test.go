@@ -527,3 +527,22 @@ func TestAttachProfilePicReturnsAFailedWriteAndRollsBack(t *testing.T) {
 		})
 	}
 }
+
+func TestUpdatePatientMovesTheSearchEntryToTheNewName(t *testing.T) {
+	svc, user := newPatientServiceForTests(t)
+	ctx := t.Context()
+	patient := models.Patient{UserID: user.ID, Name: "Zacarias Viejo", Phone: "555", Age: 30}
+	if err := svc.CreatePatient(ctx, &patient); err != nil {
+		t.Fatalf("create patient: %v", err)
+	}
+	if err := svc.UpdatePatientByID(ctx, user.ID, patient.UID, models.Patient{Name: "Zenobia Nueva", Phone: "555", Age: 30}); err != nil {
+		t.Fatalf("update patient: %v", err)
+	}
+
+	for term, want := range map[string]int{"Zacarias": 0, "Zenobia": 1} {
+		found, err := svc.FindPatientsBySearchTerm(ctx, user, term, 10)
+		if err != nil || len(found) != want {
+			t.Errorf("search %q = %d patients, %v, want %d", term, len(found), err, want)
+		}
+	}
+}

@@ -113,3 +113,28 @@ func TestInsertFillsOnlyABlankUID(t *testing.T) {
 		t.Errorf("uids = %q and %q, want a generated one and the chosen one", blank.UID, chosen.UID)
 	}
 }
+
+func TestValidateFormMatchesTheInsertRules(t *testing.T) {
+	db := dbtest.New(t)
+	values := []struct {
+		text  string
+		count int
+	}{
+		{"", 0}, {"", -1}, {"Ñ", 1}, {"Ana", 30}, {"ana@example.com", 99}, {"ana@example.com", 1_00}, {strings.Repeat("ñ", 41), 121}, {strings.Repeat("ñ", 121), 100_000_01},
+	}
+	for _, v := range values {
+		patient := models.Patient{UserID: 1, Name: v.text, Phone: v.text, Email: v.text, Age: v.count}
+		clinic := models.Clinic{UserID: 1, Name: v.text, Phone: v.text, Email: v.text, Price: v.count}
+		appointment := models.Appointment{UserID: 1, ClinicID: uint(max(v.count, 0)), PatientID: uint(max(v.count, 0)), Duration: v.count, Price: v.count, Status: models.AppointmentPending, Token: models.NewUID()}
+		pairs := map[string][2]string{
+			"patient":     {models.ValidationMessage(patient.ValidateForm()), models.ValidationMessage(db.Patients.Insert(t.Context(), &patient))},
+			"clinic":      {models.ValidationMessage(clinic.ValidateForm()), models.ValidationMessage(db.Clinics.Insert(t.Context(), &clinic))},
+			"appointment": {models.ValidationMessage(appointment.ValidateForm()), models.ValidationMessage(db.Appointments.Insert(t.Context(), &appointment))},
+		}
+		for name, got := range pairs {
+			if got[0] != got[1] {
+				t.Errorf("%s with %+v: form says %q, insert says %q", name, v, got[0], got[1])
+			}
+		}
+	}
+}

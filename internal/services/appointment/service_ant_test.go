@@ -506,3 +506,35 @@ func TestCreateRefusesALoadedAppointmentWithBlankRelations(t *testing.T) {
 		})
 	}
 }
+
+func TestUpdateAppointmentMovesItToAnotherClinicAndPatient(t *testing.T) {
+	svc, user, clinic, patient := newAppointmentServiceForTests(t)
+	ctx := t.Context()
+	apnt := seedAppointment(t, svc, user, clinic, patient, "tok_move", time.Now().Add(time.Hour))
+	newClinic := models.Clinic{UserID: user.ID, Name: "Clinica Sur", Phone: "555", Email: "sur@example.com", Price: 500_00}
+	if err := svc.DB.Clinics.Insert(ctx, &newClinic); err != nil {
+		t.Fatalf("create clinic: %v", err)
+	}
+	newPatient := models.Patient{UserID: user.ID, Name: "Bruno", Phone: "555", Age: 40}
+	if err := svc.DB.Patients.Insert(ctx, &newPatient); err != nil {
+		t.Fatalf("create patient: %v", err)
+	}
+	rows := "SELECT (SELECT COUNT(*) FROM users) || '/' || (SELECT COUNT(*) FROM clinics) || '/' || (SELECT COUNT(*) FROM patients)"
+	before := queryString(t, svc, rows)
+
+	updates := appointmentUpdates{BookedAt: time.Now().Add(2 * time.Hour), Duration: 45, Price: 600_00, ClinicID: newClinic.ID, PatientID: newPatient.ID}
+	if err := svc.UpdateAppointmentByID(ctx, user.ID, apnt.UID, updates); err != nil {
+		t.Fatalf("update appointment: %v", err)
+	}
+
+	got, err := svc.TakeAppointmentByUIDAndUserID(ctx, user.ID, apnt.UID)
+	if err != nil {
+		t.Fatalf("reload appointment: %v", err)
+	}
+	if got.ClinicID != newClinic.ID || got.PatientID != newPatient.ID || got.UserID != user.ID || got.Duration != 45 || got.Price != 600_00 {
+		t.Errorf("saved clinic %d, patient %d, user %d, duration %d, price %d", got.ClinicID, got.PatientID, got.UserID, got.Duration, got.Price)
+	}
+	if after := queryString(t, svc, rows); after != before {
+		t.Errorf("users/clinics/patients = %s, want %s", after, before)
+	}
+}
