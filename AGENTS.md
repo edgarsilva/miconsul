@@ -12,6 +12,44 @@ This file provides repo-specific guidance for coding assistants working on this 
 - templ views: `internal/views/*.templ` (generated files are `*_templ.go`).
 - Email templates: `internal/mailer/*.templ`.
 
+## Principles
+
+When two pull apart, weigh them.
+
+**Design**
+- **Experience first.** Prefer a better experience for end users, and for developers who call or maintain the code, over easier code. Ship fewer features, finished down to feedback, spacing and error states. Every control must earn its place.
+- **Data first.** Design types around their main reads and writes before logic. Put intent in structures and types. DRY the structure, not every line.
+- **Model the domain.** Make bad states impossible and remove branches: state machine over scattered booleans, typed model over loose parameters, map over repeated switches. Warning signs: one more `else if`, a second boolean that must match the first. Keep plain code when it is clear, local and unlikely to grow.
+- **Let the compiler check it.** Give easily confused values their own types, checked once at creation. Handle every variant; an unknown one is an error. Derive types from the schema or spec that owns the shape.
+- **Guard the boundaries.** Parse and validate data where it enters (requests, config, external APIs), then trust the types inside. Keep framework types at the edge and business logic in pure functions where possible.
+- **Make operations idempotent.** Reach the same correct end state if run twice or after a crash at any point: compare current state with the goal, apply only the difference. Make leftovers (locks, temp files, claimed jobs, partial records) recognizable as stale. Write files to a temp path, then rename.
+- **Separate before you lock.** Give concurrent writers (threads, jobs, agents) their own row, key, file or branch and merge on read. If they must share, enforce order in code (single writer, transaction, compare-and-swap), never by instruction.
+- **Redesign, do not bolt on.** When a requirement does not fit, design as if it had always been there, through types, callers, tests and docs. Refactor first, change behavior second. If it outgrows the request, propose it first.
+- **Explore before choosing.** For a UI interaction or architecture decision with no precedent in the codebase, compare 2-3 small prototypes side by side.
+
+**Code**
+- **[Locality of behavior](https://htmx.org/essays/locality-of-behaviour/).** A unit of code shows its behavior on its own: implementation may hide behind a good name, the call stays visible, and nothing custom enforces a rule out of sight (drivers, middleware, hidden globals). A few lines away is fine, another file is worst. Split out only what stands alone and is reused. A little visible repetition can beat a distant DRY helper.
+- **Standards over custom.** Use what the language, library or spec recommends unless there is a significant reason not to.
+- **Smallest change.** Use the fewest lines that solve the problem; prefer deleting to adding a layer. Make each decision in one place and pass the result.
+- **Minimize reader load.** A new reader finds where a value comes from and what can change it in 30 seconds. Name values, then compose them, top to bottom. Guard clauses, no double negatives. A helper answers the one question in its name. Reuse the domain's words; name functions for what they return or do. Inline layers that only forward. Narrowest scope; return over mutate, derive over sync.
+- **Values over pointers and nil.** Use plain values, and the zero value for "nothing". Use pointers only when really needed: shared or mutated state, no-copy types, large structs, library demands. Return a valid value or an error, never `nil, nil`.
+
+**Work**
+- **Subtract, then scaffold.** Remove dead code and redundant checks in the way, never security or data-loss checks, and ask before removing anything in use. Then build what later steps need (types, tests, CI), then the feature. Nothing for imagined cases.
+- **Work in verifiable steps.** One change, pass its check, continue, even when a tool edits. Order commits to prove the work: failing test before fix, removal before reshape, baseline before change. Each commit is small, single-purpose and stands alone.
+- **Build for the end state.** In a planned rewrite or migration, go straight to the target, without throwaway compatibility code. Say up front what may break, keep it on the branch, check what you touch, run all checks before merge.
+- **Build the lever.** For non-trivial work, write the smallest script, codemod or check that does or proves it. Do one unit by hand, check the tool against it, make it safe to rerun. Commit it only if it will be reused.
+- **Enforce before documenting.** Encode a rule in a type, constraint, lint, test or script, above all when a correction repeats, and do not also write it down. Write only rules that need judgment, with an example of the mistake.
+- **Never block on reversible work.** Pick a sensible default, do it, show the result and why. Ask first about product direction and anything hard to undo or visible to others. Commits, pushes, PRs and merges always need the user's explicit go.
+- **Guard the context window.** Read only what you need, send bulk reading to subagents, keep their summaries. Split big work into phases with few files each.
+
+**Proof**
+- **Prove it.** Before saying it works, check the real thing: run the feature, read the actual value, inspect the diff. "It compiles", cached output and an agent's report are not proof. If a check fails, first make sure the check is right. Test claims about a library before relying on them.
+- **Test behavior, not implementation.** Assert what callers observe: results, stored state, error types, what external services receive. Take expected values from the requirement, not the code. A test must fail when behavior breaks and pass when only internals change; fix one that does not when you touch it. Pair "never happens" with a case where it does.
+- **Fix root causes.** Reproduce the bug, trace it to the first wrong decision, fix it there, and look for the same fault elsewhere. Guard only against legitimate states; other guards, retries, clamps and swallowed errors hide bugs. If it was hard to find, propose the log or metric that would have shown it.
+- **Attack the premise.** When two fixes fail the same check, write down the assumption they share and test it before a third. If false, start from what the failures have in common.
+- **Explain the number.** Before measuring, say which result would change the decision. Before trusting it, find its limit with a profile and rule out errors, skipped or cached work and noise. Report run count, spread and limit.
+
 ## High-Priority Rules
 
 - Do not edit generated templ files (`*_templ.go`) by hand.
@@ -29,7 +67,8 @@ This file provides repo-specific guidance for coding assistants working on this 
   - Bind request data into unexported `xxxInput` types in the service's `inputs.go`. Map them to models with methods like `toClinic(...)`, and set IDs and ownership (`ID`, `UID`, `UserID`) on the server.
   - Return JSON through unexported `xxxOutput` types in the service's `outputs.go`, built by `newXxxOutput(...)`. Use a shared model view such as `models.PublicUser` (`User.Public()`) for the fields; don't use anonymous structs as response envelopes.
   - Name inputs `<resource><Action>Input` (`clinicUpsertInput`, `appointmentCompleteInput`). Read every form value an action writes through the input, including `bookedAt` and `price`; handlers do not call `c.FormValue` for them (`c.FormValue("id")` for the resource id is fine).
-  - Create: `in.toClinic(...)` returns the model. Update: either map the input to the model, call its `ValidateForm`, and write the form's columns as explicit `ant.Set` assignments in the service (`UpdateClinicByID`), or, when each action writes a few columns, map it with `in.to<Resource>Updates()` / `in.to<Resource><Action>Updates()` to an unexported `<resource><Action>Updates` type from `updates.go` (`appointmentCompleteUpdates`, `appointmentCancelUpdates`). The service owns the column list: each of these types returns its own `[]ant.Assignment` from an `assignments()` method (the `appointmentAssigner` interface), so an updates type without one fails to compile; callers never pass columns.
+  - Create: `in.toClinic(...)` returns the model, and the service inserts it.
+  - Update: the service validates, then writes each column with `ant.Set`. Example: `UpdateClinicByID` calls `clinic.ValidateForm()`, then `Update(ctx, ant.Set(&c.Name, clinic.Name), ...)`. An action that writes only a few columns maps its input with `in.to<Resource><Action>Updates()` to an unexported `<resource><Action>Updates` type from `updates.go` (`appointmentCancelUpdates`) instead of the model.
   - Handlers then only orchestrate the request: bind the input, call the service, build the output.
   - One-off `fiber.Map{"error": ...}` replies are fine.
   - Tag secret model fields `json:"-" form:"-"`. Fiber's form binder ignores `json` tags.
