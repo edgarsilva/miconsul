@@ -335,7 +335,7 @@ func AppointmentListSection(c *Ctx, props AppointmentListSectionProps) templ.Com
 				return templ_7745c5c3_Err
 			}
 		}
-		if c.Query("patientId", "") != "" {
+		if props.SelectedPatient.ID != 0 {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 17, "<a href=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err
@@ -394,7 +394,7 @@ func AppointmentListSection(c *Ctx, props AppointmentListSectionProps) templ.Com
 				return templ_7745c5c3_Err
 			}
 		}
-		if c.Query("clinicId", "") != "" {
+		if props.SelectedClinic.ID != 0 {
 			templ_7745c5c3_Err = templruntime.WriteString(templ_7745c5c3_Buffer, 23, "<a href=\"")
 			if templ_7745c5c3_Err != nil {
 				return templ_7745c5c3_Err

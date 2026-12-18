@@ -628,8 +628,8 @@ func (s *service) renderAppointmentNotFoundPage(c fiber.Ctx, toast string, level
 // query string.
 func appointmentFilterFromQuery(c fiber.Ctx) appointmentFilter {
 	return appointmentFilter{
-		PatientUID: c.Query("patientId", ""),
-		ClinicUID:  c.Query("clinicId", ""),
+		PatientUID: strings.TrimSpace(c.Query("patientId", "")),
+		ClinicUID:  strings.TrimSpace(c.Query("clinicId", "")),
 		Timeframe:  libtime.ParseTimeframe(c.Query("timeframe", "")),
 		SearchTerm: strings.TrimSpace(c.Query("searchTerm", "")),
 		Statuses:   models.ParseAppointmentStatuses(c.Query("status", "")),

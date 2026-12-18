@@ -394,6 +394,21 @@ func TestAppointmentFilterChipsMarkDeletedRecords(t *testing.T) {
 	})
 }
 
+func TestAppointmentFilterChipsNeedASelectedRecord(t *testing.T) {
+	runViewCtx(t, "/ctx?patientId=%20&clinicId=%20", func(fc fiber.Ctx) {
+		var html strings.Builder
+		props := AppointmentListSectionProps{PagePath: "/appointments", SectionPath: "/appointments/search"}
+		if err := AppointmentListSection(NewCtx(fc, WithLocale("en-US")), props).Render(fc.Context(), &html); err != nil {
+			t.Fatalf("render: %v", err)
+		}
+
+		got := html.String()
+		if strings.Contains(got, "badge-secondary") || strings.Contains(got, "Missing clinic") {
+			t.Error("expected no filter chip without a selected record")
+		}
+	})
+}
+
 func TestDashboardViewAllLinks(t *testing.T) {
 	runViewCtx(t, "/ctx", func(fc fiber.Ctx) {
 		var html strings.Builder
