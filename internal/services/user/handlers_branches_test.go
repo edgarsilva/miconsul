@@ -642,6 +642,19 @@ func TestHandleUpdateProfileIgnoresAPostedEmail(t *testing.T) {
 	}
 }
 
+func TestHandleUpdateProfileRefreshesTheNavbarAvatar(t *testing.T) {
+	svc, target := newUserServiceForTests(t)
+
+	html := sendUserUpdate(t, target, http.MethodPatch, "/profile", "/profile", svc.HandleUpdateProfile)
+	partial := `<hx-partial hx-target="#navbar_avatar" hx-swap="outerHTML"><a id="navbar_avatar"`
+	if !strings.Contains(html, partial) {
+		t.Fatalf("body has no navbar avatar partial")
+	}
+	if !strings.Contains(html, `<span class="text-xl">NN</span>`) {
+		t.Errorf("navbar avatar does not show the initials of the new name")
+	}
+}
+
 func TestHandleUpdateProfileLogsAFailedSave(t *testing.T) {
 	svc, target := newUserServiceForTests(t)
 	logged := &bytes.Buffer{}

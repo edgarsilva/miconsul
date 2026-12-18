@@ -150,7 +150,11 @@ func (s *service) HandleUpdateProfile(c fiber.Ctx) error {
 	}
 
 	vc := view.NewCtx(c)
-	return view.Render(c, templ.Join(view.UserProfileSection(vc, updatedUser), toast))
+	return view.Render(c, templ.Join(
+		view.UserProfileSection(vc, updatedUser),
+		view.CmpNavbarAvatarPartial(updatedUser),
+		toast,
+	))
 }
 
 // HandleProfilePicPreview stores and renders a temporary profile picture preview.

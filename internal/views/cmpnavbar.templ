@@ -1,6 +1,10 @@
 package views
 
-import "strings"
+import (
+	"strings"
+
+	"miconsul/internal/models"
+)
 
 templ CmpNavbar(c *Ctx) {
 	<header id="header" class="relative mb-8 lg:mb-12 bg-base-100 border-y border-base-content/10" hx-boost:inherited="true">
@@ -22,7 +26,7 @@ templ CmpNavbar(c *Ctx) {
 				@navbarSearch()
 				@navbarDesktop(c)
 				@navbarThemeBtn(c)
-				@navbarUserAvatar(c)
+				@navbarUserAvatar(c.CurrentUser)
 				@navbarAuthLink(c)
 				@navbarMobile(c)
 			</div>
@@ -45,10 +49,18 @@ templ navbarThemeBtn(c *Ctx) {
 	</div>
 }
 
-templ navbarUserAvatar(c *Ctx) {
-	<a href="/profile" class="px-2">
-		@CmpAvatar(c.CurrentUser, "max-lg:w-9", "max-lg:[&>span]:text-base")
+templ navbarUserAvatar(user models.User) {
+	<a id="navbar_avatar" href="/profile" class="px-2">
+		@CmpAvatar(user, "max-lg:w-9", "max-lg:[&>span]:text-base")
 	</a>
+}
+
+// CmpNavbarAvatarPartial replaces the navbar avatar with user's from an HTMX
+// response, next to the request's main swap.
+templ CmpNavbarAvatarPartial(user models.User) {
+	<hx-partial hx-target="#navbar_avatar" hx-swap="outerHTML">
+		@navbarUserAvatar(user)
+	</hx-partial>
 }
 
 templ navbarSearch() {
