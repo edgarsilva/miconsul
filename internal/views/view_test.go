@@ -752,8 +752,8 @@ func TestRevenueIndexPage(t *testing.T) {
 			},
 			PatientCount: 37,
 			Clinics: []models.RevenueClinic{
-				{Name: "North", Total: 1200000, Appointments: 10},
-				{Name: "South", Deleted: true, Total: 650000, Appointments: 5},
+				{UID: "clnc_north", Name: "North", Total: 1200000, Appointments: 10},
+				{UID: "clnc_south", Name: "South", Deleted: true, Total: 650000, Appointments: 5},
 			},
 			MonthlyAverage: 2425000,
 		}
@@ -1223,7 +1223,7 @@ func TestRevenueIndexPageMarksDeletedRecords(t *testing.T) {
 			Selected:     month,
 			Patients:     []models.RevenuePatient{{UID: "p1", Name: "Alma", Deleted: deleted, Total: 100, Appointments: 1}},
 			PatientCount: 1,
-			Clinics:      []models.RevenueClinic{{Name: "Centro", Deleted: deleted, Total: 100, Appointments: 1}},
+			Clinics:      []models.RevenueClinic{{UID: "c1", Name: "Centro", Deleted: deleted, Total: 100, Appointments: 1}},
 		}
 		runViewCtx(t, "/ctx", func(fc fiber.Ctx) {
 			var html strings.Builder
@@ -1237,4 +1237,27 @@ func TestRevenueIndexPageMarksDeletedRecords(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestRevenueIndexPageNamesMissingRecords(t *testing.T) {
+	month := models.RevenueMonth{Start: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), Total: 100, Appointments: 1}
+	report := models.RevenueReport{
+		Months:       []models.RevenueMonth{month},
+		Selected:     month,
+		Patients:     []models.RevenuePatient{{Total: 100, Appointments: 1, LastAppointment: month.Start}},
+		PatientCount: 1,
+		Clinics:      []models.RevenueClinic{{Total: 100, Appointments: 1}},
+	}
+	runViewCtx(t, "/ctx", func(fc fiber.Ctx) {
+		var html strings.Builder
+		if err := RevenueIndexPage(NewCtx(fc, WithLocale("en-US")), report).Render(fc.Context(), &html); err != nil {
+			t.Fatalf("render: %v", err)
+		}
+		got := html.String()
+		for _, want := range []string{"<span>Missing patient</span>", "<span>Missing clinic</span>", "labels&#34;:[&#34;Missing clinic&#34;]"} {
+			if !strings.Contains(got, want) {
+				t.Errorf("revenue page missing %q: %s", want, got)
+			}
+		}
+	})
 }

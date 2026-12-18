@@ -68,13 +68,14 @@ templ revenuePatients(c *Ctx, report models.RevenueReport) {
 						for _, patient := range report.Patients {
 							<tr class="hover:bg-base-200/60">
 								<td>
-									if patient.Deleted || patient.UID == "" {
-										{ patient.Name }
-									} else {
-										<a href={ templ.URL("/patients/" + patient.UID) } class="link font-medium underline-offset-4">{ patient.Name }</a>
-									}
-									if patient.Deleted {
-										<span class="badge badge-ghost badge-xs ml-1">{ c.l("str.inactive") }</span>
+									switch {
+										case patient.UID == "":
+											<span>{ c.l("str.missing_patient") }</span>
+										case patient.Deleted:
+											<span>{ patient.Name }</span>
+											<span class="badge badge-ghost badge-xs ml-1">{ c.l("str.inactive") }</span>
+										default:
+											<a href={ templ.URL("/patients/" + patient.UID) } class="link font-medium underline-offset-4">{ patient.Name }</a>
 									}
 								</td>
 								<td class="tabular-nums text-base-content/70">{ revenueDayLabel(c, patient.LastAppointment) }</td>
@@ -107,9 +108,14 @@ templ revenueClinics(c *Ctx, report models.RevenueReport) {
 						<li class="flex items-center gap-2 text-sm">
 							<span class={ "size-2.5 rounded-full shrink-0", revenueShadeClass(i) }></span>
 							<span class="text-base-content/70 truncate">
-								{ clinic.Name }
-								if clinic.Deleted {
-									<span class="badge badge-ghost badge-xs ml-1">{ c.l("str.closed") }</span>
+								switch {
+									case clinic.UID == "":
+										<span>{ c.l("str.missing_clinic") }</span>
+									case clinic.Deleted:
+										<span>{ clinic.Name }</span>
+										<span class="badge badge-ghost badge-xs ml-1">{ c.l("str.closed") }</span>
+									default:
+										<span>{ clinic.Name }</span>
 								}
 							</span>
 							<span class="ml-auto tabular-nums font-medium">{ amount.Format(clinic.Total, c.Locale) }</span>
@@ -216,7 +222,7 @@ func revenueClinicsChartData(c *Ctx, report models.RevenueReport) string {
 	}
 	for i, clinic := range report.Clinics {
 		shade := revenueShadeAt(i)
-		data.Labels = append(data.Labels, clinic.Name)
+		data.Labels = append(data.Labels, revenueClinicLabel(c, clinic))
 		data.Values = append(data.Values, clinic.Total/100)
 		data.Formatted = append(data.Formatted, amount.Format(clinic.Total, c.Locale))
 		data.Dots = append(data.Dots, shade.class)
@@ -224,6 +230,14 @@ func revenueClinicsChartData(c *Ctx, report models.RevenueReport) string {
 	}
 
 	return revenueChartJSON(data)
+}
+
+func revenueClinicLabel(c *Ctx, clinic models.RevenueClinic) string {
+	if clinic.UID == "" {
+		return c.l("str.missing_clinic")
+	}
+
+	return clinic.Name
 }
 
 func revenueChartJSON(data revenueChartData) string {

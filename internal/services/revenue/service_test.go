@@ -148,16 +148,17 @@ func TestReport(t *testing.T) {
 		}
 
 		want := []struct {
+			uid     string
 			name    string
 			deleted bool
 			total   int
-		}{{"South", true, 90000}, {"North", false, 70000}}
+		}{{south.UID, "South", true, 90000}, {north.UID, "North", false, 70000}}
 		if len(report.Clinics) != len(want) {
 			t.Fatalf("clinics = %+v, want %d", report.Clinics, len(want))
 		}
 		for i, w := range want {
 			got := report.Clinics[i]
-			if got.Name != w.name || got.Deleted != w.deleted || got.Total != w.total {
+			if got.UID != w.uid || got.Name != w.name || got.Deleted != w.deleted || got.Total != w.total {
 				t.Errorf("clinic %d = %+v, want %+v", i, got, w)
 			}
 		}
@@ -240,7 +241,7 @@ func TestReportNamesOnlyTheUsersOwnPatientsAndClinics(t *testing.T) {
 	if len(report.Patients) != 1 || report.Patients[0].Name != "" || report.Patients[0].UID != "" {
 		t.Errorf("patients = %+v, want one without another user's patient name", report.Patients)
 	}
-	if len(report.Clinics) != 1 || report.Clinics[0].Name != "" {
+	if len(report.Clinics) != 1 || report.Clinics[0].Name != "" || report.Clinics[0].UID != "" {
 		t.Errorf("clinics = %+v, want one without another user's clinic name", report.Clinics)
 	}
 }
