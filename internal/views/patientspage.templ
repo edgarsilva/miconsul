@@ -538,7 +538,7 @@ templ PatientAvatar(c *Ctx, patient models.Patient) {
 templ PatientName(c *Ctx, patient models.Patient) {
 	switch {
 		case patient.ID == 0:
-			<span>{ c.l("str.deleted_patient") }</span>
+			<span>{ c.l("str.missing_patient") }</span>
 		case patient.IsDeleted():
 			<span>{ patient.Name }</span>
 			<span class="badge badge-ghost badge-sm ml-1">{ c.l("str.inactive") }</span>
@@ -551,7 +551,7 @@ templ PatientName(c *Ctx, patient models.Patient) {
 // row is gone.
 func patientLabel(c *Ctx, patient models.Patient) string {
 	if patient.ID == 0 {
-		return c.l("str.deleted_patient")
+		return c.l("str.missing_patient")
 	}
 
 	return patient.Name

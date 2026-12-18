@@ -1970,7 +1970,7 @@ func PatientName(c *Ctx, patient models.Patient) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var103 string
-			templ_7745c5c3_Var103, templ_7745c5c3_Err = templ.JoinStringErrs(c.l("str.deleted_patient"))
+			templ_7745c5c3_Var103, templ_7745c5c3_Err = templ.JoinStringErrs(c.l("str.missing_patient"))
 			if templ_7745c5c3_Err != nil {
 				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/views/patientspage.templ`, Line: 541, Col: 37}
 			}
@@ -2040,7 +2040,7 @@ func PatientName(c *Ctx, patient models.Patient) templ.Component {
 // row is gone.
 func patientLabel(c *Ctx, patient models.Patient) string {
 	if patient.ID == 0 {
-		return c.l("str.deleted_patient")
+		return c.l("str.missing_patient")
 	}
 
 	return patient.Name

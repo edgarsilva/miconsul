@@ -28,6 +28,7 @@ type RevenueMonth struct {
 
 // RevenueClinic is one clinic's revenue in the selected month, in cents.
 type RevenueClinic struct {
+	UID          string
 	Name         string
 	Deleted      bool
 	Total        int

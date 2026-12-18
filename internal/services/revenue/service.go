@@ -216,6 +216,7 @@ func (s *service) nameClinics(ctx context.Context, userID uint, byClinic map[uin
 	clinics, err := s.DB.Clinics.WithDeleted().
 		Where(ant.Eq(&c.UserID, userID), ant.In(&c.ID, ids...)).
 		Column(&c.ID).
+		Column(&c.UID).
 		Column(&c.Name).
 		Column(&c.DeletedAt).
 		All(ctx)
@@ -228,6 +229,7 @@ func (s *service) nameClinics(ctx context.Context, userID uint, byClinic map[uin
 		if !ok {
 			continue
 		}
+		named.UID = clinic.UID
 		named.Name = clinic.Name
 		named.Deleted = clinic.DeletedAt.Valid
 		byClinic[clinic.ID] = named

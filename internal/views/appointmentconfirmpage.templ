@@ -78,12 +78,14 @@ templ AppointmentCancelPage(c *Ctx, appointment models.Appointment) {
 					@AppointmentDescription(c, appointment)
 				</div>
 				<div class="card-actions justify-end gap-3">
-					<a
-						href={ templ.URL(waAppURL(appointment.Clinic.Phone, "Me gustaria cambiar la fecha de mi cita.")) }
-						target="_blank"
-						rel="noopener noreferrer"
-						class="btn btn-soft"
-					><span class="inline-flex items-center gap-2"><span>Contact us in</span>@CmpWhatsappIcon("size-6")</span></a>
+					if appointment.Clinic.ID != 0 {
+						<a
+							href={ templ.URL(waAppURL(appointment.Clinic.Phone, "Me gustaria cambiar la fecha de mi cita.")) }
+							target="_blank"
+							rel="noopener noreferrer"
+							class="btn btn-soft"
+						><span class="inline-flex items-center gap-2"><span>Contact us in</span>@CmpWhatsappIcon("size-6")</span></a>
+					}
 					if appointment.CanceledAt.IsZero() && appointment.PatientCanCancel() {
 						<form action={ templ.URL(appointment.CancelPath()) } method="POST" hx-boost="true">
 							<button type="submit" class="btn btn-error btn-soft">{ c.l("str.yes_cancel_my_appointment") }</button>

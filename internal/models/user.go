@@ -2,9 +2,11 @@ package models
 
 import (
 	"context"
+	"errors"
 	"time"
 
 	"github.com/skudra-go/ant"
+	"github.com/skudra-go/ant/validate"
 )
 
 type UserRole string
@@ -62,6 +64,16 @@ func (u *User) Validate(context.Context) error {
 	}
 
 	return nil
+}
+
+// ValidateForm applies the rules of the fields a user profile form edits. It
+// returns an *ant.ValidationError for each field that fails, joined.
+func (u User) ValidateForm() error {
+	return errors.Join(
+		fieldRule("User", "Name", requiredName(u.Name)),
+		fieldRule("User", "Email", optionalEmail(u.Email)),
+		fieldRule("User", "Phone", validate.MaxLength(PhoneMaxLen)(u.Phone)),
+	)
 }
 
 func (u User) IsLoggedIn() bool {

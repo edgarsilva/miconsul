@@ -109,21 +109,16 @@ func (s *service) HandleUpdateProfile(c fiber.Ctx) error {
 	}
 
 	userUpds := input.toUserProfileUpdates()
-	err = normalizeUserWriteInput(&userUpds)
-	if errors.Is(err, ErrInvalidUser) {
-		blank := userWithUpdates(cu, userUpds)
-		blank.SetFieldError("name", "Name can't be blank")
-		return s.respondWithUserToast(c, blank, "Name can't be blank", view.LevelWarning)
-	}
-	if err != nil {
-		return s.RedirectWithToast(c, "/profile", "Failed to update profile", view.LevelError)
-	}
-
 	if input.hasUnsupportedProfilePic() {
 		return s.respondWithUserToast(c, userWithUpdates(cu, userUpds), unsupportedPicMessage, view.LevelWarning)
 	}
 
 	updatedUser, err := s.UpdateUserProfileByUID(c.Context(), cu.UID, userUpds)
+	if message := models.ValidationMessage(err); message != "" {
+		rejected := userWithUpdates(cu, userUpds)
+		rejected.SetFieldErrors(err)
+		return s.respondWithUserToast(c, rejected, message, view.LevelWarning)
+	}
 	if errors.Is(err, ErrIDRequired) || errors.Is(err, ant.ErrNotFound) {
 		return s.RedirectWithToast(c, "/profile", "User does not exist", view.LevelWarning)
 	}
@@ -150,7 +145,11 @@ func (s *service) HandleUpdateProfile(c fiber.Ctx) error {
 	}
 
 	vc := view.NewCtx(c)
-	return view.Render(c, templ.Join(view.UserProfileSection(vc, updatedUser), toast))
+	return view.Render(c, templ.Join(
+		view.UserProfileSection(vc, updatedUser),
+		view.CmpNavbarAvatarPartial(updatedUser),
+		toast,
+	))
 }
 
 // HandleProfilePicPreview stores and renders a temporary profile picture preview.
@@ -261,17 +260,18 @@ func (s *service) HandleAdminUpdateUser(c fiber.Ctx) error {
 
 	userUpds := input.toUserUpdates()
 	updatedUser, err := s.UpdateUserProfileByUID(c.Context(), userID, userUpds)
-	if errors.Is(err, ErrInvalidUser) || errors.Is(err, ErrEmailTaken) {
+	if message := models.ValidationMessage(err); message != "" || errors.Is(err, ErrEmailTaken) {
 		target, takeErr := s.TakeUserByUID(c.Context(), userID)
 		if takeErr != nil {
 			return s.RedirectWithToast(c, "/admin/users", "User does not exist", view.LevelWarning)
 		}
-		field, message := "name", "Name can't be blank"
-		if errors.Is(err, ErrEmailTaken) {
-			field, message = "email", emailTakenMessage
-		}
 		rejected := userWithUpdates(target, userUpds)
-		rejected.SetFieldError(field, message)
+		if message != "" {
+			rejected.SetFieldErrors(err)
+		} else {
+			message = emailTakenMessage
+			rejected.SetFieldError("email", emailTakenMessage)
+		}
 		return s.respondWithUserToast(c, rejected, message, view.LevelWarning)
 	}
 	if errors.Is(err, ErrIDRequired) || errors.Is(err, ant.ErrNotFound) {

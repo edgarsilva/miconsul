@@ -19,7 +19,7 @@ var (
 
 // Limits of the fields that a form edits. Prices are in cents.
 const (
-	NameMinLen  = 2
+	NameMinLen  = 1
 	NameMaxLen  = 120
 	PhoneMaxLen = 40
 	EmailMaxLen = 254

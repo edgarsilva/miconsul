@@ -412,7 +412,7 @@ templ ClinicProfileSection(c *Ctx, clinic models.Clinic) {
 templ ClinicName(c *Ctx, clinic models.Clinic) {
 	switch {
 		case clinic.ID == 0:
-			<span>{ c.l("str.deleted_clinic") }</span>
+			<span>{ c.l("str.missing_clinic") }</span>
 		case clinic.IsDeleted():
 			<span>{ clinic.Name }</span>
 			<span class="badge badge-ghost badge-sm ml-1">{ c.l("str.closed") }</span>
@@ -425,7 +425,7 @@ templ ClinicName(c *Ctx, clinic models.Clinic) {
 // row is gone.
 func clinicLabel(c *Ctx, clinic models.Clinic) string {
 	if clinic.ID == 0 {
-		return c.l("str.deleted_clinic")
+		return c.l("str.missing_clinic")
 	}
 
 	return clinic.Name
