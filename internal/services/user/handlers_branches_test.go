@@ -623,6 +623,36 @@ func TestHandleAdminUpdateUserNamesATakenEmail(t *testing.T) {
 	assertUserUnchanged(t, svc, target)
 }
 
+func TestHandleAdminUpdateUserRejectsAnInvalidEmail(t *testing.T) {
+	svc, target := newUserServiceForTests(t)
+	admin := models.User{Email: "admin@example.com", Password: "hash", Name: "Admin", Role: models.UserRoleAdmin}
+	dbtest.Insert(t, &svc.DB.Users, &admin)
+
+	app := fiber.New()
+	app.Patch("/admin/users/:id", func(c fiber.Ctx) error {
+		c.Locals("current_user", admin)
+		return svc.HandleAdminUpdateUser(c)
+	})
+
+	form := url.Values{"name": {"New Name"}, "email": {"not-an-email"}, "phone": {"5551234567"}}
+	req := httptest.NewRequest(http.MethodPatch, "/admin/users/"+target.UID, strings.NewReader(form.Encode()))
+	req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	req.Header.Set("HX-Request", "true")
+	resp, err := app.Test(req)
+	if err != nil || resp.StatusCode != fiber.StatusOK {
+		t.Fatalf("invalid email expected 200 with the form re-rendered, got status=%v err=%v", resp, err)
+	}
+	raw, _ := io.ReadAll(resp.Body)
+	html := string(raw)
+	if !strings.Contains(html, `<span class="text-error">Email must be an email address</span>`) {
+		t.Errorf("body has no format error on the email field: %s", html)
+	}
+	if !strings.Contains(html, `value="not-an-email"`) || !strings.Contains(html, `value="5551234567"`) {
+		t.Errorf("body lost the submitted email or phone")
+	}
+	assertUserUnchanged(t, svc, target)
+}
+
 func TestHandleUpdateProfileIgnoresAPostedEmail(t *testing.T) {
 	svc, target := newUserServiceForTests(t)
 	other := models.User{Email: "taken@example.com", Password: "hash", Name: "Other"}

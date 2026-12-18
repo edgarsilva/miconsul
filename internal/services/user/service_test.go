@@ -2,7 +2,6 @@ package user
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"testing"
 
@@ -10,43 +9,20 @@ import (
 	"miconsul/internal/server"
 )
 
-func TestNormalizeUserWriteInput(t *testing.T) {
+func TestNormalizeUser(t *testing.T) {
 	t.Run("nil user returns error", func(t *testing.T) {
-		if err := normalizeUserWriteInput(nil); err == nil {
+		if err := normalizeUser(nil); err == nil {
 			t.Fatalf("expected nil user to fail")
 		}
 	})
 
 	t.Run("trims and normalizes fields", func(t *testing.T) {
 		u := &models.User{Name: "  User Name  ", Email: "  MIXED@Example.COM  ", Phone: "  +123  "}
-		if err := normalizeUserWriteInput(u); err != nil {
+		if err := normalizeUser(u); err != nil {
 			t.Fatalf("expected normalized input to pass: %v", err)
 		}
 		if u.Name != "User Name" || u.Email != "mixed@example.com" || u.Phone != "+123" {
 			t.Fatalf("unexpected normalized user: %#v", u)
-		}
-	})
-
-	t.Run("rejects a blank name", func(t *testing.T) {
-		for _, name := range []string{"", "   "} {
-			u := models.User{Name: name, Email: "a@example.com"}
-			if err := normalizeUserWriteInput(&u); !errors.Is(err, ErrInvalidUser) {
-				t.Fatalf("name %q: expected ErrInvalidUser, got %v", name, err)
-			}
-		}
-	})
-
-	t.Run("rejects over max lengths", func(t *testing.T) {
-		cases := []models.User{
-			{Name: strings.Repeat("n", 121)},
-			{Name: "n", Email: strings.Repeat("e", 255)},
-			{Name: "n", Phone: strings.Repeat("p", 41)},
-		}
-		for _, c := range cases {
-			u := c
-			if err := normalizeUserWriteInput(&u); err == nil {
-				t.Fatalf("expected boundary validation error for %#v", c)
-			}
 		}
 	})
 }

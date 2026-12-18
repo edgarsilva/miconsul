@@ -18,9 +18,6 @@ type service struct {
 
 var ErrIDRequired = errors.New("id is required")
 
-// ErrInvalidUser is returned when a user update is missing a required field.
-var ErrInvalidUser = errors.New("invalid user")
-
 // ErrEmailTaken is returned when a user update uses another user's email.
 var ErrEmailTaken = errors.New("email already in use")
 
@@ -86,9 +83,13 @@ func (s service) UpdateUserProfileByUID(ctx context.Context, userUID string, upd
 		return models.User{}, ErrIDRequired
 	}
 
-	err := normalizeUserWriteInput(&updates)
+	err := normalizeUser(&updates)
 	if err != nil {
 		return models.User{}, err
+	}
+
+	if err := updates.ValidateForm(); err != nil {
+		return models.User{}, fmt.Errorf("validate user: %w", err)
 	}
 
 	rowsAffected, err := s.DB.Users.
@@ -154,7 +155,7 @@ func userValues(rows []*models.User) []models.User {
 	return users
 }
 
-func normalizeUserWriteInput(user *models.User) error {
+func normalizeUser(user *models.User) error {
 	if user == nil {
 		return errors.New("user is required")
 	}
@@ -162,19 +163,6 @@ func normalizeUserWriteInput(user *models.User) error {
 	user.Name = strings.TrimSpace(user.Name)
 	user.Email = strings.ToLower(strings.TrimSpace(user.Email))
 	user.Phone = strings.TrimSpace(user.Phone)
-
-	if user.Name == "" {
-		return fmt.Errorf("%w: name can't be blank", ErrInvalidUser)
-	}
-	if len(user.Name) > models.NameMaxLen {
-		return errors.New("name exceeds max length")
-	}
-	if len(user.Email) > models.EmailMaxLen {
-		return errors.New("email exceeds max length")
-	}
-	if len(user.Phone) > 40 {
-		return errors.New("phone exceeds max length")
-	}
 
 	return nil
 }

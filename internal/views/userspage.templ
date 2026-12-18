@@ -114,7 +114,7 @@ templ UserProfile(c *Ctx, user models.User) {
 						<div class="sm:col-span-4">
 							<label for="phone" class="block text-sm font-medium leading-6 text-base-content">{ c.l("str.phone") }</label>
 							<div class="mt-2">
-								<input required type="tel" name="phone" value={ user.Phone } id="phone" autocomplete="tel" class="input block w-full"/>
+								<input required maxlength={ strconv.Itoa(models.PhoneMaxLen) } type="tel" name="phone" value={ user.Phone } id="phone" autocomplete="tel" class="input block w-full"/>
 								if user.FieldError("phone") != "" {
 									<div class="label">
 										<span class="text-error">{ user.FieldError("phone") }</span>
@@ -126,7 +126,7 @@ templ UserProfile(c *Ctx, user models.User) {
 							<label for="email" class="block text-sm font-medium leading-6 text-base-content">{ c.l("str.email_address") }</label>
 							<div class="mt-2">
 								if adminEditsOther(c, user) {
-									<input type="email" name="email" value={ user.Email } id="email" autocomplete="email" class="input block w-full"/>
+									<input maxlength={ strconv.Itoa(models.EmailMaxLen) } type="email" name="email" value={ user.Email } id="email" autocomplete="email" class="input block w-full"/>
 									if user.FieldError("email") != "" {
 										<div class="label">
 											<span class="text-error">{ user.FieldError("email") }</span>

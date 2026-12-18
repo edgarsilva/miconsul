@@ -76,8 +76,12 @@ func TestUserServiceDBFlows(t *testing.T) {
 		}
 
 		_, err := svc.UpdateUserProfileByUID(ctx, seededUser.UID, models.User{Name: "", Email: "", Phone: ""})
-		if !errors.Is(err, ErrInvalidUser) {
-			t.Fatalf("expected ErrInvalidUser for a blank name, got %v", err)
+		if got := models.ValidationMessage(err); got != "Name is required" {
+			t.Fatalf("blank name message = %q (err=%v), want %q", got, err, "Name is required")
+		}
+		_, err = svc.UpdateUserProfileByUID(ctx, seededUser.UID, models.User{Name: "Kept Name", Email: "not-an-email", Phone: "555"})
+		if got := models.ValidationMessage(err); got != "Email must be an email address" {
+			t.Fatalf("bad email message = %q (err=%v), want %q", got, err, "Email must be an email address")
 		}
 		kept, err := svc.TakeUserByUID(ctx, seededUser.UID)
 		if err != nil {
