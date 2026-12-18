@@ -1732,7 +1732,7 @@ func ClinicName(c *Ctx, clinic models.Clinic) templ.Component {
 				return templ_7745c5c3_Err
 			}
 			var templ_7745c5c3_Var98 string
-			templ_7745c5c3_Var98, templ_7745c5c3_Err = templ.JoinStringErrs(c.l("str.deleted_clinic"))
+			templ_7745c5c3_Var98, templ_7745c5c3_Err = templ.JoinStringErrs(c.l("str.missing_clinic"))
 			if templ_7745c5c3_Err != nil {
 				return templ.Error{Err: templ_7745c5c3_Err, FileName: `internal/views/clinicspage.templ`, Line: 415, Col: 36}
 			}
@@ -1802,7 +1802,7 @@ func ClinicName(c *Ctx, clinic models.Clinic) templ.Component {
 // row is gone.
 func clinicLabel(c *Ctx, clinic models.Clinic) string {
 	if clinic.ID == 0 {
-		return c.l("str.deleted_clinic")
+		return c.l("str.missing_clinic")
 	}
 
 	return clinic.Name

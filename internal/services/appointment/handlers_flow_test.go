@@ -360,7 +360,7 @@ func TestPagesShowDeletedPatientsAndClinics(t *testing.T) {
 		wantUIDs   bool
 	}{
 		{"soft deleted", "UPDATE %s SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?", []string{"Inactive", "Closed"}, true},
-		{"row gone", "DELETE FROM %s WHERE id = ?", []string{"Deleted patient", "Deleted clinic"}, false},
+		{"row gone", "DELETE FROM %s WHERE id = ?", []string{"Missing patient", "Missing clinic"}, false},
 	}
 
 	for _, tt := range tests {
@@ -1018,7 +1018,7 @@ func TestNewPageStartsWithTheFirstClinicsPrice(t *testing.T) {
 	if !strings.Contains(page, `value="77.00"`) {
 		t.Error("the price is not the selected clinic's 77.00")
 	}
-	if strings.Contains(page, "Deleted clinic") || strings.Contains(page, "Deleted patient") {
+	if strings.Contains(page, "Missing clinic") || strings.Contains(page, "Missing patient") {
 		t.Error("a new appointment lists a missing clinic or patient")
 	}
 }
@@ -1046,7 +1046,7 @@ func TestPatientLinkPageShowsLocalTimeAndPlainNames(t *testing.T) {
 	}{
 		{"live", "", []string{"Patient", "Clinic"}},
 		{"soft deleted", "UPDATE %s SET deleted_at = CURRENT_TIMESTAMP", []string{"Patient", "Clinic"}},
-		{"row gone", "DELETE FROM %s", []string{"Deleted patient", "Deleted clinic"}},
+		{"row gone", "DELETE FROM %s", []string{"Missing patient", "Missing clinic"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
