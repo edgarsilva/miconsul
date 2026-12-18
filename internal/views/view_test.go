@@ -409,6 +409,28 @@ func TestAppointmentFilterChipsNeedASelectedRecord(t *testing.T) {
 	})
 }
 
+func TestAppointmentCancelPageContactNeedsAClinic(t *testing.T) {
+	clinics := map[string]models.Clinic{
+		"clinic": {ID: 1, Name: "Centro", Phone: "5551234"},
+		"no row": {},
+	}
+	for name, clinic := range clinics {
+		t.Run(name, func(t *testing.T) {
+			runViewCtx(t, "/ctx", func(fc fiber.Ctx) {
+				appointment := models.Appointment{UID: "a1", Token: "t1", User: &models.User{ID: 1}, Patient: &models.Patient{ID: 1}, Clinic: &clinic}
+				var html strings.Builder
+				if err := AppointmentCancelPage(NewCtx(fc, WithLocale("en-US")), appointment).Render(fc.Context(), &html); err != nil {
+					t.Fatalf("render: %v", err)
+				}
+
+				if got, want := strings.Contains(html.String(), "Contact us in"), clinic.ID != 0; got != want {
+					t.Errorf("shows the contact link = %v, want %v", got, want)
+				}
+			})
+		})
+	}
+}
+
 func TestDashboardViewAllLinks(t *testing.T) {
 	runViewCtx(t, "/ctx", func(fc fiber.Ctx) {
 		var html strings.Builder
