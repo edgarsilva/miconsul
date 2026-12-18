@@ -217,8 +217,22 @@ func (s *service) CompleteAppointmentByID(ctx context.Context, userID uint, appo
 		return errors.New("invalid appointment status")
 	}
 
-	if err := s.applyAppointmentUpdates(ctx, userID, appointmentID, updates); err != nil {
-		return err
+	a := models.Appointments
+	rowsAffected, err := s.DB.Appointments.
+		Where(ant.Eq(&a.UID, appointmentID), ant.Eq(&a.UserID, userID)).
+		Update(ctx,
+			ant.Set(&a.Status, updates.Status),
+			ant.Set(&a.DoneAt, updates.DoneAt),
+			ant.Set(&a.Observations, updates.Observations),
+			ant.Set(&a.Conclusions, updates.Conclusions),
+			ant.Set(&a.Summary, updates.Summary),
+			ant.Set(&a.Notes, updates.Notes),
+		)
+	if err != nil {
+		return fmt.Errorf("complete appointment: %w", err)
+	}
+	if rowsAffected != 1 {
+		return ant.ErrNotFound
 	}
 
 	s.recordFeedEvent(ctx, userID, appointmentID, models.EventActionCompleted)
@@ -231,8 +245,20 @@ func (s *service) UpdateAppointmentSessionByID(ctx context.Context, userID uint,
 		return ErrIDRequired
 	}
 
-	if err := s.applyAppointmentUpdates(ctx, userID, appointmentID, updates); err != nil {
-		return err
+	a := models.Appointments
+	rowsAffected, err := s.DB.Appointments.
+		Where(ant.Eq(&a.UID, appointmentID), ant.Eq(&a.UserID, userID)).
+		Update(ctx,
+			ant.Set(&a.Observations, updates.Observations),
+			ant.Set(&a.Conclusions, updates.Conclusions),
+			ant.Set(&a.Summary, updates.Summary),
+			ant.Set(&a.Notes, updates.Notes),
+		)
+	if err != nil {
+		return fmt.Errorf("update appointment session: %w", err)
+	}
+	if rowsAffected != 1 {
+		return ant.ErrNotFound
 	}
 
 	s.recordFeedEvent(ctx, userID, appointmentID, models.EventActionUpdated)
@@ -245,9 +271,15 @@ func (s *service) StartAppointmentSessionByID(ctx context.Context, userID uint, 
 		return ErrIDRequired
 	}
 
-	updates := appointmentStartUpdates{Status: models.AppointmentInProgress}
-	if err := s.applyAppointmentUpdates(ctx, userID, appointmentID, updates); err != nil {
-		return err
+	a := models.Appointments
+	rowsAffected, err := s.DB.Appointments.
+		Where(ant.Eq(&a.UID, appointmentID), ant.Eq(&a.UserID, userID)).
+		Update(ctx, ant.Set(&a.Status, models.AppointmentInProgress))
+	if err != nil {
+		return fmt.Errorf("start appointment session: %w", err)
+	}
+	if rowsAffected != 1 {
+		return ant.ErrNotFound
 	}
 
 	s.recordFeedEvent(ctx, userID, appointmentID, models.EventActionUpdated)
@@ -260,9 +292,18 @@ func (s *service) PauseAppointmentSessionByID(ctx context.Context, userID uint, 
 		return ErrIDRequired
 	}
 
-	updates := appointmentPauseUpdates{Status: models.AppointmentPending, PendingAt: time.Now().UTC()}
-	if err := s.applyAppointmentUpdates(ctx, userID, appointmentID, updates); err != nil {
-		return err
+	a := models.Appointments
+	rowsAffected, err := s.DB.Appointments.
+		Where(ant.Eq(&a.UID, appointmentID), ant.Eq(&a.UserID, userID)).
+		Update(ctx,
+			ant.Set(&a.Status, models.AppointmentPending),
+			ant.Set(&a.PendingAt, time.Now().UTC()),
+		)
+	if err != nil {
+		return fmt.Errorf("pause appointment session: %w", err)
+	}
+	if rowsAffected != 1 {
+		return ant.ErrNotFound
 	}
 
 	s.recordFeedEvent(ctx, userID, appointmentID, models.EventActionUpdated)
@@ -279,26 +320,21 @@ func (s *service) CancelAppointmentByID(ctx context.Context, userID uint, appoin
 		return errors.New("invalid appointment status")
 	}
 
-	if err := s.applyAppointmentUpdates(ctx, userID, appointmentID, updates); err != nil {
-		return err
-	}
-
-	s.recordFeedEvent(ctx, userID, appointmentID, models.EventActionCanceled)
-	return nil
-}
-
-func (s *service) applyAppointmentUpdates(ctx context.Context, userID uint, appointmentID string, updates appointmentAssigner) error {
 	a := models.Appointments
 	rowsAffected, err := s.DB.Appointments.
 		Where(ant.Eq(&a.UID, appointmentID), ant.Eq(&a.UserID, userID)).
-		Update(ctx, updates.assignments()...)
+		Update(ctx,
+			ant.Set(&a.Status, updates.Status),
+			ant.Set(&a.CanceledAt, updates.CanceledAt),
+		)
 	if err != nil {
-		return fmt.Errorf("update appointment: %w", err)
+		return fmt.Errorf("cancel appointment: %w", err)
 	}
 	if rowsAffected != 1 {
 		return ant.ErrNotFound
 	}
 
+	s.recordFeedEvent(ctx, userID, appointmentID, models.EventActionCanceled)
 	return nil
 }
 
