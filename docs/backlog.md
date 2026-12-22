@@ -1,6 +1,12 @@
 # Backlog
 
-## Next Up
+## Deferred until the current Ant updates are complete
+
+Resume Miconsul updates after the current Ant work is complete. Upgrade Ant before starting the other deferred items.
+
+- [infra/ant] Upgrade Ant
+  - [ ] Update Miconsul to the Ant release that includes the current batch of changes.
+  - [ ] Verify typed writes, validation errors, and form re-rendering on the Miconsul stack before resuming the other deferred work.
 
 - [feature/search] Global Ctrl+K search modal
   - [ ] Add keyboard shortcut (`Ctrl+K`) to open a global search modal.
