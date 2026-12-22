@@ -5,14 +5,52 @@ package cache
 import (
 	"context"
 	"errors"
+	"fmt"
 	"time"
+
+	"miconsul/internal/lib/appenv"
+	"miconsul/internal/lib/valkey"
 )
 
 // ErrMiss is returned by Get when the cache holds no value for the key.
 var ErrMiss = errors.New("cache miss")
 
-// Off is a cache that stores nothing: Get always misses, and Set and Delete do
-// nothing.
+// Cache is the cache New returns: Valkey or Off.
+type Cache interface {
+	Get(ctx context.Context, key string) ([]byte, error)
+	Set(ctx context.Context, key string, value []byte, ttl time.Duration) error
+	Delete(ctx context.Context, keys ...string) error
+	Ping(ctx context.Context) error
+	Close() error
+}
+
+// New returns the Valkey cache in env when CACHE_ENABLED is set, and Off
+// otherwise. The cache uses database VALKEY_CACHE_DB, apart from the jobs
+// queue. It returns an error when Valkey does not answer.
+func New(ctx context.Context, env *appenv.Env) (Cache, error) {
+	if env == nil {
+		return nil, errors.New("cache requires environment")
+	}
+	if !env.CacheEnabled {
+		return Off{}, nil
+	}
+
+	cfg, err := valkey.NewConfig(env)
+	if err != nil {
+		return nil, fmt.Errorf("build cache config: %w", err)
+	}
+	cfg.DB = env.ValkeyCacheDB
+
+	valkeyCache, err := NewValkey(ctx, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("connect cache: %w", err)
+	}
+
+	return valkeyCache, nil
+}
+
+// Off is a cache that stores nothing: Get always misses, and the other methods
+// do nothing.
 type Off struct{}
 
 // Get returns ErrMiss.
@@ -23,3 +61,9 @@ func (Off) Set(context.Context, string, []byte, time.Duration) error { return ni
 
 // Delete does nothing.
 func (Off) Delete(context.Context, ...string) error { return nil }
+
+// Ping does nothing.
+func (Off) Ping(context.Context) error { return nil }
+
+// Close does nothing.
+func (Off) Close() error { return nil }

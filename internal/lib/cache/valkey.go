@@ -19,7 +19,7 @@ const (
 )
 
 // Valkey is a cache in a Valkey (or Redis) server. Its keys start with
-// "miconsul:cache:", apart from the jobs queue in the same database.
+// "miconsul:cache:".
 type Valkey struct {
 	client *redis.Client
 }
