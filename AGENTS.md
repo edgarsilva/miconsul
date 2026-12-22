@@ -39,9 +39,12 @@ When two pull apart, weigh them.
 - **Work in verifiable steps.** One change, pass its check, continue, even when a tool edits. Order commits to prove the work: failing test before fix, removal before reshape, baseline before change. Each commit is small, single-purpose and stands alone.
 - **Build for the end state.** In a planned rewrite or migration, go straight to the target, without throwaway compatibility code. Say up front what may break, keep it on the branch, check what you touch, run all checks before merge.
 - **Build the lever.** For non-trivial work, write the smallest script, codemod or check that does or proves it. Do one unit by hand, check the tool against it, make it safe to rerun. Commit it only if it will be reused.
-- **Enforce before documenting.** Encode a rule in a type, constraint, lint, test or script, above all when a correction repeats, and do not also write it down. Write only rules that need judgment, with an example of the mistake.
+- **Encode, don't write.** A rule a type, constraint, lint, test or script can enforce becomes one, proven to fail on a real violation; then delete its prose. Delete prose that restates code or a check. Keep only judgment calls, short, with an example of the mistake: task-specific ones in skills, not always-on files. Keep security and operational rules until their check passes. A repeated mistake becomes a check, never more prose. Prose that does not change results, or that justifies a workaround, goes.
 - **Never block on reversible work.** Pick a sensible default, do it, show the result and why. Ask first about product direction and anything hard to undo or visible to others. Commits, pushes, PRs and merges always need the user's explicit go.
 - **Guard the context window.** Read only what you need, send bulk reading to subagents, keep their summaries. Split big work into phases with few files each.
+
+**Communication**
+- **Brief.** Simplified Technical English (ASD-STE100). Checklists and fragments, not prose. Lead with what needs the reader, then result, evidence, open work and real risks. One item per question. No recaps of the process or of what the reader knows; detail on request.
 
 **Proof**
 - **Prove it.** Before saying it works, check the real thing: run the feature, read the actual value, inspect the diff. "It compiles", cached output and an agent's report are not proof. If a check fails, first make sure the check is right. Test claims about a library before relying on them.
@@ -164,7 +167,6 @@ Name data-access methods `<Verb><Model>[By<Field>]`, verb first. Exported or une
 ## Code Rules
 
 - No comments. Allowed: doc comments in the language's standard format (GoDoc) and tool directives (`//go:generate`, `//lint:ignore <check> <reason>`). Doc comments state what the code does, never why it was written or how it got its form. A comment that explains a workaround means the fix is wrong: fix the cause or propose the correct fix.
-- Do not write rules, notes or docs that justify an exception, quick fix or workaround.
 - Name files with underscores, not hyphens, unless a tool requires the name.
 - Domain features (`internal/services/<pkg>`, except `auth`: clinic, patient, appointment, dashboard) are self-contained: they do not import other features' code, not even types. Platform code may be shared: `internal/server`, auth and session, `internal/mailer`, `internal/views`, `internal/lib/*`, `internal/models`, DB and clients, `internal/lib/appenv`. This is a guideline: use judgment at the border.
 
