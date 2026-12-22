@@ -337,8 +337,8 @@ func TestNewKeepsDriverErrorTextOutOfSpans(t *testing.T) {
 	}
 	for _, event := range span.Events() {
 		for _, attr := range event.Attributes {
-			if strings.Contains(attr.Value.Emit(), "patient_secret") {
-				t.Errorf("span event %s leaks driver text: %q", attr.Key, attr.Value.Emit())
+			if strings.Contains(attr.Value.String(), "patient_secret") {
+				t.Errorf("span event %s leaks driver text: %q", attr.Key, attr.Value.String())
 			}
 		}
 	}
@@ -368,7 +368,7 @@ func TestNewTracesAntStatementsAsSQLiteSpans(t *testing.T) {
 		}
 		attrs := map[string]string{}
 		for _, attr := range span.Attributes() {
-			attrs[string(attr.Key)] = attr.Value.Emit()
+			attrs[string(attr.Key)] = attr.Value.String()
 		}
 		selects = append(selects, attrs)
 	}
