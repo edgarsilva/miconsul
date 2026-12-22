@@ -3,6 +3,7 @@ package telemetry
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -14,12 +15,12 @@ import (
 	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 )
 
-func runTracer(t *testing.T, showValues bool, st *ant.Statement, outcome ant.Outcome) map[string]attribute.Value {
+func runTracer(t *testing.T, st *ant.Statement, outcome ant.Outcome) (map[string]attribute.Value, sdktrace.ReadOnlySpan) {
 	t.Helper()
 
 	recorder := tracetest.NewSpanRecorder()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
-	tracer := NewAntTracer(provider, showValues, attribute.String("db.namespace", "app.db"))
+	tracer := NewAntTracer(provider, attribute.String("db.namespace", "app.db"))
 
 	ctx, err := tracer.Before(context.Background(), st)
 	if err != nil {
@@ -36,7 +37,7 @@ func runTracer(t *testing.T, showValues bool, st *ant.Statement, outcome ant.Out
 	for _, a := range spans[0].Attributes() {
 		got[string(a.Key)] = a.Value
 	}
-	return got
+	return got, spans[0]
 }
 
 func TestAntTracerNamesSpansAfterTheOperation(t *testing.T) {
@@ -51,7 +52,7 @@ func TestAntTracerNamesSpansAfterTheOperation(t *testing.T) {
 		"WITH a AS (SELECT 1) SELECT * FROM a":      "db.select",
 	}
 	for query, want := range cases {
-		got := runTracer(t, false, &ant.Statement{SQL: query}, ant.Outcome{Err: errors.New("x")})
+		got, _ := runTracer(t, &ant.Statement{SQL: query}, ant.Outcome{Err: errors.New("x")})
 		if got["name"].AsString() != want {
 			t.Errorf("span for %q = %q, want %q", query, got["name"].AsString(), want)
 		}
@@ -59,7 +60,7 @@ func TestAntTracerNamesSpansAfterTheOperation(t *testing.T) {
 }
 
 func TestAntTracerAttributes(t *testing.T) {
-	got := runTracer(t, false, &ant.Statement{SQL: "SELECT * FROM patients WHERE uid = ?", Args: []any{"secret"}}, ant.Outcome{Err: errors.New("x")})
+	got, _ := runTracer(t, &ant.Statement{SQL: "SELECT * FROM patients WHERE uid = ?", Args: []any{"secret"}}, ant.Outcome{Err: errors.New("x")})
 
 	want := map[string]string{
 		"orm.name":           "ant",
@@ -76,15 +77,27 @@ func TestAntTracerAttributes(t *testing.T) {
 		}
 	}
 	if _, ok := got["db.query.parameter.1"]; ok {
-		t.Fatal("a value reached the span with showValues off")
+		t.Fatal("a value reached the span")
 	}
 }
 
-func TestAntTracerShowsValuesWhenAsked(t *testing.T) {
-	got := runTracer(t, true, &ant.Statement{SQL: "SELECT 1 WHERE a = ? AND b = ?", Args: []any{"x", 7}}, ant.Outcome{Err: errors.New("x")})
+var errQuotesAValue = errors.New(`UNIQUE constraint failed: users.email "patient-secret"`)
 
-	if got["db.query.parameter.1"].AsString() != "x" || got["db.query.parameter.2"].AsString() != "7" {
-		t.Fatalf("parameters: %v %v", got["db.query.parameter.1"], got["db.query.parameter.2"])
+func TestAntTracerKeepsValuesOutOfErrors(t *testing.T) {
+	_, span := runTracer(t, &ant.Statement{SQL: "INSERT INTO users (email) VALUES (?)"}, ant.Outcome{Err: errQuotesAValue})
+
+	if strings.Contains(span.Status().Description, "patient-secret") {
+		t.Errorf("span status leaks a value: %q", span.Status().Description)
+	}
+	for _, event := range span.Events() {
+		for _, a := range event.Attributes {
+			if strings.Contains(a.Value.String(), "patient-secret") {
+				t.Errorf("span event %s leaks a value: %q", a.Key, a.Value.String())
+			}
+		}
+	}
+	if span.Status().Description == "" {
+		t.Error("span status lost the error")
 	}
 }
 
@@ -121,4 +134,29 @@ func TestAntLoggerEmitsDBQueryRecord(t *testing.T) {
 	if got := attrs["sql"].AsString(); got != "SELECT * FROM patients WHERE id = ?" {
 		t.Fatalf("sql = %q", got)
 	}
+}
+
+func TestAntLoggerKeepsValuesOutOfErrors(t *testing.T) {
+	capture := &captureLogger{}
+	logger := NewAntLogger(capture)
+
+	logger.After(context.Background(), &ant.Statement{SQL: "INSERT INTO users (email) VALUES (?)"}, ant.Outcome{Err: errQuotesAValue})
+
+	if len(capture.records) != 1 {
+		t.Fatalf("records: %d", len(capture.records))
+	}
+	record := capture.records[0]
+	if record.Severity() != otellog.SeverityError {
+		t.Errorf("severity = %v, want error", record.Severity())
+	}
+	if err := record.Err(); err != nil && strings.Contains(err.Error(), "patient-secret") {
+		t.Errorf("record error leaks a value: %q", err.Error())
+	}
+	record.WalkAttributes(func(kv attribute.KeyValue) bool {
+		if strings.Contains(kv.Value.String(), "patient-secret") {
+			t.Errorf("attribute %s leaks a value: %q", kv.Key, kv.Value.String())
+		}
+
+		return true
+	})
 }

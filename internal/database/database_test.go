@@ -303,8 +303,8 @@ func TestNewMasksQueryValuesOutsideDevelopment(t *testing.T) {
 	if got := run(t, &appenv.Env{}); strings.Contains(got, "patient-secret") {
 		t.Fatalf("query text leaks a value: %q", got)
 	}
-	if got := run(t, &appenv.Env{Environment: appenv.EnvironmentDevelopment}); !strings.Contains(got, "patient-secret") {
-		t.Fatalf("development query text should show values: %q", got)
+	if got := run(t, &appenv.Env{Environment: appenv.EnvironmentDevelopment}); strings.Contains(got, "patient-secret") {
+		t.Fatalf("development query text leaks a value: %q", got)
 	}
 }
 
