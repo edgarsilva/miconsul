@@ -112,7 +112,7 @@ When two pull apart, weigh them.
 - For how a feature works, use the local docs in `~/.config/agents/docs/ant/`, or `https://skudra.net/<page>.md` when they are missing. Grep `llms.txt` for the page, then print only that page:
   `awk -v p="/queries/joins" '/^Source: /{on=($2 ~ p"$")} on' ~/.config/agents/docs/ant/llms-full.txt`
 - Read the page before writing a new kind of Ant query or saying Ant can't do something. Never read `llms-full.txt` whole (144,000 tokens).
-- The local docs match Ant v0.8.0. When `go.mod` moves to another version, download `https://skudra.net/llms.txt` and `https://skudra.net/llms-full.txt` again.
+- The local docs match Ant v0.9.0. When `go.mod` moves to another version, download `https://skudra.net/llms.txt` and `https://skudra.net/llms-full.txt` again.
 
 ## templ Naming
 
