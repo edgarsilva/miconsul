@@ -8,15 +8,17 @@ import (
 	"fmt"
 	"time"
 
+	"miconsul/internal/lib/cache"
 	"miconsul/internal/lib/libtime"
 	"miconsul/internal/models"
 	"miconsul/internal/server"
 	view "miconsul/internal/views"
 
 	"github.com/gofiber/fiber/v3"
-	"github.com/gofiber/fiber/v3/log"
 	"github.com/skudra-go/ant"
 )
+
+const statsCacheTTL = 5 * time.Minute
 
 type service struct {
 	*server.Server
@@ -98,13 +100,14 @@ func (s service) FindFeedEventsByUserID(ctx context.Context, userID uint, limit 
 }
 
 // CalcDashboardStats returns the user's patient and appointment stats, cached
-// for 15 minutes. Stats are only cached when every count succeeds.
+// for 5 minutes. Stats are only cached when every count succeeds. A cache that
+// fails is logged and the stats are counted.
 func (s service) CalcDashboardStats(ctx context.Context, cu models.User) (view.DashboardStats, error) {
 	ctx, span := s.Trace(ctx, "dashboard/services.CalcDashboardStats")
 	defer span.End()
 
-	cacheKey := cu.UID + ".dashboard.stats"
-	if stats, ok := s.ReadStatsCache(cacheKey); ok {
+	cacheKey := statsCacheKey(cu.ID)
+	if stats, ok := s.readCachedStats(ctx, cacheKey); ok {
 		return stats, nil
 	}
 
@@ -129,40 +132,9 @@ func (s service) CalcDashboardStats(ctx context.Context, cu models.User) (view.D
 		Revenue:      revenue,
 	}
 
-	if err := s.WriteStatsCache(cacheKey, stats); err != nil {
-		log.Warn("cache dashboard stats:", err)
-	}
+	s.LogError(ctx, "cache_write_user_stats", s.writeCachedStats(ctx, cacheKey, stats))
 
 	return stats, nil
-}
-
-func (s service) WriteStatsCache(cachekey string, stats view.DashboardStats) error {
-	statsBytes, err := Serialize(stats)
-	if err != nil {
-		return err
-	}
-
-	err = s.CacheWrite(cachekey, &statsBytes, 15*time.Minute)
-	if err != nil {
-		return err
-	}
-
-	return nil
-}
-
-func (s service) ReadStatsCache(cachekey string) (stats view.DashboardStats, ok bool) {
-	cacheBytes := make([]byte, 32)
-	err := s.CacheRead(cachekey, &cacheBytes)
-	if err != nil {
-		return stats, false
-	}
-
-	stats, err = Deserialize(cacheBytes)
-	if err != nil {
-		return stats, false
-	}
-
-	return stats, true
 }
 
 // CalcPatientStats returns how many patients the user has and how many were
@@ -223,32 +195,6 @@ func (s service) CalcMonthRevenue(ctx context.Context, cu models.User, now time.
 	return view.DashboardRevenue{Total: total, Previous: previous}, nil
 }
 
-func Serialize(stats view.DashboardStats) ([]byte, error) {
-	var buffer bytes.Buffer
-	encoder := gob.NewEncoder(&buffer)
-
-	err := encoder.Encode(stats)
-	if err != nil {
-		return []byte{}, err
-	}
-
-	return buffer.Bytes(), nil
-}
-
-func Deserialize(statsB []byte) (view.DashboardStats, error) {
-	buffer := bytes.NewBuffer(statsB)
-	decoder := gob.NewDecoder(buffer)
-
-	var stats view.DashboardStats
-	err := decoder.Decode(&stats)
-	if err != nil {
-		fmt.Println("Error deserializing:", err)
-		return view.DashboardStats{}, err
-	}
-
-	return stats, err
-}
-
 // monthlyStat counts the rows of base and how many of them were created before
 // the start of the month, and returns the total with the difference.
 func monthlyStat[T any](ctx context.Context, base *ant.Query[T], beforeMonth ant.Cond) (view.DashboardStat, error) {
@@ -286,4 +232,40 @@ func sumRevenue(ctx context.Context, done *ant.Query[models.Appointment], start,
 	}
 
 	return total, nil
+}
+
+// readCachedStats returns the stats cached under key, and false when there are
+// none or the cache fails. A failure other than a miss is logged.
+func (s service) readCachedStats(ctx context.Context, key string) (view.DashboardStats, bool) {
+	data, err := s.Cache.Get(ctx, key)
+	if errors.Is(err, cache.ErrMiss) {
+		return view.DashboardStats{}, false
+	}
+	if err != nil {
+		s.LogError(ctx, "cache_read_user_stats", err)
+		return view.DashboardStats{}, false
+	}
+
+	var stats view.DashboardStats
+	if err := gob.NewDecoder(bytes.NewReader(data)).Decode(&stats); err != nil {
+		s.LogError(ctx, "cache_read_user_stats", fmt.Errorf("decode dashboard stats: %w", err))
+		return view.DashboardStats{}, false
+	}
+
+	return stats, true
+}
+
+// writeCachedStats caches stats under key for statsCacheTTL.
+func (s service) writeCachedStats(ctx context.Context, key string, stats view.DashboardStats) error {
+	var buffer bytes.Buffer
+	if err := gob.NewEncoder(&buffer).Encode(stats); err != nil {
+		return fmt.Errorf("encode dashboard stats: %w", err)
+	}
+
+	return s.Cache.Set(ctx, key, buffer.Bytes(), statsCacheTTL)
+}
+
+// statsCacheKey is the cache key of the dashboard stats of the user with userID.
+func statsCacheKey(userID uint) string {
+	return fmt.Sprintf("user:%d:dashboard_stats", userID)
 }

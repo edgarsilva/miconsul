@@ -1,57 +1,38 @@
 package server
 
 import (
-	"errors"
+	"path/filepath"
 	"testing"
-	"time"
+
+	"miconsul/internal/database"
+	"miconsul/internal/lib/appenv"
+	"miconsul/internal/lib/cache"
+	"miconsul/internal/lib/objstore"
+
+	lognoop "go.opentelemetry.io/otel/log/noop"
+	metricnoop "go.opentelemetry.io/otel/metric/noop"
+	"go.opentelemetry.io/otel/trace/noop"
 )
 
-type cacheStub struct {
-	readErr  error
-	writeErr error
-	wroteKey string
-	readKey  string
-}
+type cacheStub struct{ cache.Off }
 
-func (c *cacheStub) Read(key string, _ *[]byte) error {
-	c.readKey = key
-	return c.readErr
-}
+func TestNewUsesTheOffCacheWithoutWithCache(t *testing.T) {
+	t.Chdir("../..")
 
-func (c *cacheStub) Write(key string, _ *[]byte, _ time.Duration) error {
-	c.wroteKey = key
-	return c.writeErr
-}
-
-func TestCacheReadWrite(t *testing.T) {
-	s := &Server{}
-	payload := []byte("v")
-
-	if err := s.CacheWrite("k", &payload, time.Second); err != nil {
-		t.Fatalf("expected nil cache write to be no-op: %v", err)
-	}
-	if err := s.CacheRead("k", &payload); err != nil {
-		t.Fatalf("expected nil cache read to be no-op: %v", err)
+	s, err := New(
+		WithEnv(&appenv.Env{Environment: appenv.EnvironmentTest, CookieSecret: "0123456789abcdef0123456789abcdef", SessionDBPath: filepath.Join(t.TempDir(), "session.sqlite")}),
+		WithDatabase(&database.Database{}),
+		WithTracerProvider(noop.NewTracerProvider()),
+		WithMeterProvider(metricnoop.NewMeterProvider()),
+		WithLoggerProvider(lognoop.NewLoggerProvider()),
+		WithObjectStore(&objstore.Disk{}),
+		WithCache(nil),
+	)
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
 	}
 
-	stub := &cacheStub{}
-	s.Cache = stub
-	if err := s.CacheWrite("write-key", &payload, time.Second); err != nil {
-		t.Fatalf("unexpected cache write error: %v", err)
-	}
-	if stub.wroteKey != "write-key" {
-		t.Fatalf("expected write key to be captured, got %q", stub.wroteKey)
-	}
-
-	if err := s.CacheRead("read-key", &payload); err != nil {
-		t.Fatalf("unexpected cache read error: %v", err)
-	}
-	if stub.readKey != "read-key" {
-		t.Fatalf("expected read key to be captured, got %q", stub.readKey)
-	}
-
-	stub.writeErr = errors.New("write failed")
-	if err := s.CacheWrite("k2", &payload, time.Second); err == nil {
-		t.Fatalf("expected cache write error")
+	if _, ok := s.Cache.(cache.Off); !ok {
+		t.Fatalf("Cache = %T, want cache.Off", s.Cache)
 	}
 }

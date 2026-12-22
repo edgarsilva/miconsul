@@ -11,6 +11,7 @@ import (
 	"miconsul/internal/database"
 	"miconsul/internal/jobs"
 	"miconsul/internal/lib/appenv"
+	"miconsul/internal/lib/cache"
 	"miconsul/internal/lib/localize"
 	"miconsul/internal/lib/objstore"
 	"miconsul/internal/lib/ringbuf"
@@ -37,11 +38,6 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 )
-
-type Cache interface {
-	Read(key string, dst *[]byte) error
-	Write(key string, src *[]byte, ttl time.Duration) error
-}
 
 type Server struct {
 	Env                   *appenv.Env
@@ -73,6 +69,7 @@ type ServerOption func(*Server) error
 // is missing.
 func New(serverOpts ...ServerOption) (*Server, error) {
 	server := Server{
+		Cache:     cache.Off{},
 		StartedAt: time.Now(),
 	}
 
@@ -378,7 +375,8 @@ func WithLoggerProvider(provider otellog.LoggerProvider) ServerOption {
 	}
 }
 
-// WithCache configures the optional cache implementation.
+// WithCache sets the cache. Without it, or with nil, the server uses
+// cache.Off, which stores nothing.
 func WithCache(cache Cache) ServerOption {
 	return func(server *Server) error {
 		if cache == nil {
