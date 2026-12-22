@@ -17,7 +17,6 @@ const (
 
 var (
 	singleQuotedLiteralRE = regexp.MustCompile(`'([^'\\]|\\.)*'`)
-	doubleQuotedLiteralRE = regexp.MustCompile(`"([^"\\]|\\.)*"`)
 	numberLiteralRE       = regexp.MustCompile(`\b\d+(\.\d+)?\b`)
 	boolLiteralRE         = regexp.MustCompile(`\b(true|false)\b`)
 	whitespaceRE          = regexp.MustCompile(`\s+`)
@@ -42,7 +41,6 @@ func sanitizeSQLForLog(query string) string {
 	}
 
 	query = singleQuotedLiteralRE.ReplaceAllString(query, "?")
-	query = doubleQuotedLiteralRE.ReplaceAllString(query, "?")
 	query = boolLiteralRE.ReplaceAllString(query, "?")
 	query = numberLiteralRE.ReplaceAllString(query, "?")
 	query = whitespaceRE.ReplaceAllString(strings.TrimSpace(query), " ")

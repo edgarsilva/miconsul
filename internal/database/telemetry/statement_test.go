@@ -19,6 +19,14 @@ func TestSanitizeSQLForLog(t *testing.T) {
 	}
 }
 
+func TestSanitizeSQLForLogKeepsQuotedIdentifiers(t *testing.T) {
+	query := `UPDATE "users" SET "name" = 'Ana', "phone" = ? WHERE "users"."id" = 7`
+	want := `UPDATE "users" SET "name" = ?, "phone" = ? WHERE "users"."id" = ?`
+	if got := sanitizeSQLForLog(query); got != want {
+		t.Fatalf("sanitizeSQLForLog() = %q, want %q", got, want)
+	}
+}
+
 func TestSanitizeSQLForLogTruncates(t *testing.T) {
 	query := "SELECT " + strings.Repeat("a", maxSQLLogLength+50)
 	got := sanitizeSQLForLog(query)
