@@ -59,10 +59,9 @@ func withStdoutLogger(env *appenv.Env, level *slog.LevelVar) ant.Option {
 	return ant.WithLogger(slog.New(handler), options...)
 }
 
-// withTracer records every Ant statement as a client span; with showValues it
-// also records the bound values.
-func withTracer(provider trace.TracerProvider, showValues bool, attrs ...attribute.KeyValue) ant.Option {
-	return ant.WithInterceptor(telemetry.NewAntTracer(provider, showValues, attrs...))
+// withTracer records every Ant statement as a client span, without its values.
+func withTracer(provider trace.TracerProvider, attrs ...attribute.KeyValue) ant.Option {
+	return ant.WithInterceptor(telemetry.NewAntTracer(provider, attrs...))
 }
 
 // withOtelLogger emits every Ant statement as a db_query OTel log record.

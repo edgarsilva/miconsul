@@ -76,7 +76,7 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 	statementLevel := &slog.LevelVar{}
 	appDB, err := newAppDB(pool,
 		withStdoutLogger(env, statementLevel),
-		withTracer(tracerProvider, env.IsDevelopment(), spanAttrs...),
+		withTracer(tracerProvider, spanAttrs...),
 		withOtelLogger(otelLogger),
 	)
 	if err != nil {
