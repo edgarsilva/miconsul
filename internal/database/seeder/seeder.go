@@ -539,6 +539,7 @@ func createBulkClinics(ctx context.Context, db *database.Database, owner models.
 			Email:      fmt.Sprintf("clinic.%d.%d@seed.local", runID, i+1),
 			Phone:      fmt.Sprintf("+52-81-%04d-%04d", rng.Intn(10000), rng.Intn(10000)),
 			ProfilePic: avatar.DicebearShapeAvatarURL(extID),
+			Price:      baselinePrice,
 			City:       "Monterrey", State: "NL", Country: "MX",
 		})
 	}
@@ -609,6 +610,7 @@ func createBulkAppointments(ctx context.Context, db *database.Database, owner mo
 			BookedAt:  baseTime.Add(time.Duration(i) * 45 * time.Minute),
 			Timezone:  models.DefaultTimezone,
 			Duration:  45,
+			Price:     clinic.Price,
 			Status:    models.AppointmentPending,
 			Summary:   fmt.Sprintf("Seed appointment #%d", i+1),
 			Token:     fmt.Sprintf("seed-bulk-token-%d-%d", runID, i+1),

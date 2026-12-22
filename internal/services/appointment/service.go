@@ -172,10 +172,6 @@ func (s *service) UpdateAppointmentByID(ctx context.Context, userID uint, appoin
 		return ErrIDRequired
 	}
 
-	if err := updates.validate(); err != nil {
-		return fmt.Errorf("validate appointment: %w", err)
-	}
-
 	a := models.Appointments
 	assignments := []ant.Assignment{
 		ant.Set(&a.BookedAt, updates.BookedAt.UTC()),

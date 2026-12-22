@@ -2,7 +2,6 @@ package models
 
 import (
 	"context"
-	"errors"
 
 	"github.com/microcosm-cc/bluemonday"
 	"github.com/skudra-go/ant"
@@ -27,7 +26,7 @@ type Patient struct {
 	MedicalBackground string        `form:"medicalBackground"`
 	Notes             string        `form:"notes"`
 	DeletedAt         ant.DeletedAt `form:"-"`
-	User              User          `ant:"-"`
+	User              *User
 	Appointments      []Appointment `ant:"-"`
 	Age               int           `form:"age"`
 	NotificationFlags
@@ -43,17 +42,6 @@ func (Patient) Configure(b *ant.ModelBuilder[Patient]) {
 	b.Validate(&Patients.Phone, requiredPhone)
 	b.Validate(&Patients.Email, optionalEmail)
 	b.Validate(&Patients.Age, validate.Range(0, AgeMax))
-}
-
-// ValidateForm applies the rules of the fields the patient form edits. It returns an
-// *ant.ValidationError for each field that fails, joined.
-func (p Patient) ValidateForm() error {
-	return errors.Join(
-		fieldRule("Patient", "Name", requiredName(p.Name)),
-		fieldRule("Patient", "Phone", requiredPhone(p.Phone)),
-		fieldRule("Patient", "Email", optionalEmail(p.Email)),
-		fieldRule("Patient", "Age", validate.Range(0, AgeMax)(p.Age)),
-	)
 }
 
 // SearchByTerm returns the patients of q that match term in the global search,

@@ -102,10 +102,6 @@ func (s service) UpdateClinicByID(ctx context.Context, userID uint, clinicID str
 		return err
 	}
 
-	if err := clinic.ValidateForm(); err != nil {
-		return fmt.Errorf("validate clinic: %w", err)
-	}
-
 	c := models.Clinics
 	rowsAffected, err := s.DB.Clinics.
 		Where(ant.Eq(&c.UID, clinicID), ant.Eq(&c.UserID, userID)).

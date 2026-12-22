@@ -40,14 +40,3 @@ type appointmentCancelUpdates struct {
 	Status     models.AppointmentStatus
 	CanceledAt time.Time
 }
-
-// validate applies the rules of the booking form's fields to the updates.
-func (u appointmentUpdates) validate() error {
-	return models.Appointment{
-		ClinicID:  u.ClinicID,
-		PatientID: u.PatientID,
-		BookedAt:  u.BookedAt,
-		Duration:  u.Duration,
-		Price:     u.Price,
-	}.ValidateForm()
-}

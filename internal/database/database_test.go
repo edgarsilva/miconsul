@@ -9,6 +9,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -335,6 +336,48 @@ func TestNewTracesAntStatementsWithTheSameSpanNames(t *testing.T) {
 	}
 	if !found {
 		t.Fatal("no db.select span tagged orm.name=ant")
+	}
+}
+
+func TestTransactionsTraceTheirBoundaries(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+
+	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "tx.sqlite")}, lognoop.NewLoggerProvider(), tp, nil)
+	if err != nil {
+		t.Fatalf("new database: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+
+	selectOne := func(tx *AppDB) error {
+		_, err := ant.Raw[struct{ N int }](tx, "SELECT 1 AS n").All(t.Context())
+		return err
+	}
+	errAbort := errors.New("abort")
+	tests := []struct {
+		name    string
+		fn      func(tx *AppDB) error
+		wantErr error
+		want    []string
+	}{
+		{"commit", selectOne, nil, []string{"db.begin", "db.select", "db.commit"}},
+		{"rollback", func(tx *AppDB) error { return errors.Join(selectOne(tx), errAbort) }, errAbort, []string{"db.begin", "db.select", "db.rollback"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			before := len(recorder.Ended())
+			if err := db.Tx(t.Context(), tt.fn); !errors.Is(err, tt.wantErr) {
+				t.Fatalf("tx: got %v, want %v", err, tt.wantErr)
+			}
+
+			got := []string{}
+			for _, span := range recorder.Ended()[before:] {
+				got = append(got, span.Name())
+			}
+			if !slices.Equal(got, tt.want) {
+				t.Fatalf("spans: got %v, want %v", got, tt.want)
+			}
+		})
 	}
 }
 
