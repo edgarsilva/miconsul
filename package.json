@@ -9,5 +9,8 @@
 		"@tailwindcss/typography": "0.5.20",
 		"daisyui": "5.7.50",
 		"tailwindcss": "4.3.3"
+	},
+	"overrides": {
+		"postcss-selector-parser": "6.1.6"
 	}
 }
