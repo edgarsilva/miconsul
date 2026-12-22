@@ -309,7 +309,42 @@ func TestNewMasksQueryValuesOutsideDevelopment(t *testing.T) {
 	}
 }
 
-func TestNewTracesAntStatementsWithTheSameSpanNames(t *testing.T) {
+func TestNewKeepsDriverErrorTextOutOfSpans(t *testing.T) {
+	recorder := tracetest.NewSpanRecorder()
+	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
+
+	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "errors.sqlite")}, lognoop.NewLoggerProvider(), tp, nil)
+	if err != nil {
+		t.Fatalf("new database: %v", err)
+	}
+	defer func() { _ = db.Close() }()
+
+	_, err = ant.Raw[struct{ N int }](db.AppDB, "SELECT patient_secret AS n").All(context.Background())
+	if err == nil || !strings.Contains(err.Error(), "patient_secret") {
+		t.Fatalf("driver error should quote the column, got %v", err)
+	}
+
+	spans := recorder.Ended()
+	if len(spans) != 1 {
+		t.Fatalf("spans: %d", len(spans))
+	}
+	span := spans[0]
+	if span.Status().Description == "" {
+		t.Error("span status lost the error")
+	}
+	if strings.Contains(span.Status().Description, "patient_secret") {
+		t.Errorf("span status leaks driver text: %q", span.Status().Description)
+	}
+	for _, event := range span.Events() {
+		for _, attr := range event.Attributes {
+			if strings.Contains(attr.Value.String(), "patient_secret") {
+				t.Errorf("span event %s leaks driver text: %q", attr.Key, attr.Value.String())
+			}
+		}
+	}
+}
+
+func TestNewTracesAntStatementsAsSQLiteSpans(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
 
@@ -326,16 +361,25 @@ func TestNewTracesAntStatementsWithTheSameSpanNames(t *testing.T) {
 		t.Fatalf("ant select: %v", err)
 	}
 
-	found := false
+	var selects []map[string]string
 	for _, span := range recorder.Ended() {
-		for _, attr := range span.Attributes() {
-			if string(attr.Key) == "orm.name" && attr.Value.AsString() == "ant" {
-				found = span.Name() == "db.select"
-			}
+		if span.Name() != "db.select" {
+			continue
 		}
+		attrs := map[string]string{}
+		for _, attr := range span.Attributes() {
+			attrs[string(attr.Key)] = attr.Value.String()
+		}
+		selects = append(selects, attrs)
 	}
-	if !found {
-		t.Fatal("no db.select span tagged orm.name=ant")
+	if len(selects) != 1 {
+		t.Fatalf("db.select spans: %d", len(selects))
+	}
+	want := map[string]string{"db.system.name": "sqlite", "db.namespace": "ant.sqlite"}
+	for key, value := range want {
+		if selects[0][key] != value {
+			t.Errorf("%s = %q, want %q", key, selects[0][key], value)
+		}
 	}
 }
 

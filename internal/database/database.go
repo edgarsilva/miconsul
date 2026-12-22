@@ -17,9 +17,7 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/pressly/goose/v3"
 	"github.com/uptrace/opentelemetry-go-extra/otelsql"
-	"go.opentelemetry.io/otel/attribute"
 	otellog "go.opentelemetry.io/otel/log"
-	semconv "go.opentelemetry.io/otel/semconv/v1.43.0"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -67,16 +65,15 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 		return nil, fmt.Errorf("database: ping sqlite: %w", err)
 	}
 
-	var spanAttrs []attribute.KeyValue
-	dbName := filepath.Base(env.DBPath)
-	if dbName != "" && dbName != "." {
-		spanAttrs = append(spanAttrs, semconv.DBNamespaceKey.String(dbName))
+	namespace := filepath.Base(env.DBPath)
+	if namespace == "." {
+		namespace = ""
 	}
 
 	statementLevel := &slog.LevelVar{}
 	appDB, err := newAppDB(pool,
 		withStdoutLogger(env, statementLevel),
-		withTracer(tracerProvider, spanAttrs...),
+		withTracer(tracerProvider, namespace),
 		withOtelLogger(otelLogger),
 	)
 	if err != nil {

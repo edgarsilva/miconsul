@@ -13,8 +13,6 @@ import (
 
 const (
 	maxSQLLogLength = 512
-	spanNamePrefix  = "db."
-	attrORMName     = attribute.Key("orm.name")
 )
 
 var (
@@ -76,12 +74,9 @@ func extractDBOperation(query string) string {
 	}
 }
 
-// StatementRecord describes one executed statement for RecordStatement. Rows
-// is negative when the ORM does not report a row count.
+// StatementRecord describes one executed statement for RecordStatement.
 type StatementRecord struct {
-	ORM      string
 	SQL      string
-	Rows     int64
 	Duration time.Duration
 	Err      error
 }
@@ -100,13 +95,9 @@ func RecordStatement(ctx context.Context, logger otellog.Logger, st StatementRec
 
 	attrs := []attribute.KeyValue{
 		attribute.String("event", "db_query"),
-		attrORMName.String(st.ORM),
 		attribute.String("db_operation", extractDBOperation(st.SQL)),
 		attribute.String("sql", sanitizeSQLForLog(st.SQL)),
 		attribute.Float64("duration_ms", float64(st.Duration.Microseconds())/1000.0),
-	}
-	if st.Rows >= 0 {
-		attrs = append(attrs, attribute.Int64("rows", st.Rows))
 	}
 	if traceID := traceIDFromContext(ctx); traceID != "" {
 		attrs = append(attrs, attribute.String("trace_id", traceID))

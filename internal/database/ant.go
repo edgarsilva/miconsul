@@ -14,9 +14,9 @@ import (
 
 	"github.com/mattn/go-sqlite3"
 	"github.com/skudra-go/ant"
+	"github.com/skudra-go/ant/contrib/otel"
 	"github.com/skudra-go/ant/dialect"
 	"github.com/skudra-go/ant/dialect/sqlite"
-	"go.opentelemetry.io/otel/attribute"
 	otellog "go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -32,6 +32,8 @@ type AppDB struct {
 	FeedEvents    ant.Table[models.FeedEvent]
 	Assets        ant.Table[models.Asset]
 }
+
+const tracerName = "github.com/skudra-go/ant/contrib/otel"
 
 func init() { dialect.RegisterErrors(sqliteState) }
 
@@ -59,9 +61,12 @@ func withStdoutLogger(env *appenv.Env, level *slog.LevelVar) ant.Option {
 	return ant.WithLogger(slog.New(handler), options...)
 }
 
-// withTracer records every Ant statement as a client span, without its values.
-func withTracer(provider trace.TracerProvider, attrs ...attribute.KeyValue) ant.Option {
-	return ant.WithInterceptor(telemetry.NewAntTracer(provider, attrs...))
+// withTracer records every Ant statement as a SQLite client span in namespace,
+// without its values.
+func withTracer(provider trace.TracerProvider, namespace string) ant.Option {
+	tracer := provider.Tracer(tracerName)
+
+	return ant.WithInterceptor(otel.New(tracer, otel.WithDialect(sqlite.Dialect), otel.WithNamespace(namespace)))
 }
 
 // withOtelLogger emits every Ant statement as a db_query OTel log record.
