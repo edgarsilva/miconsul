@@ -296,6 +296,29 @@ func TestNewLoadsEnvironment(t *testing.T) {
 	}
 }
 
+func TestNewRefusesACacheInTheJobsValkeyDB(t *testing.T) {
+	setRequiredEnv(t)
+	t.Setenv("CACHE_ENABLED", "true")
+
+	env, err := New()
+	if err != nil {
+		t.Fatalf("New() with the default databases error = %v", err)
+	}
+	if env.ValkeyDB != 0 || env.ValkeyCacheDB != 1 {
+		t.Fatalf("databases = jobs %d, cache %d; want 0 and 1", env.ValkeyDB, env.ValkeyCacheDB)
+	}
+
+	t.Setenv("VALKEY_CACHE_DB", "0")
+	if _, err := New(); !errors.Is(err, ErrValkeyCacheDBShared) {
+		t.Fatalf("New() error = %v, want ErrValkeyCacheDBShared", err)
+	}
+
+	t.Setenv("CACHE_ENABLED", "false")
+	if _, err := New(); err != nil {
+		t.Fatalf("New() with the cache off error = %v", err)
+	}
+}
+
 func TestNewRequiresOTLPEndpointInProduction(t *testing.T) {
 	setRequiredEnv(t)
 	t.Setenv("APP_ENV", "production")
@@ -397,6 +420,7 @@ func setRequiredEnv(t *testing.T) {
 		"VALKEY_PORT",
 		"VALKEY_PASSWORD",
 		"VALKEY_DB",
+		"VALKEY_CACHE_DB",
 	)
 
 	t.Setenv("APP_ENV", "test")

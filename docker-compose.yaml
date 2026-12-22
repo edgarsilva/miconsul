@@ -32,6 +32,7 @@ services:
       VALKEY_HOST: ${VALKEY_HOST:-valkey}
       VALKEY_PORT: ${VALKEY_PORT:-6379}
       VALKEY_DB: ${VALKEY_DB:-0}
+      VALKEY_CACHE_DB: ${VALKEY_CACHE_DB:-1}
       OBJECT_STORE_BACKEND: s3
       S3_ENDPOINT: rustfs:9000
       S3_USE_SSL: "false"
