@@ -2,7 +2,6 @@ package models
 
 import (
 	"context"
-	"errors"
 
 	"miconsul/internal/lib/amount"
 
@@ -39,17 +38,6 @@ func (Clinic) Configure(b *ant.ModelBuilder[Clinic]) {
 	b.Validate(&Clinics.Phone, requiredPhone)
 	b.Validate(&Clinics.Email, requiredEmail)
 	b.Validate(&Clinics.Price, validPrice)
-}
-
-// ValidateForm applies the rules of the fields the clinic form edits. It returns an
-// *ant.ValidationError for each field that fails, joined.
-func (c Clinic) ValidateForm() error {
-	return errors.Join(
-		fieldRule("Clinic", "Name", requiredName(c.Name)),
-		fieldRule("Clinic", "Phone", requiredPhone(c.Phone)),
-		fieldRule("Clinic", "Email", requiredEmail(c.Email)),
-		fieldRule("Clinic", "Price", validPrice(c.Price)),
-	)
 }
 
 // IsDeleted reports whether the clinic was deleted. Its row and history stay.
