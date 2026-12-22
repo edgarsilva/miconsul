@@ -43,9 +43,10 @@ func (s service) FindRecentUsers(ctx context.Context, limit int) ([]models.User,
 // FindUsersBySearchTerm returns up to limit users whose name or email contains
 // term, newest first.
 func (s service) FindUsersBySearchTerm(ctx context.Context, term string, limit int) ([]models.User, error) {
-	pattern := "%" + likeEscaper.Replace(strings.TrimSpace(term)) + "%"
+	term = strings.TrimSpace(term)
+	u := models.Users
 	rows, err := s.DB.Users.
-		Where(ant.SQLCond(`(name LIKE ? ESCAPE '\' OR email LIKE ? ESCAPE '\')`, pattern, pattern)).
+		Where(ant.Or(ant.Contains(&u.Name, term), ant.Contains(&u.Email, term))).
 		OrderByDesc(&models.Users.ID).
 		Limit(limit).
 		All(ctx)
@@ -166,5 +167,3 @@ func normalizeUser(user *models.User) error {
 
 	return nil
 }
-
-var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
