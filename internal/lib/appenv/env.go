@@ -28,7 +28,6 @@ type Env struct {
 
 	DBPath        string `env:"DB_PATH"`
 	SessionDBPath string `env:"SESSION_DB_PATH"`
-	CacheDBPath   string `env:"CACHE_DB_PATH;optional"`
 
 	DBMaxOpenConns    int           `env:"DB_MAX_OPEN_CONNS;optional;min=1"`
 	DBMaxIdleConns    int           `env:"DB_MAX_IDLE_CONNS;optional;min=1"`
@@ -67,6 +66,7 @@ type Env struct {
 	OTelTracerServer string `env:"OTEL_TRACER_SERVER;optional;trimspace"`
 	OTelTracerAuth   string `env:"OTEL_TRACER_AUTH;optional;trimspace"`
 
+	CacheEnabled   bool   `env:"CACHE_ENABLED;optional"`
 	JobsEnabled    bool   `env:"JOBS_ENABLED;optional"`
 	JobsUIEnabled  bool   `env:"JOBS_UI_ENABLED;optional"`
 	ValkeyHost     string `env:"VALKEY_HOST;optional;trimspace"`

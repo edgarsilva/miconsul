@@ -17,9 +17,11 @@ import (
 	"miconsul/internal/database"
 	"miconsul/internal/jobs"
 	"miconsul/internal/lib/appenv"
+	"miconsul/internal/lib/cache"
 	"miconsul/internal/lib/localize"
 	"miconsul/internal/lib/objstore"
 	"miconsul/internal/lib/preferences"
+	"miconsul/internal/lib/valkey"
 	"miconsul/internal/lib/workpool"
 	"miconsul/internal/observability/logging"
 	"miconsul/internal/observability/metrics"
@@ -163,8 +165,7 @@ func bootstrapServer(ctx context.Context) (bootstrapResult, error) {
 		return result, err
 	}
 
-	fmt.Println(" Starting localizer...")
-	s, err := server.New(
+	serverOptions := []server.ServerOption{
 		server.WithEnv(env),
 		server.WithDatabase(db),
 		server.WithWorkPool(wp.AntsPool()),
@@ -174,7 +175,29 @@ func bootstrapServer(ctx context.Context) (bootstrapResult, error) {
 		server.WithMeterProvider(telemetry.meterProvider),
 		server.WithLoggerProvider(telemetry.loggerProvider),
 		server.WithLocalizer(localize.New(preferences.LocaleSpanish, preferences.LocaleEnglish)),
-	)
+	}
+
+	if env.CacheEnabled {
+		fmt.Println("🗄️ Connecting to the Valkey cache...")
+		valkeyCache, err := setupCache(ctx, env)
+		if err != nil {
+			log.Printf("failed to initialize cache: %v", err)
+			return result, err
+		}
+		pushCleanup(func() {
+			fmt.Println("🗄️ Cache connections closing...")
+			if err := valkeyCache.Close(); err != nil {
+				log.Printf("cache close error: %v", err)
+			}
+		})
+		serverOptions = append(serverOptions,
+			server.WithCache(valkeyCache),
+			server.WithHealthCheck("valkey_cache", valkeyCache.Ping),
+		)
+	}
+
+	fmt.Println(" Starting localizer...")
+	s, err := server.New(serverOptions...)
 	if err != nil {
 		log.Printf("failed to initialize server: %v", err)
 		return result, err
@@ -260,6 +283,20 @@ func setupDB(env *appenv.Env, telemetry telemetryRuntime) (*database.Database, e
 
 func setupWorkpool(size int, releaseTimeout time.Duration) (*workpool.Pool, func() error, error) {
 	return workpool.New(size, releaseTimeout)
+}
+
+func setupCache(ctx context.Context, env *appenv.Env) (*cache.Valkey, error) {
+	cfg, err := valkey.NewConfig(env)
+	if err != nil {
+		return nil, fmt.Errorf("build cache config: %w", err)
+	}
+
+	valkeyCache, err := cache.NewValkey(ctx, cfg)
+	if err != nil {
+		return nil, fmt.Errorf("connect cache: %w", err)
+	}
+
+	return valkeyCache, nil
 }
 
 func setupJobs(env *appenv.Env) (*jobs.Runtime, error) {

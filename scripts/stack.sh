@@ -26,7 +26,7 @@ stack_env() {
 	export APP_PROTOCOL=http
 	export DB_PATH="$RUN/app.sqlite"
 	export SESSION_DB_PATH="$RUN/session.sqlite"
-	export CACHE_DB_PATH="$RUN/cache.sqlite"
+	export CACHE_ENABLED="${CACHE_ENABLED:-false}"
 	export ASSETS_DIR="$RUN/assets"
 	export OBJECT_STORE_BACKEND=disk
 	export GOOSE_DRIVER=sqlite3

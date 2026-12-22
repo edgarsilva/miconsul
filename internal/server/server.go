@@ -2,6 +2,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"strconv"
@@ -384,6 +385,14 @@ func WithCache(cache Cache) ServerOption {
 		}
 
 		server.Cache = cache
+		return nil
+	}
+}
+
+// WithHealthCheck registers check under name, as AddHealthCheck does.
+func WithHealthCheck(name string, check func(context.Context) error) ServerOption {
+	return func(server *Server) error {
+		server.AddHealthCheck(name, check)
 		return nil
 	}
 }

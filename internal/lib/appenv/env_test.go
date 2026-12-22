@@ -369,7 +369,7 @@ func setRequiredEnv(t *testing.T) {
 	clearEnv(t,
 		"APP_SHUTDOWN_TIMEOUT",
 		"RATE_LIMITER_ENABLED",
-		"CACHE_DB_PATH",
+		"CACHE_ENABLED",
 		"DB_MAX_OPEN_CONNS",
 		"DB_MAX_IDLE_CONNS",
 		"DB_CONN_MAX_LIFETIME",
