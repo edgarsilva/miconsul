@@ -17,6 +17,7 @@ import (
 	"miconsul/internal/database"
 	"miconsul/internal/jobs"
 	"miconsul/internal/lib/appenv"
+	"miconsul/internal/lib/cache"
 	"miconsul/internal/lib/localize"
 	"miconsul/internal/lib/objstore"
 	"miconsul/internal/lib/preferences"
@@ -156,6 +157,19 @@ func bootstrapServer(ctx context.Context) (bootstrapResult, error) {
 		}
 	})
 
+	fmt.Println("🗄️ Starting cache...")
+	appCache, shutdownCache, err := cache.New(ctx, env)
+	if err != nil {
+		log.Printf("failed to initialize cache: %v", err)
+		return result, err
+	}
+	pushCleanup(func() {
+		fmt.Println("🗄️ Cache shutting down...")
+		if err := shutdownCache(); err != nil {
+			log.Printf("cache shutdown error: %v", err)
+		}
+	})
+
 	fmt.Println(" Opening object store...")
 	objectStore, err := server.NewObjectStore(ctx, env)
 	if err != nil {
@@ -174,6 +188,8 @@ func bootstrapServer(ctx context.Context) (bootstrapResult, error) {
 		server.WithMeterProvider(telemetry.meterProvider),
 		server.WithLoggerProvider(telemetry.loggerProvider),
 		server.WithLocalizer(localize.New(preferences.LocaleSpanish, preferences.LocaleEnglish)),
+		server.WithCache(appCache),
+		server.WithHealthCheck("cache", appCache.Ping),
 	)
 	if err != nil {
 		log.Printf("failed to initialize server: %v", err)

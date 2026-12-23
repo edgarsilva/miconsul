@@ -28,7 +28,6 @@ type Env struct {
 
 	DBPath        string `env:"DB_PATH"`
 	SessionDBPath string `env:"SESSION_DB_PATH"`
-	CacheDBPath   string `env:"CACHE_DB_PATH;optional"`
 
 	DBMaxOpenConns    int           `env:"DB_MAX_OPEN_CONNS;optional;min=1"`
 	DBMaxIdleConns    int           `env:"DB_MAX_IDLE_CONNS;optional;min=1"`
@@ -67,12 +66,14 @@ type Env struct {
 	OTelTracerServer string `env:"OTEL_TRACER_SERVER;optional;trimspace"`
 	OTelTracerAuth   string `env:"OTEL_TRACER_AUTH;optional;trimspace"`
 
+	CacheEnabled   bool   `env:"CACHE_ENABLED;optional"`
 	JobsEnabled    bool   `env:"JOBS_ENABLED;optional"`
 	JobsUIEnabled  bool   `env:"JOBS_UI_ENABLED;optional"`
 	ValkeyHost     string `env:"VALKEY_HOST;optional;trimspace"`
 	ValkeyPort     int    `env:"VALKEY_PORT;optional;min=1;max=65535"`
 	ValkeyPassword string `env:"VALKEY_PASSWORD;optional;allowempty"`
 	ValkeyDB       int    `env:"VALKEY_DB;optional;min=0;max=15"`
+	ValkeyCacheDB  int    `env:"VALKEY_CACHE_DB;optional;min=0;max=15"`
 
 	AssetsDir string `env:"ASSETS_DIR"`
 
@@ -93,6 +94,10 @@ const (
 // ErrS3ConfigRequired is returned by New when OBJECT_STORE_BACKEND is s3 and an S3 setting is missing.
 var ErrS3ConfigRequired = errors.New("S3 settings are required when OBJECT_STORE_BACKEND is s3")
 
+// ErrValkeyCacheDBShared is returned by New when the cache would use the Valkey
+// database of the jobs queue.
+var ErrValkeyCacheDBShared = errors.New("VALKEY_CACHE_DB must differ from VALKEY_DB")
+
 // ErrOTLPEndpointRequired is returned by New when production has no OTLP endpoint.
 var ErrOTLPEndpointRequired = errors.New("OTEL_EXPORTER_OTLP_ENDPOINT is required in production")
 
@@ -112,6 +117,7 @@ func New() (*Env, error) {
 		ValkeyHost:         "127.0.0.1",
 		ValkeyPort:         6379,
 		ValkeyDB:           0,
+		ValkeyCacheDB:      1,
 		ObjectStoreBackend: ObjectStoreBackendDisk,
 
 		RuntimeSampleInterval: 5 * time.Second,
@@ -129,6 +135,10 @@ func New() (*Env, error) {
 
 	if env.IsProduction() && env.OTelOTLPEndpoint == "" {
 		return nil, ErrOTLPEndpointRequired
+	}
+
+	if env.CacheEnabled && env.ValkeyCacheDB == env.ValkeyDB {
+		return nil, fmt.Errorf("%w: both are %d", ErrValkeyCacheDBShared, env.ValkeyDB)
 	}
 
 	if missing := env.missingS3Settings(); len(missing) > 0 {

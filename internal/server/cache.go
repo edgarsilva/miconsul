@@ -1,21 +1,14 @@
 package server
 
-import "time"
+import (
+	"context"
+	"time"
+)
 
-// CacheWrite writes a value to the Cache.
-func (s *Server) CacheWrite(key string, src *[]byte, ttl time.Duration) error {
-	if s.Cache == nil {
-		return nil
-	}
-
-	return s.Cache.Write(key, src, ttl)
-}
-
-// CacheRead reads a cache value by key.
-func (s *Server) CacheRead(key string, dst *[]byte) error {
-	if s.Cache == nil {
-		return nil
-	}
-
-	return s.Cache.Read(key, dst)
+// Cache stores short-lived values by key. Get returns cache.ErrMiss when it
+// holds no value for a key.
+type Cache interface {
+	Get(ctx context.Context, key string) ([]byte, error)
+	Set(ctx context.Context, key string, value []byte, ttl time.Duration) error
+	Delete(ctx context.Context, keys ...string) error
 }

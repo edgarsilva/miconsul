@@ -19,7 +19,7 @@ Seed data from `scripts/stack.sh up`: the admin `admin@seed.local` / `Admin123!`
 | Feature | How the user reaches it | Proof |
 |---|---|---|
 | Landing page | `/` while signed out: "Sign up" and "Sign in" | Signed in, `/` redirects to the dashboard. Tests: `TestHandleHomePage` |
-| Dashboard | "Dashboard" in the navbar | Cards "Patients", "Appointments" and "Revenue this month" with "View all" links; the appointments list (the newest 10) with the tabs "My day", "My week", "My month" and the pills "confirmed", "pending", "done"; "My feed" lists recent activity or "No recent activity". Tests: `TestDashboardHandlers`, `TestHandleAppointmentsSection`, `TestFindAppointmentsByReturnsTheNewestTen` |
+| Dashboard | "Dashboard" in the navbar | Cards "Patients", "Appointments" and "Revenue this month" with "View all" links (with `CACHE_ENABLED`, their numbers can be up to 5 minutes old); the appointments list (the newest 10) with the tabs "My day", "My week", "My month" and the pills "confirmed", "pending", "done"; "My feed" lists recent activity or "No recent activity". Tests: `TestDashboardHandlers`, `TestHandleAppointmentsSection`, `TestFindAppointmentsByReturnsTheNewestTen` |
 
 ## Appointments
 

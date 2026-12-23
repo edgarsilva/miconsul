@@ -80,6 +80,9 @@ Resume Miconsul updates after the current Ant work is complete. Upgrade Ant befo
   - Migration: `ALTER TABLE feed_events ADD COLUMN attribute TEXT, "from" TEXT, "to" TEXT`.
   - Note: Previous unexported `onAttr`, `from`, `to` fields existed in Go struct but were ignored by GORM and never stored; removed in 2026-05-11 cleanup.
 
+- [infra/cache] SQLite cache when there is no Valkey
+  - Add a SQLite-backed `server.Cache` (keys, values, expiry) and use it when Valkey is not configured, then remove `CACHE_ENABLED`.
+
 - [infra/sessions] Optional Valkey-backed HTTP sessions (lowest priority)
   - Replace SQLite session storage with Valkey storage behind Fiber session middleware.
   - Keep fallback behavior and rollout checklist for local/dev environments.

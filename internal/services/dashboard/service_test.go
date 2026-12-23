@@ -2,7 +2,6 @@ package dashboard
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -11,46 +10,17 @@ import (
 
 	"miconsul/internal/database"
 	"miconsul/internal/database/dbtest"
+	"miconsul/internal/lib/cache"
 	"miconsul/internal/lib/libtime"
+	"miconsul/internal/lib/valkey"
 	"miconsul/internal/models"
 	"miconsul/internal/server"
 	view "miconsul/internal/views"
 
+	"github.com/alicebob/miniredis/v2"
 	"github.com/gofiber/fiber/v3"
 	"go.opentelemetry.io/otel/trace/noop"
 )
-
-func TestSerializeDeserializeRoundTrip(t *testing.T) {
-	original := view.DashboardStats{
-		Patients:     view.DashboardStat{Total: 10, Diff: 2},
-		Appointments: view.DashboardStat{Total: 7, Diff: -1},
-		Revenue:      view.DashboardRevenue{Total: 150050, Previous: 140000},
-	}
-
-	encoded, err := Serialize(original)
-	if err != nil {
-		t.Fatalf("serialize failed: %v", err)
-	}
-	if len(encoded) == 0 {
-		t.Fatalf("expected non-empty serialized bytes")
-	}
-
-	decoded, err := Deserialize(encoded)
-	if err != nil {
-		t.Fatalf("deserialize failed: %v", err)
-	}
-
-	if decoded != original {
-		t.Fatalf("expected round-trip stats %#v, got %#v", original, decoded)
-	}
-}
-
-func TestDeserializeInvalidBytes(t *testing.T) {
-	_, err := Deserialize([]byte("not-gob-data"))
-	if err == nil {
-		t.Fatalf("expected invalid gob bytes to fail deserialization")
-	}
-}
 
 func TestNewServiceRequiresServer(t *testing.T) {
 	_, err := NewService(nil)
@@ -69,92 +39,84 @@ func TestNewServiceSuccess(t *testing.T) {
 	}
 }
 
-func TestStatsCacheHelpers(t *testing.T) {
-	stats := view.DashboardStats{
-		Patients:     view.DashboardStat{Total: 3, Diff: 1},
-		Appointments: view.DashboardStat{Total: 8, Diff: -2},
-	}
-
-	t.Run("write succeeds when cache is nil", func(t *testing.T) {
-		svc := service{Server: &server.Server{}}
-		if err := svc.WriteStatsCache("dashboard.stats", stats); err != nil {
-			t.Fatalf("expected nil-cache write to be no-op success, got %v", err)
-		}
-	})
-
-	t.Run("read returns false when cache misses", func(t *testing.T) {
-		svc := service{Server: &server.Server{}}
-		_, ok := svc.ReadStatsCache("dashboard.stats")
-		if ok {
-			t.Fatalf("expected cache miss to return ok=false")
-		}
-	})
-
-	t.Run("read returns true when cache has serialized stats", func(t *testing.T) {
-		encoded, err := Serialize(stats)
-		if err != nil {
-			t.Fatalf("serialize failed: %v", err)
-		}
-
-		cache := &inMemoryCache{data: map[string][]byte{"dashboard.stats": encoded}}
-		svc := service{Server: &server.Server{Cache: cache}}
-
-		got, ok := svc.ReadStatsCache("dashboard.stats")
-		if !ok {
-			t.Fatalf("expected cache hit")
-		}
-		if got != stats {
-			t.Fatalf("expected cached stats %#v, got %#v", stats, got)
-		}
-	})
-}
-
-type inMemoryCache struct {
-	data map[string][]byte
-}
-
-func (c *inMemoryCache) Read(key string, dst *[]byte) error {
-	b, ok := c.data[key]
-	if !ok {
-		return errors.New("cache miss")
-	}
-	*dst = append((*dst)[:0], b...)
-	return nil
-}
-
-func (c *inMemoryCache) Write(key string, src *[]byte, ttl time.Duration) error {
-	_ = ttl
-	if c.data == nil {
-		c.data = map[string][]byte{}
-	}
-	b := append([]byte(nil), (*src)...)
-	c.data[key] = b
-	return nil
-}
-
 func TestCalcDashboardStats(t *testing.T) {
-	t.Run("caches stats when every count succeeds", func(t *testing.T) {
-		svc, cache := newStatsServiceForTests(t)
-		user := models.User{ID: 1, UID: "user_1"}
+	user := models.User{ID: 1, UID: "user_1"}
+	addPatient := func(t *testing.T, svc service, name string) {
+		t.Helper()
+		patient := models.Patient{UserID: user.ID, Name: name, Age: 30, Phone: "555", Email: name + "@example.com"}
+		dbtest.Insert(t, &svc.DB.Patients, &patient)
+	}
 
-		if _, err := svc.CalcDashboardStats(context.Background(), user); err != nil {
+	t.Run("caches the stats for 5 minutes under the user's key", func(t *testing.T) {
+		svc, valkey := newStatsServiceForTests(t)
+
+		if _, err := svc.CalcDashboardStats(t.Context(), user); err != nil {
 			t.Fatalf("CalcDashboardStats: %v", err)
 		}
-		if _, ok := cache.data[user.UID+".dashboard.stats"]; !ok {
-			t.Fatalf("expected the stats to be cached")
+		key := "miconsul:cache:" + statsCacheKey(user.ID)
+		if !valkey.Exists(key) {
+			t.Fatalf("expected the stats under %s, keys: %v", key, valkey.Keys())
+		}
+		if ttl := valkey.TTL(key); ttl != 5*time.Minute {
+			t.Fatalf("TTL = %v, want 5m", ttl)
+		}
+	})
+
+	t.Run("serves cached stats until the TTL ends", func(t *testing.T) {
+		svc, valkey := newStatsServiceForTests(t)
+		addPatient(t, svc, "first")
+
+		first, err := svc.CalcDashboardStats(t.Context(), user)
+		if err != nil || first.Patients.Total != 1 {
+			t.Fatalf("first load = %+v, %v; want 1 patient", first.Patients, err)
+		}
+
+		addPatient(t, svc, "second")
+		cached, err := svc.CalcDashboardStats(t.Context(), user)
+		if err != nil || cached.Patients.Total != 1 {
+			t.Fatalf("cached load = %+v, %v; want the cached 1 patient", cached.Patients, err)
+		}
+
+		valkey.FastForward(5 * time.Minute)
+		fresh, err := svc.CalcDashboardStats(t.Context(), user)
+		if err != nil || fresh.Patients.Total != 2 {
+			t.Fatalf("load after the TTL = %+v, %v; want 2 patients", fresh.Patients, err)
 		}
 	})
 
 	t.Run("returns the error and doesn't cache when a count fails", func(t *testing.T) {
-		svc, cache := newStatsServiceForTests(t)
-		user := models.User{ID: 1, UID: "user_1"}
+		svc, valkey := newStatsServiceForTests(t)
 		execSQL(t, svc.DB, "DROP TABLE patients")
 
-		if _, err := svc.CalcDashboardStats(context.Background(), user); err == nil {
+		if _, err := svc.CalcDashboardStats(t.Context(), user); err == nil {
 			t.Fatalf("expected the count error")
 		}
-		if _, ok := cache.data[user.UID+".dashboard.stats"]; ok {
-			t.Fatalf("expected no cached stats after a failed count")
+		if keys := valkey.Keys(); len(keys) != 0 {
+			t.Fatalf("expected no cached stats after a failed count, got %v", keys)
+		}
+	})
+
+	t.Run("counts the stats when the cache is down", func(t *testing.T) {
+		svc, valkey := newStatsServiceForTests(t)
+		addPatient(t, svc, "first")
+		valkey.Close()
+
+		stats, err := svc.CalcDashboardStats(t.Context(), user)
+		if err != nil || stats.Patients.Total != 1 {
+			t.Fatalf("CalcDashboardStats = %+v, %v; want 1 patient counted", stats.Patients, err)
+		}
+	})
+
+	t.Run("counts the stats when the cached value is not stats", func(t *testing.T) {
+		svc, valkey := newStatsServiceForTests(t)
+		addPatient(t, svc, "first")
+		if err := valkey.Set("miconsul:cache:"+statsCacheKey(user.ID), "not-gob"); err != nil {
+			t.Fatal(err)
+		}
+
+		stats, err := svc.CalcDashboardStats(t.Context(), user)
+		if err != nil || stats.Patients.Total != 1 {
+			t.Fatalf("CalcDashboardStats = %+v, %v; want 1 patient counted", stats.Patients, err)
 		}
 	})
 }
@@ -235,17 +197,23 @@ func TestFindFeedEventsByUserIDKeepsEventsOfDeletedAppointments(t *testing.T) {
 
 // newStatsServiceForTests returns a dashboard service with a migrated
 // database and an in-memory cache.
-func newStatsServiceForTests(t *testing.T) (service, *inMemoryCache) {
+func newStatsServiceForTests(t *testing.T) (service, *miniredis.Miniredis) {
 	t.Helper()
 
-	cache := &inMemoryCache{}
+	valkeyServer := miniredis.RunT(t)
+	statsCache, err := cache.NewValkey(t.Context(), valkey.Config{Address: valkeyServer.Addr()})
+	if err != nil {
+		t.Fatalf("new valkey cache: %v", err)
+	}
+	t.Cleanup(func() { _ = statsCache.Close() })
+
 	svc := service{Server: &server.Server{
 		DB:             dbtest.New(t),
-		Cache:          cache,
+		Cache:          statsCache,
 		TracerProvider: noop.NewTracerProvider(),
 	}}
 
-	return svc, cache
+	return svc, valkeyServer
 }
 
 func TestCalcMonthRevenue(t *testing.T) {
