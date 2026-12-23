@@ -22,23 +22,26 @@ func valkeyEnv(t *testing.T, server *miniredis.Miniredis) *appenv.Env {
 }
 
 func TestNewIsOffWithoutCacheEnabled(t *testing.T) {
-	c, err := New(t.Context(), &appenv.Env{})
+	c, shutdown, err := New(t.Context(), &appenv.Env{})
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
 	if _, ok := c.(Off); !ok {
 		t.Fatalf("New() = %T, want Off", c)
 	}
+	if err := shutdown(); err != nil {
+		t.Fatalf("shutdown() error = %v", err)
+	}
 }
 
 func TestNewConnectsToValkeyWithCacheEnabled(t *testing.T) {
 	server := miniredis.RunT(t)
 
-	c, err := New(t.Context(), valkeyEnv(t, server))
+	c, shutdown, err := New(t.Context(), valkeyEnv(t, server))
 	if err != nil {
 		t.Fatalf("New() error = %v", err)
 	}
-	t.Cleanup(func() { _ = c.Close() })
+	t.Cleanup(func() { _ = shutdown() })
 
 	if err := c.Set(t.Context(), "k", []byte("v"), 0); err != nil {
 		t.Fatalf("Set() error = %v", err)
@@ -51,12 +54,28 @@ func TestNewConnectsToValkeyWithCacheEnabled(t *testing.T) {
 	}
 }
 
+func TestNewShutdownClosesTheValkeyConnection(t *testing.T) {
+	server := miniredis.RunT(t)
+
+	c, shutdown, err := New(t.Context(), valkeyEnv(t, server))
+	if err != nil {
+		t.Fatalf("New() error = %v", err)
+	}
+	if err := shutdown(); err != nil {
+		t.Fatalf("shutdown() error = %v", err)
+	}
+
+	if err := c.Ping(t.Context()); err == nil {
+		t.Fatal("Ping() after shutdown succeeded, want a closed-client error")
+	}
+}
+
 func TestNewFailsWhenValkeyDoesNotAnswer(t *testing.T) {
 	server := miniredis.RunT(t)
 	env := valkeyEnv(t, server)
 	server.Close()
 
-	c, err := New(t.Context(), env)
+	c, _, err := New(t.Context(), env)
 	if err == nil {
 		t.Fatal("New() succeeded without Valkey")
 	}
@@ -66,7 +85,7 @@ func TestNewFailsWhenValkeyDoesNotAnswer(t *testing.T) {
 }
 
 func TestNewRequiresAnEnvironment(t *testing.T) {
-	if _, err := New(t.Context(), nil); err == nil || errors.Is(err, ErrMiss) {
+	if _, _, err := New(t.Context(), nil); err == nil || errors.Is(err, ErrMiss) {
 		t.Fatalf("New(nil) error = %v, want an environment error", err)
 	}
 }

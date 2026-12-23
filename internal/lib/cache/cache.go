@@ -21,32 +21,32 @@ type Cache interface {
 	Set(ctx context.Context, key string, value []byte, ttl time.Duration) error
 	Delete(ctx context.Context, keys ...string) error
 	Ping(ctx context.Context) error
-	Close() error
 }
 
 // New returns the Valkey cache in env when CACHE_ENABLED is set, and Off
 // otherwise. The cache uses database VALKEY_CACHE_DB, apart from the jobs
-// queue. It returns an error when Valkey does not answer.
-func New(ctx context.Context, env *appenv.Env) (Cache, error) {
+// queue. shutdownFn closes the connection. It returns an error when Valkey
+// does not answer.
+func New(ctx context.Context, env *appenv.Env) (c Cache, shutdownFn func() error, err error) {
 	if env == nil {
-		return nil, errors.New("cache requires environment")
+		return nil, nil, errors.New("cache requires environment")
 	}
 	if !env.CacheEnabled {
-		return Off{}, nil
+		return Off{}, func() error { return nil }, nil
 	}
 
 	cfg, err := valkey.NewConfig(env)
 	if err != nil {
-		return nil, fmt.Errorf("build cache config: %w", err)
+		return nil, nil, fmt.Errorf("build cache config: %w", err)
 	}
 	cfg.DB = env.ValkeyCacheDB
 
 	valkeyCache, err := NewValkey(ctx, cfg)
 	if err != nil {
-		return nil, fmt.Errorf("connect cache: %w", err)
+		return nil, nil, fmt.Errorf("connect cache: %w", err)
 	}
 
-	return valkeyCache, nil
+	return valkeyCache, valkeyCache.Close, nil
 }
 
 // Off is a cache that stores nothing: Get always misses, and the other methods
@@ -64,6 +64,3 @@ func (Off) Delete(context.Context, ...string) error { return nil }
 
 // Ping does nothing.
 func (Off) Ping(context.Context) error { return nil }
-
-// Close does nothing.
-func (Off) Close() error { return nil }

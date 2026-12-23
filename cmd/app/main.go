@@ -158,15 +158,15 @@ func bootstrapServer(ctx context.Context) (bootstrapResult, error) {
 	})
 
 	fmt.Println("🗄️ Starting cache...")
-	appCache, err := cache.New(ctx, env)
+	appCache, shutdownCache, err := cache.New(ctx, env)
 	if err != nil {
 		log.Printf("failed to initialize cache: %v", err)
 		return result, err
 	}
 	pushCleanup(func() {
 		fmt.Println("🗄️ Cache shutting down...")
-		if err := appCache.Close(); err != nil {
-			log.Printf("cache close error: %v", err)
+		if err := shutdownCache(); err != nil {
+			log.Printf("cache shutdown error: %v", err)
 		}
 	})
 
