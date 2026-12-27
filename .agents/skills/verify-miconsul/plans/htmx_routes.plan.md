@@ -9,7 +9,7 @@ Expect: request GET /patients/search?searchTerm=alma → 200; the list shows "Al
 
 ## 2. Appointment filter pills
 Do: open /appointments?timeframe=week, click "confirmed"
-Expect: request GET /appointments/search?status=confirmed&timeframe=week → 200; the address bar shows /appointments?status=confirmed&timeframe=week. Only the first two seeded appointments fall in the current week; the third is a week out.
+Expect: request GET /appointments/search?status=confirmed&timeframe=week → 200; the address bar shows /appointments?status=confirmed&timeframe=week. The list depends on the day of the run: the seeds are 2, 3 and 7 days ahead, and a week runs from Monday to Sunday, so on a Saturday or Sunday it is empty.
 
 ## 3. Theme toggle
 Do: click the visible theme toggle. Its checkbox is not clickable by ref, so click its label: `pw eval "() => { Array.from(document.querySelectorAll('label.swap')).find(e => e.offsetParent !== null).click(); return 'clicked'; }"`
@@ -20,8 +20,8 @@ Do: open /appointments/<first uid>/open, click "Start session", "Pause session",
 Expect: POST …/start-session → 200, POST …/pause-session → 200, POST …/complete → 204, then the path /appointments; the row has status `done`
 
 ## 5. Done pill
-Do: open /appointments?timeframe=week, click "done"
-Expect: request GET /appointments/search?status=done&timeframe=week → 200; the patient of the appointment ended in step 4 ("Alma Rivera") is listed, and with "confirmed" selected instead she is not
+Do: open /appointments?timeframe=<timeframe>, click "done". `<timeframe>` is `week`, or `month` on a Saturday or Sunday, when the appointment ended in step 4 (2 days ahead) falls in the next week. On a Saturday or Sunday in the last two days of a month no timeframe holds it: check the request only.
+Expect: request GET /appointments/search?status=done&timeframe=<timeframe> → 200; the patient of the appointment ended in step 4 ("Alma Rivera") is listed, and with "confirmed" selected instead she is not
 
 ## 6. Save a clinic
 Do: open /clinics/<clinic uid>, fill "Name" with `Seed Family Clinic 2` and the "Appointment price" spinbutton with `500`, click the first "Save"
