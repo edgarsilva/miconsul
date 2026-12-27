@@ -15,14 +15,14 @@ require (
 	github.com/hibiken/asynqmon v0.7.2
 	github.com/joho/godotenv v1.5.1
 	github.com/logto-io/go v1.0.6
-	github.com/mattn/go-sqlite3 v1.14.52
+	github.com/mattn/go-sqlite3 v1.14.55
 	github.com/microcosm-cc/bluemonday v1.0.27
 	github.com/minio/minio-go/v7 v7.4.1
 	github.com/panjf2000/ants/v2 v2.12.1
 	github.com/pressly/goose/v3 v3.29.0
 	github.com/redis/go-redis/v9 v9.23.0
-	github.com/skudra-go/ant v0.9.0
-	github.com/skudra-go/ant/contrib/otel v0.9.0
+	github.com/skudra-go/ant v0.12.0
+	github.com/skudra-go/ant/contrib/otel v0.12.0
 	github.com/uptrace/opentelemetry-go-extra/otelsql v0.4.0
 	go.opentelemetry.io/contrib/propagators/aws v1.48.0
 	go.opentelemetry.io/otel v1.48.0

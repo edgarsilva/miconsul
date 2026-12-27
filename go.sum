@@ -178,8 +178,8 @@ github.com/mattn/go-colorable v0.1.16 h1:+2YjeAe7xP1OQbZW1jERPWWCDLlNqFNCvjiqGiA
 github.com/mattn/go-colorable v0.1.16/go.mod h1:6LmQG8QLFO4G5z1gPvYEzlUgJ2wF+stgPZH1UqBm1s8=
 github.com/mattn/go-isatty v0.0.24 h1:tGZZoVgT/KiqK1c8ocVLeDS8BSWMRd47J3Lbz7vsReI=
 github.com/mattn/go-isatty v0.0.24/go.mod h1:nMCL3Zebbrt45jsMDgnfIwz6ydEQApk5oEI3HqDio6A=
-github.com/mattn/go-sqlite3 v1.14.52 h1:wVbm2Qnf4OXkqhBTSPuCRZDRnxfbVrrmiCEroVdog8U=
-github.com/mattn/go-sqlite3 v1.14.52/go.mod h1:6JTjA44L93a0QCyJef5YvlPoKXntQPjzWv5gtm9sB6w=
+github.com/mattn/go-sqlite3 v1.14.55 h1:U2ipyCnQu8LPVzG8ukhA10DbSje3G/Dr9NOV4oGd31g=
+github.com/mattn/go-sqlite3 v1.14.55/go.mod h1:6JTjA44L93a0QCyJef5YvlPoKXntQPjzWv5gtm9sB6w=
 github.com/matttproud/golang_protobuf_extensions v1.0.1/go.mod h1:D8He9yQNgCq6Z5Ld7szi9bcBfOoFv/3dc6xSMkL2PC0=
 github.com/mfridman/interpolate v0.0.2 h1:pnuTK7MQIxxFz1Gr+rjSIx9u7qVjf5VOoM/u6BbAxPY=
 github.com/mfridman/interpolate v0.0.2/go.mod h1:p+7uk6oE07mpE/Ik1b8EckO0O4ZXiGAfshKBWLUM9Xg=
@@ -262,10 +262,10 @@ github.com/shopspring/decimal v1.6.0/go.mod h1:gawqmDU56v4yIKSwfBSFip1HdCCXN8/+D
 github.com/sirupsen/logrus v1.2.0/go.mod h1:LxeOpSwHxABJmUn/MG1IvRgCAasNZTLOkJPxbbu5VWo=
 github.com/sirupsen/logrus v1.4.2/go.mod h1:tLMulIdttU9McNUspp0xgXVQah82FyeX6MwdIuYE2rE=
 github.com/sirupsen/logrus v1.6.0/go.mod h1:7uNnSEd1DgxDLC74fIahvMZmmYsHGZGEOFrfsX/uA88=
-github.com/skudra-go/ant v0.9.0 h1:5l1STTuEBdC+CQuquMzkp2xVThz+wNGhk5UmP3CuGmE=
-github.com/skudra-go/ant v0.9.0/go.mod h1:8KJbkG7HITbaoFjRd3swqMmKoBIqPj1Nv//ZvsAK1pk=
-github.com/skudra-go/ant/contrib/otel v0.9.0 h1:OJxz4eaWADjCcKBan+OCPEBljuQdojEwu/oyCbDvFwY=
-github.com/skudra-go/ant/contrib/otel v0.9.0/go.mod h1:8WxutczfZbMPCxjoxPSBd8TEM7fmEzS0GwT0QraoNsE=
+github.com/skudra-go/ant v0.12.0 h1:C7/naguvYARpBgCdyT5mD95iON50vG9WC8TkXtzFD7E=
+github.com/skudra-go/ant v0.12.0/go.mod h1:KjV/Y481a+poCPf+fh/Hh6Qxt8Gk7NSvhqHzzwSOY4A=
+github.com/skudra-go/ant/contrib/otel v0.12.0 h1:QR/cyK36musICfJUBdhisLM5vSlaJ+Wr8GHY+WfWhB0=
+github.com/skudra-go/ant/contrib/otel v0.12.0/go.mod h1:zvCQPO4cnarG7og0hff1i10Cv6Umm9qRqdo2lb6Bdcg=
 github.com/spf13/cast v1.3.1/go.mod h1:Qx5cxh0v+4UWYiBimWS+eyWzqEqokIECu5etghLkUJE=
 github.com/spf13/cast v1.5.0/go.mod h1:SpXXQ5YoyJw6s3/6cMTQuxvgRl3PCJiyaX9p6b155UU=
 github.com/spf13/cast v1.10.0 h1:h2x0u2shc1QuLHfxi+cTJvs30+ZAHOGRic8uyGTDWxY=
