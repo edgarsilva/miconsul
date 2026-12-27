@@ -85,7 +85,7 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 		withStdoutLogger(env, statementLevel),
 		withTracer(tracerProvider, namespace),
 		metrics,
-		withOtelLogger(otelLogger),
+		withOtelLogger(loggerProvider),
 	)
 	if err != nil {
 		_ = pool.Close()

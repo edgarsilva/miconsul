@@ -307,6 +307,8 @@ go.opentelemetry.io/auto/sdk v1.2.2 h1:ErNn7NW2t1F9CFBLb9iyPMyLRbcEd07l5m/StCe9A
 go.opentelemetry.io/auto/sdk v1.2.2/go.mod h1:Ca3X8ec6gdTYjAirla//dnp05ECtQPfN4Ut74OJLVsQ=
 go.opentelemetry.io/contrib v1.47.0 h1:nzRdORZ2+0me8A3niIt/8exiAgvpxRzsrPWcC8vRM48=
 go.opentelemetry.io/contrib v1.47.0/go.mod h1:3DxEVVpkuEPyl2uO9FIjHjwrhf+lcSv8D2KTIV1tKI8=
+go.opentelemetry.io/contrib/bridges/otelslog v0.21.1 h1:96tZhzDqmPURwHNe6hPvOT79NQPPOLTSLA0H7hEUmPE=
+go.opentelemetry.io/contrib/bridges/otelslog v0.21.1/go.mod h1:3/LC/EeTk9AATown0bjJFkclss/lnSne1Ec/FCFOvPY=
 go.opentelemetry.io/contrib/propagators/aws v1.48.0 h1:Xn0FjoZ8tBnKopEL3YT4tX6MdeJW4raJvNv+11bbPcs=
 go.opentelemetry.io/contrib/propagators/aws v1.48.0/go.mod h1:T8JYTV7gyluLrvuaN4v8f8G4+QgFAixHx9SkPAQGOAo=
 go.opentelemetry.io/contrib/propagators/b3 v1.47.0 h1:vlKDmtjhe1R0d7kdov/+KVTKWOKeGLyohB+iXoDPRMQ=

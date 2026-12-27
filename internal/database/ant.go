@@ -7,13 +7,13 @@ import (
 	"os"
 	"time"
 
-	"miconsul/internal/database/telemetry"
 	"miconsul/internal/lib/appenv"
 	"miconsul/internal/models"
 
 	"github.com/skudra-go/ant"
 	"github.com/skudra-go/ant/contrib/otel"
 	"github.com/skudra-go/ant/dialect/sqlite"
+	"go.opentelemetry.io/contrib/bridges/otelslog"
 	otellog "go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
@@ -82,7 +82,10 @@ func withMetrics(provider metric.MeterProvider, namespace string) (ant.Option, e
 	return ant.WithInterceptor(metrics), nil
 }
 
-// withOtelLogger emits every Ant statement as a db_query OTel log record.
-func withOtelLogger(logger otellog.Logger) ant.Option {
-	return ant.WithInterceptor(telemetry.NewAntLogger(logger))
+// withOtelLogger emits every Ant statement as an OTel log record, without its
+// values: slow ones as warnings and failed ones as errors.
+func withOtelLogger(provider otellog.LoggerProvider) ant.Option {
+	logger := otelslog.NewLogger(scopeName, otelslog.WithLoggerProvider(provider))
+
+	return ant.WithLogger(logger, ant.SlowThreshold(slowStatementThreshold))
 }
