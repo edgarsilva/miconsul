@@ -2,6 +2,7 @@
 package database
 
 import (
+	"cmp"
 	"database/sql"
 	"errors"
 	"fmt"
@@ -17,6 +18,7 @@ import (
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/pressly/goose/v3"
 	"github.com/skudra-go/ant/contrib/otel"
+	"github.com/skudra-go/ant/dialect/sqlite"
 	otellog "go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
@@ -92,6 +94,7 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 		return nil, err
 	}
 
+	poolName := cmp.Or(namespace, sqlite.Dialect.Name())
 	if _, err := otel.ObservePool(meterProvider.Meter(scopeName), pool, poolName); err != nil {
 		_ = pool.Close()
 		return nil, fmt.Errorf("database: pool metrics: %w", err)

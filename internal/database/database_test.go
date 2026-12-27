@@ -570,10 +570,23 @@ func TestNewReportsPoolAndStatementMetrics(t *testing.T) {
 	}
 
 	units := map[string]string{}
+	poolNames := map[string]bool{}
 	for _, sm := range rm.ScopeMetrics {
 		for _, m := range sm.Metrics {
 			units[m.Name] = m.Unit
+
+			gauge, ok := m.Data.(metricdata.Sum[int64])
+			if m.Name != "db.client.connection.count" || !ok {
+				continue
+			}
+			for _, point := range gauge.DataPoints {
+				name, _ := point.Attributes.Value("db.client.connection.pool.name")
+				poolNames[name.AsString()] = true
+			}
 		}
+	}
+	if !poolNames["metrics.sqlite"] || len(poolNames) != 1 {
+		t.Errorf("pool names = %v, want only metrics.sqlite", poolNames)
 	}
 
 	wantUnits := map[string]string{
