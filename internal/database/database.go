@@ -16,8 +16,9 @@ import (
 
 	_ "github.com/mattn/go-sqlite3"
 	"github.com/pressly/goose/v3"
-	"github.com/uptrace/opentelemetry-go-extra/otelsql"
+	"github.com/skudra-go/ant/contrib/otel"
 	otellog "go.opentelemetry.io/otel/log"
+	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -41,7 +42,7 @@ type Database struct {
 // option for "file:" paths (mode, cache).
 type SQLiteOptions map[string]string
 
-func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider trace.TracerProvider, opts SQLiteOptions) (*Database, error) {
+func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider trace.TracerProvider, meterProvider metric.MeterProvider, opts SQLiteOptions) (*Database, error) {
 	if env == nil {
 		return nil, fmt.Errorf("database: environment config is nil")
 	}
@@ -50,6 +51,9 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 	}
 	if tracerProvider == nil {
 		return nil, fmt.Errorf("database: tracer provider is nil")
+	}
+	if meterProvider == nil {
+		return nil, fmt.Errorf("database: meter provider is nil")
 	}
 
 	otelLogger := loggerProvider.Logger(env.AppName + ".db")
@@ -70,10 +74,17 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 		namespace = ""
 	}
 
+	metrics, err := withMetrics(meterProvider, namespace)
+	if err != nil {
+		_ = pool.Close()
+		return nil, err
+	}
+
 	statementLevel := &slog.LevelVar{}
 	appDB, err := newAppDB(pool,
 		withStdoutLogger(env, statementLevel),
 		withTracer(tracerProvider, namespace),
+		metrics,
 		withOtelLogger(otelLogger),
 	)
 	if err != nil {
@@ -81,7 +92,10 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 		return nil, err
 	}
 
-	otelsql.ReportDBStatsMetrics(pool)
+	if _, err := otel.ObservePool(meterProvider.Meter(scopeName), pool, poolName); err != nil {
+		_ = pool.Close()
+		return nil, fmt.Errorf("database: pool metrics: %w", err)
+	}
 
 	return &Database{
 		AppDB:      appDB,

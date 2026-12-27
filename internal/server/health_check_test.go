@@ -14,6 +14,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 	lognoop "go.opentelemetry.io/otel/log/noop"
+	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
@@ -171,7 +172,7 @@ func readyServerWithBusyTimeout(t *testing.T) *Server {
 	t.Helper()
 
 	env := &appenv.Env{DBPath: filepath.Join(t.TempDir(), "server_probe_busy.sqlite")}
-	db, err := database.New(env, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), database.SQLiteOptions{"_busy_timeout": "5000", "_journal_mode": "DELETE"})
+	db, err := database.New(env, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), metricnoop.NewMeterProvider(), database.SQLiteOptions{"_busy_timeout": "5000", "_journal_mode": "DELETE"})
 	if err != nil {
 		t.Fatalf("open sqlite with busy timeout: %v", err)
 	}

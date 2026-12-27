@@ -15,6 +15,7 @@ import (
 
 	"github.com/joho/godotenv"
 	lognoop "go.opentelemetry.io/otel/log/noop"
+	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
@@ -56,7 +57,7 @@ func defaultSeedRuntimeDeps() seedRuntimeDeps {
 		loadDotEnv: godotenv.Load,
 		loadEnv:    appenv.New,
 		openDB: func(env *appenv.Env) (*database.Database, error) {
-			return database.New(env, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
+			return database.New(env, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), metricnoop.NewMeterProvider(), nil)
 		},
 		applyMigrations: func(db *database.Database) error {
 			return database.ApplyMigrationsSilent(db)

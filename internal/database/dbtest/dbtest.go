@@ -13,6 +13,7 @@ import (
 	"github.com/skudra-go/ant"
 
 	lognoop "go.opentelemetry.io/otel/log/noop"
+	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
@@ -21,7 +22,7 @@ import (
 func New(t testing.TB) *database.Database {
 	t.Helper()
 
-	db, err := database.New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "test.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
+	db, err := database.New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "test.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), metricnoop.NewMeterProvider(), nil)
 	if err != nil {
 		t.Fatalf("open database: %v", err)
 	}

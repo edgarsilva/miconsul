@@ -18,8 +18,8 @@ import (
 	"miconsul/internal/models"
 
 	"github.com/skudra-go/ant"
-	"go.opentelemetry.io/otel"
 	lognoop "go.opentelemetry.io/otel/log/noop"
+	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/metricdata"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -148,7 +148,7 @@ func TestNewTracesQueriesWithInjectedProvider(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
 
-	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "trace.sqlite")}, lognoop.NewLoggerProvider(), tp, nil)
+	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "trace.sqlite")}, lognoop.NewLoggerProvider(), tp, metricnoop.NewMeterProvider(), nil)
 	if err != nil {
 		t.Fatalf("new database: %v", err)
 	}
@@ -170,7 +170,7 @@ func TestNewAppliesPoolLimits(t *testing.T) {
 		DBMaxIdleConns: 3,
 	}
 
-	db, err := New(env, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
+	db, err := New(env, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), metricnoop.NewMeterProvider(), nil)
 	if err != nil {
 		t.Fatalf("new database: %v", err)
 	}
@@ -188,7 +188,7 @@ func TestNewAppliesPoolLimits(t *testing.T) {
 func TestNewKeepsDriverDefaultsWhenPoolLimitsUnset(t *testing.T) {
 	env := &appenv.Env{DBPath: filepath.Join(t.TempDir(), "pool.sqlite")}
 
-	db, err := New(env, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
+	db, err := New(env, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), metricnoop.NewMeterProvider(), nil)
 	if err != nil {
 		t.Fatalf("new database: %v", err)
 	}
@@ -204,7 +204,7 @@ func TestNewKeepsDriverDefaultsWhenPoolLimitsUnset(t *testing.T) {
 }
 
 func TestNewRequiresTracerProvider(t *testing.T) {
-	if _, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "x.sqlite")}, lognoop.NewLoggerProvider(), nil, nil); err == nil {
+	if _, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "x.sqlite")}, lognoop.NewLoggerProvider(), nil, metricnoop.NewMeterProvider(), nil); err == nil {
 		t.Fatal("expected nil tracer provider error")
 	}
 }
@@ -217,7 +217,7 @@ func TestDatabaseHelpers(t *testing.T) {
 		t.Fatalf("expected silent migrations to fail for nil sql handle")
 	}
 
-	if _, err := New(nil, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil); err == nil {
+	if _, err := New(nil, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), metricnoop.NewMeterProvider(), nil); err == nil {
 		t.Fatalf("expected New to fail with nil env")
 	}
 }
@@ -275,7 +275,7 @@ func TestNewMasksQueryValuesOutsideDevelopment(t *testing.T) {
 		tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
 		env.DBPath = filepath.Join(t.TempDir(), "mask.sqlite")
 
-		db, err := New(env, lognoop.NewLoggerProvider(), tp, nil)
+		db, err := New(env, lognoop.NewLoggerProvider(), tp, metricnoop.NewMeterProvider(), nil)
 		if err != nil {
 			t.Fatalf("new database: %v", err)
 		}
@@ -313,7 +313,7 @@ func TestNewKeepsDriverErrorTextOutOfSpans(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
 
-	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "errors.sqlite")}, lognoop.NewLoggerProvider(), tp, nil)
+	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "errors.sqlite")}, lognoop.NewLoggerProvider(), tp, metricnoop.NewMeterProvider(), nil)
 	if err != nil {
 		t.Fatalf("new database: %v", err)
 	}
@@ -348,7 +348,7 @@ func TestNewTracesAntStatementsAsSQLiteSpans(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
 
-	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "ant.sqlite")}, lognoop.NewLoggerProvider(), tp, nil)
+	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "ant.sqlite")}, lognoop.NewLoggerProvider(), tp, metricnoop.NewMeterProvider(), nil)
 	if err != nil {
 		t.Fatalf("new database: %v", err)
 	}
@@ -387,7 +387,7 @@ func TestTransactionsTraceTheirBoundaries(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	tp := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(recorder))
 
-	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "tx.sqlite")}, lognoop.NewLoggerProvider(), tp, nil)
+	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "tx.sqlite")}, lognoop.NewLoggerProvider(), tp, metricnoop.NewMeterProvider(), nil)
 	if err != nil {
 		t.Fatalf("new database: %v", err)
 	}
@@ -428,7 +428,7 @@ func TestTransactionsTraceTheirBoundaries(t *testing.T) {
 func TestAntStdoutLoggerShowsValuesOnlyInDevelopment(t *testing.T) {
 	run := func(environment appenv.Environment) string {
 		out := captureStdout(t, func() {
-			db, err := New(&appenv.Env{Environment: environment, DBPath: filepath.Join(t.TempDir(), "log.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
+			db, err := New(&appenv.Env{Environment: environment, DBPath: filepath.Join(t.TempDir(), "log.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), metricnoop.NewMeterProvider(), nil)
 			if err != nil {
 				t.Fatalf("new database: %v", err)
 			}
@@ -477,7 +477,7 @@ func captureStdout(t *testing.T, fn func()) string {
 
 func TestSetStatementLogLevelKeepsOnlyFailedStatements(t *testing.T) {
 	out := captureStdout(t, func() {
-		db, err := New(&appenv.Env{Environment: appenv.EnvironmentDevelopment, DBPath: filepath.Join(t.TempDir(), "level.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
+		db, err := New(&appenv.Env{Environment: appenv.EnvironmentDevelopment, DBPath: filepath.Join(t.TempDir(), "level.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), metricnoop.NewMeterProvider(), nil)
 		if err != nil {
 			t.Fatalf("new database: %v", err)
 		}
@@ -543,24 +543,26 @@ func TestAntStampsTimestampsInUTC(t *testing.T) {
 func TestNewFailsOnUnopenablePath(t *testing.T) {
 	env := &appenv.Env{DBPath: filepath.Join(t.TempDir(), "missing", "dir", "app.sqlite")}
 
-	db, err := New(env, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
+	db, err := New(env, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), metricnoop.NewMeterProvider(), nil)
 	if err == nil {
 		_ = db.Close()
 		t.Fatal("New returned nil error for a path whose directory does not exist")
 	}
 }
 
-func TestNewReportsConnectionPoolMetrics(t *testing.T) {
+func TestNewReportsPoolAndStatementMetrics(t *testing.T) {
 	reader := sdkmetric.NewManualReader()
-	previous := otel.GetMeterProvider()
-	otel.SetMeterProvider(sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)))
-	t.Cleanup(func() { otel.SetMeterProvider(previous) })
+	meterProvider := sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader))
 
-	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "metrics.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
+	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "metrics.sqlite"), DBMaxOpenConns: 4}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), meterProvider, nil)
 	if err != nil {
 		t.Fatalf("new database: %v", err)
 	}
 	defer func() { _ = db.Close() }()
+
+	if err := execSQL(db, "SELECT 1"); err != nil {
+		t.Fatalf("exec query: %v", err)
+	}
 
 	var rm metricdata.ResourceMetrics
 	if err := reader.Collect(t.Context(), &rm); err != nil {
@@ -574,20 +576,29 @@ func TestNewReportsConnectionPoolMetrics(t *testing.T) {
 		}
 	}
 
-	for _, name := range []string{
-		"go.sql.connections_max_open",
-		"go.sql.connections_open",
-		"go.sql.connections_in_use",
-		"go.sql.connections_idle",
-		"go.sql.connections_wait_count",
-		"go.sql.connections_wait_duration",
-	} {
-		if _, ok := units[name]; !ok {
+	wantUnits := map[string]string{
+		"db.client.operation.duration": "s",
+		"db.client.connection.count":   "{connection}",
+		"db.client.connection.limit":   "{connection}",
+		"ant.pool.waits":               "{wait}",
+		"ant.pool.wait_time":           "s",
+	}
+	for name, want := range wantUnits {
+		got, ok := units[name]
+		if !ok {
 			t.Errorf("metric %q not reported", name)
+
+			continue
+		}
+		if got != want {
+			t.Errorf("metric %q unit = %q, want %q", name, got, want)
 		}
 	}
-	if got := units["go.sql.connections_wait_duration"]; got != "nanoseconds" {
-		t.Errorf("wait duration unit = %q, want nanoseconds", got)
+}
+
+func TestNewRequiresMeterProvider(t *testing.T) {
+	if _, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "x.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil, nil); err == nil {
+		t.Fatal("expected nil meter provider error")
 	}
 }
 
@@ -669,7 +680,7 @@ func TestNewGivesUpOnALockedDatabaseAfterThePingTimeout(t *testing.T) {
 	}
 
 	start := time.Now()
-	db, err := New(&appenv.Env{DBPath: path}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), options)
+	db, err := New(&appenv.Env{DBPath: path}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), metricnoop.NewMeterProvider(), options)
 	elapsed := time.Since(start)
 	if err == nil {
 		_ = db.Close()

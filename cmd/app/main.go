@@ -255,7 +255,7 @@ func setupTelemetry(ctx context.Context, env *appenv.Env) (telemetryRuntime, err
 }
 
 func setupDB(env *appenv.Env, telemetry telemetryRuntime) (*database.Database, error) {
-	db, err := database.New(env, telemetry.loggerProvider, telemetry.tracerProvider, nil)
+	db, err := database.New(env, telemetry.loggerProvider, telemetry.tracerProvider, telemetry.meterProvider, nil)
 	if err != nil {
 		return nil, err
 	}

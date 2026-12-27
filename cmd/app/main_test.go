@@ -19,6 +19,7 @@ import (
 	"miconsul/internal/lib/appenv"
 
 	lognoop "go.opentelemetry.io/otel/log/noop"
+	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
@@ -448,6 +449,7 @@ func noopTelemetry() telemetryRuntime {
 	return telemetryRuntime{
 		loggerProvider: lognoop.NewLoggerProvider(),
 		tracerProvider: tracenoop.NewTracerProvider(),
+		meterProvider:  metricnoop.NewMeterProvider(),
 	}
 }
 

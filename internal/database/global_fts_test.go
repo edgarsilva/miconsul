@@ -12,6 +12,7 @@ import (
 	"github.com/pressly/goose/v3"
 	"github.com/skudra-go/ant"
 	lognoop "go.opentelemetry.io/otel/log/noop"
+	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
@@ -158,7 +159,7 @@ func TestGlobalSearchDocsMigrationRollsBack(t *testing.T) {
 func newMigratedDB(t *testing.T) *Database {
 	t.Helper()
 
-	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "fts.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
+	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "fts.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), metricnoop.NewMeterProvider(), nil)
 	if err != nil {
 		t.Fatalf("new database: %v", err)
 	}
