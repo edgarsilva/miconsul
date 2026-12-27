@@ -27,10 +27,13 @@ func (l *AntLogger) Before(ctx context.Context, _ *ant.Statement) (context.Conte
 
 // After emits the statement's log record.
 func (l *AntLogger) After(ctx context.Context, s *ant.Statement, o ant.Outcome) {
+	n, counted := o.Rows()
+
 	RecordStatement(ctx, l.logger, StatementRecord{
 		SQL:      s.SQL,
 		Duration: o.Duration,
 		Err:      newSafeError(o.Err),
+		Rows:     RowCount{N: n, Counted: counted},
 	})
 }
 

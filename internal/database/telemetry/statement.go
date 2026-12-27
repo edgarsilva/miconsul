@@ -77,10 +77,19 @@ type StatementRecord struct {
 	SQL      string
 	Duration time.Duration
 	Err      error
+	Rows     RowCount
+}
+
+// RowCount is the number of rows a statement changed or read. The zero value
+// is a statement that counts no rows, such as BEGIN.
+type RowCount struct {
+	N       int64
+	Counted bool
 }
 
 // RecordStatement emits the statement as a "db_query" OTel log record carrying
-// the current trace ID, with its literals scrubbed from the SQL.
+// the current trace ID and the rows it counted, with its literals scrubbed from
+// the SQL.
 func RecordStatement(ctx context.Context, logger otellog.Logger, st StatementRecord) {
 	now := time.Now()
 	rec := otellog.Record{}
@@ -99,6 +108,9 @@ func RecordStatement(ctx context.Context, logger otellog.Logger, st StatementRec
 	}
 	if traceID := traceIDFromContext(ctx); traceID != "" {
 		attrs = append(attrs, attribute.String("trace_id", traceID))
+	}
+	if st.Rows.Counted {
+		attrs = append(attrs, attribute.Int64("rows", st.Rows.N))
 	}
 	if st.Err != nil {
 		rec.SetSeverity(otellog.SeverityError)
