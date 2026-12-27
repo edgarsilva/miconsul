@@ -41,19 +41,21 @@ func newAppDB(pool *sql.DB, options ...ant.Option) (*AppDB, error) {
 	return appDB, nil
 }
 
-// withStdoutLogger logs Ant statements to stdout through level: every
-// statement with its values in development, only slow and failed ones otherwise.
+// withStdoutLogger logs Ant statements to stdout through level: one readable
+// line for every statement, with its values, in development, and structured
+// lines for only slow and failed ones otherwise.
 func withStdoutLogger(env *appenv.Env, level *slog.LevelVar) ant.Option {
-	level.Set(slog.LevelWarn)
-	options := []ant.LogOption{ant.SlowThreshold(150 * time.Millisecond)}
+	slow := ant.SlowThreshold(150 * time.Millisecond)
 	if env.IsDevelopment() {
 		level.Set(slog.LevelDebug)
-		options = append(options, ant.LogValues())
+
+		return ant.WithDevelopmentLogger(os.Stdout, level, slow, ant.LogValues())
 	}
 
+	level.Set(slog.LevelWarn)
 	handler := slog.NewTextHandler(os.Stdout, &slog.HandlerOptions{Level: level})
 
-	return ant.WithLogger(slog.New(handler), options...)
+	return ant.WithLogger(slog.New(handler), slow)
 }
 
 // withTracer records every Ant statement as a SQLite client span in namespace,
