@@ -20,8 +20,11 @@ import (
 	"github.com/skudra-go/ant/contrib/otel"
 	"github.com/skudra-go/ant/dialect/sqlite"
 	otellog "go.opentelemetry.io/otel/log"
+	lognoop "go.opentelemetry.io/otel/log/noop"
 	"go.opentelemetry.io/otel/metric"
+	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	"go.opentelemetry.io/otel/trace"
+	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
 // pingTimeout is how long New waits for SQLite to answer its first ping.
@@ -44,22 +47,26 @@ type Database struct {
 // option for "file:" paths (mode, cache).
 type SQLiteOptions map[string]string
 
-func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider trace.TracerProvider, meterProvider metric.MeterProvider, opts SQLiteOptions) (*Database, error) {
+// New opens the SQLite database at env.DBPath and returns it with its Ant
+// handle. Without options it emits no telemetry and uses the default SQLite
+// options.
+func New(env *appenv.Env, options ...Option) (*Database, error) {
 	if env == nil {
 		return nil, fmt.Errorf("database: environment config is nil")
 	}
-	if loggerProvider == nil {
-		return nil, fmt.Errorf("database: logger provider is nil")
+
+	st := settings{
+		loggerProvider: lognoop.NewLoggerProvider(),
+		tracerProvider: tracenoop.NewTracerProvider(),
+		meterProvider:  metricnoop.NewMeterProvider(),
 	}
-	if tracerProvider == nil {
-		return nil, fmt.Errorf("database: tracer provider is nil")
+	for _, option := range options {
+		option(&st)
 	}
-	if meterProvider == nil {
-		return nil, fmt.Errorf("database: meter provider is nil")
-	}
+	loggerProvider, tracerProvider, meterProvider := st.loggerProvider, st.tracerProvider, st.meterProvider
 
 	otelLogger := loggerProvider.Logger(env.AppName + ".db")
-	dsn := sqliteDSN(env.DBPath, opts)
+	dsn := sqliteDSN(env.DBPath, st.sqliteOptions)
 	pool, err := sql.Open("sqlite3", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("database: open sqlite: %w", err)
@@ -106,6 +113,37 @@ func New(env *appenv.Env, loggerProvider otellog.LoggerProvider, tracerProvider 
 
 		statementLevel: statementLevel,
 	}, nil
+}
+
+// Option configures New.
+type Option func(*settings)
+
+type settings struct {
+	loggerProvider otellog.LoggerProvider
+	tracerProvider trace.TracerProvider
+	meterProvider  metric.MeterProvider
+	sqliteOptions  SQLiteOptions
+}
+
+// WithLoggerProvider sends statement and migration log records to provider.
+func WithLoggerProvider(provider otellog.LoggerProvider) Option {
+	return func(s *settings) { s.loggerProvider = provider }
+}
+
+// WithTracerProvider records a span for every statement with provider.
+func WithTracerProvider(provider trace.TracerProvider) Option {
+	return func(s *settings) { s.tracerProvider = provider }
+}
+
+// WithMeterProvider records statement and connection pool metrics with
+// provider.
+func WithMeterProvider(provider metric.MeterProvider) Option {
+	return func(s *settings) { s.meterProvider = provider }
+}
+
+// WithSQLiteOptions sets connection string parameters over the defaults.
+func WithSQLiteOptions(options SQLiteOptions) Option {
+	return func(s *settings) { s.sqliteOptions = options }
 }
 
 // pingWithin pings pool and returns ErrPingTimeout when there is no answer

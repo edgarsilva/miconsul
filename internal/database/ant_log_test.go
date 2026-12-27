@@ -13,7 +13,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	otellog "go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/log/embedded"
-	metricnoop "go.opentelemetry.io/otel/metric/noop"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 )
@@ -46,7 +45,7 @@ func (l *captureLogger) Enabled(context.Context, otellog.EnabledParameters) bool
 func TestStatementLogRecords(t *testing.T) {
 	logger := &captureLogger{}
 	tracerProvider := sdktrace.NewTracerProvider()
-	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "log.sqlite")}, captureLoggerProvider{logger: logger}, tracerProvider, metricnoop.NewMeterProvider(), nil)
+	db, err := New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "log.sqlite")}, WithLoggerProvider(captureLoggerProvider{logger: logger}), WithTracerProvider(tracerProvider))
 	if err != nil {
 		t.Fatalf("new database: %v", err)
 	}
