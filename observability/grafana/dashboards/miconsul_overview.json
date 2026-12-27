@@ -1386,7 +1386,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{service_name=\"miconsul\", deployment_environment_name=~\"$env\"} | scope_name=\"github.com/skudra-go/ant/contrib/otel\" | duration > 50000000",
+          "expr": "{service_name=\"miconsul\", deployment_environment_name=~\"$env\"} | scope_name=\"github.com/skudra-go/ant\" | duration > 50000000",
           "queryType": "range",
           "maxLines": 200
         }

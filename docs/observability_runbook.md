@@ -162,7 +162,7 @@ OTel logs export errors to stderr.
   `db_client_operation_duration_seconds_*`, `db_client_connection_count`,
   `db_client_connection_limit`, `ant_pool_waits_total` and
   `ant_pool_wait_time_seconds_total`.
-- DB logs (`scope_name=github.com/skudra-go/ant/contrib/otel`): one record per statement from Ant's
+- DB logs (`scope_name=github.com/skudra-go/ant`): one record per statement from Ant's
   logger, without values. The body is `ant: statement` (DEBUG),
   `ant: slow statement` (WARN, 150 ms or more) or `ant: statement failed`
   (ERROR).
@@ -302,7 +302,7 @@ histogram_quantile(
 - DB query events:
 
 ```logql
-{service_name="miconsul"} | scope_name=`github.com/skudra-go/ant/contrib/otel`
+{service_name="miconsul"} | scope_name=`github.com/skudra-go/ant`
 ```
 
 - HTTP route filter:
@@ -314,13 +314,13 @@ histogram_quantile(
 - DB statements over 50 ms (`duration` is in nanoseconds):
 
 ```logql
-{service_name="miconsul"} | scope_name=`github.com/skudra-go/ant/contrib/otel` | duration > 50000000
+{service_name="miconsul"} | scope_name=`github.com/skudra-go/ant` | duration > 50000000
 ```
 
 - Failed DB statements:
 
 ```logql
-{service_name="miconsul"} | scope_name=`github.com/skudra-go/ant/contrib/otel` | severity_text=`ERROR`
+{service_name="miconsul"} | scope_name=`github.com/skudra-go/ant` | severity_text=`ERROR`
 ```
 
 - Correlate logs by trace id:

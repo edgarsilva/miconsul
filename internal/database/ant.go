@@ -33,7 +33,7 @@ type AppDB struct {
 
 const (
 	scopeName              = "github.com/skudra-go/ant/contrib/otel"
-	poolName               = "sqlite"
+	logScopeName           = "github.com/skudra-go/ant"
 	slowStatementThreshold = 150 * time.Millisecond
 )
 
@@ -85,7 +85,7 @@ func withMetrics(provider metric.MeterProvider, namespace string) (ant.Option, e
 // withOtelLogger emits every Ant statement as an OTel log record, without its
 // values: slow ones as warnings and failed ones as errors.
 func withOtelLogger(provider otellog.LoggerProvider) ant.Option {
-	logger := otelslog.NewLogger(scopeName, otelslog.WithLoggerProvider(provider))
+	logger := otelslog.NewLogger(logScopeName, otelslog.WithLoggerProvider(provider))
 
 	return ant.WithLogger(logger, ant.SlowThreshold(slowStatementThreshold))
 }
