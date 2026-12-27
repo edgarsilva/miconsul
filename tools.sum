@@ -275,6 +275,8 @@ github.com/skudra-go/ant/tools/antvet v0.0.0-20261212015745-cd1994e505dc h1:soQZ
 github.com/skudra-go/ant/tools/antvet v0.0.0-20261212015745-cd1994e505dc/go.mod h1:KE4NIE8kxDL/Fg5cIGEI06z9HAOlHAq2QaS8+RIYrZg=
 github.com/skudra-go/ant/tools/antvet v0.9.0 h1:AjUZukFVyJKmXQy+gHzegppelB3YuxgVWF9f1nvhrkA=
 github.com/skudra-go/ant/tools/antvet v0.9.0/go.mod h1:FBDoOmcy5wzCW/bDFLPxZKKOGdvyY5hJ8BJkkyi6YsE=
+github.com/skudra-go/ant/tools/antvet v0.12.0 h1:q/RPTlubJWT8Q7g+U6CrE0sXUjawWYo1WZ1cbYnR1qU=
+github.com/skudra-go/ant/tools/antvet v0.12.0/go.mod h1:FBDoOmcy5wzCW/bDFLPxZKKOGdvyY5hJ8BJkkyi6YsE=
 github.com/spf13/afero v1.15.0 h1:b/YBCLWAJdFWJTN9cLhiXXcD7mzKn9Dm86dNnfyQw1I=
 github.com/spf13/afero v1.15.0/go.mod h1:NC2ByUVxtQs4b3sIUphxK0NioZnmxgyCrfzeuq8lxMg=
 github.com/spf13/cast v1.10.0 h1:h2x0u2shc1QuLHfxi+cTJvs30+ZAHOGRic8uyGTDWxY=

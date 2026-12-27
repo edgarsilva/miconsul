@@ -22,7 +22,7 @@ func TestAntReadsDriverErrors(t *testing.T) {
 		{"foreign key", sqlite3.Error{Code: sqlite3.ErrConstraint, ExtendedCode: sqlite3.ErrConstraintForeignKey}, "23503"},
 		{"not null", sqlite3.Error{Code: sqlite3.ErrConstraint, ExtendedCode: sqlite3.ErrConstraintNotNull}, "23502"},
 		{"check", sqlite3.Error{Code: sqlite3.ErrConstraint, ExtendedCode: sqlite3.ErrConstraintCheck}, "23514"},
-		{"busy", sqlite3.Error{Code: sqlite3.ErrBusy}, "40001"},
+		{"busy", sqlite3.Error{Code: sqlite3.ErrBusy, ExtendedCode: sqlite3.ErrNoExtended(sqlite3.ErrBusy)}, "40001"},
 		{"busy snapshot", sqlite3.Error{Code: sqlite3.ErrBusy, ExtendedCode: sqlite3.ErrBusySnapshot}, "40001"},
 		{"other driver error", sqlite3.Error{Code: sqlite3.ErrCorrupt}, ""},
 		{"not a driver error", errors.New("boom"), ""},
