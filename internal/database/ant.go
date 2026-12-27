@@ -2,7 +2,6 @@ package database
 
 import (
 	"database/sql"
-	"errors"
 	"fmt"
 	"log/slog"
 	"os"
@@ -12,10 +11,8 @@ import (
 	"miconsul/internal/lib/appenv"
 	"miconsul/internal/models"
 
-	"github.com/mattn/go-sqlite3"
 	"github.com/skudra-go/ant"
 	"github.com/skudra-go/ant/contrib/otel"
-	"github.com/skudra-go/ant/dialect"
 	"github.com/skudra-go/ant/dialect/sqlite"
 	otellog "go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/trace"
@@ -34,8 +31,6 @@ type AppDB struct {
 }
 
 const tracerName = "github.com/skudra-go/ant/contrib/otel"
-
-func init() { dialect.RegisterErrors(sqliteState) }
 
 func newAppDB(pool *sql.DB, options ...ant.Option) (*AppDB, error) {
 	appDB, err := ant.Wrap[AppDB](sqlite.Dialect, pool, options...)
@@ -72,30 +67,4 @@ func withTracer(provider trace.TracerProvider, namespace string) ant.Option {
 // withOtelLogger emits every Ant statement as a db_query OTel log record.
 func withOtelLogger(logger otellog.Logger) ant.Option {
 	return ant.WithInterceptor(telemetry.NewAntLogger(logger))
-}
-
-// sqliteState returns the SQLSTATE code of an error from the go-sqlite3 driver,
-// or "" when err is not one or has no matching code. Ant's error helpers, such
-// as ant.IsUniqueViolation, read it.
-func sqliteState(err error) string {
-	sqliteErr, ok := errors.AsType[sqlite3.Error](err)
-	if !ok {
-		return ""
-	}
-	if sqliteErr.Code == sqlite3.ErrBusy {
-		return "40001"
-	}
-
-	switch sqliteErr.ExtendedCode {
-	case sqlite3.ErrConstraintUnique, sqlite3.ErrConstraintPrimaryKey:
-		return "23505"
-	case sqlite3.ErrConstraintForeignKey:
-		return "23503"
-	case sqlite3.ErrConstraintNotNull:
-		return "23502"
-	case sqlite3.ErrConstraintCheck:
-		return "23514"
-	default:
-		return ""
-	}
 }
