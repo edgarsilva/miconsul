@@ -126,12 +126,12 @@ func TestLogtoSignInEndsSignedInOrWithAnError(t *testing.T) {
 		sub      string
 		email    string
 		wantPath string
-		wantText string
+		wantText []string
 	}{
-		{"home for the linked account", "logto_sub_1", "logto@example.com", "/", "signed in"},
-		{"home for a new account", "logto_sub_2", "new@example.com", "/", "signed in"},
-		{"sign-in error for the email of another account", "logto_sub_2", "logto@example.com", "/signin", "Logto sign-in failed. Please try again."},
-		{"sign-in error for an account without an email", "logto_sub_2", "", "/signin", "Logto sign-in failed. Please try again."},
+		{"home for the linked account", "logto_sub_1", "logto@example.com", "/", []string{"signed in"}},
+		{"home for a new account", "logto_sub_2", "new@example.com", "/", []string{"signed in"}},
+		{"sign-in error for the email of another account", "logto_sub_2", "logto@example.com", "/signin", []string{"This email address already belongs to another account.", `href="/logto/signout"`}},
+		{"sign-in error for an account without an email", "logto_sub_2", "", "/signin", []string{"Your account needs an email address to sign in.", `href="/logto/signout"`}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -149,9 +149,17 @@ func TestLogtoSignInEndsSignedInOrWithAnError(t *testing.T) {
 				return c.SendString("signed in")
 			})
 
-			path, body := followLogtoSignIn(t, app, logtoServer)
-			if path != tt.wantPath || !strings.Contains(body, tt.wantText) {
-				t.Fatalf("sign-in ended at %q, want %q with %q", path, tt.wantPath, tt.wantText)
+			path, body, signIns := followLogtoSignIn(t, app, logtoServer)
+			if path != tt.wantPath {
+				t.Errorf("sign-in ended at %q, want %q", path, tt.wantPath)
+			}
+			for _, want := range tt.wantText {
+				if !strings.Contains(body, want) {
+					t.Errorf("last page does not contain %q", want)
+				}
+			}
+			if signIns != 1 {
+				t.Errorf("went to Logto %d times, want 1", signIns)
 			}
 		})
 	}
@@ -159,8 +167,9 @@ func TestLogtoSignInEndsSignedInOrWithAnError(t *testing.T) {
 
 // followLogtoSignIn opens /signin and follows the redirects as a browser does,
 // with Logto approving every sign-in. It returns the path and body of the page
-// where they end, and fails the test after 30 redirects.
-func followLogtoSignIn(t *testing.T, app *fiber.App, logtoServer *fakeLogto) (path, body string) {
+// where they end and how many times they went to Logto, and fails the test
+// after 30 redirects.
+func followLogtoSignIn(t *testing.T, app *fiber.App, logtoServer *fakeLogto) (path, body string, signIns int) {
 	t.Helper()
 
 	cookies := map[string]*http.Cookie{}
@@ -185,7 +194,7 @@ func followLogtoSignIn(t *testing.T, app *fiber.App, logtoServer *fakeLogto) (pa
 			if err != nil {
 				t.Fatalf("read %s: %v", target, err)
 			}
-			return req.URL.Path, string(page)
+			return req.URL.Path, string(page), signIns
 		}
 
 		next, err := url.Parse(location)
@@ -194,12 +203,13 @@ func followLogtoSignIn(t *testing.T, app *fiber.App, logtoServer *fakeLogto) (pa
 		}
 		target = location
 		if strings.HasPrefix(location, logtoServer.srv.URL) {
+			signIns++
 			target = "/logto/callback?code=code_1&state=" + url.QueryEscape(next.Query().Get("state"))
 		}
 	}
 
 	t.Fatalf("sign-in still redirects after 30 requests, last to %s", target)
-	return "", ""
+	return "", "", 0
 }
 
 // fakeLogto is a Logto server whose token endpoint either rejects every

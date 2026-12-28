@@ -26,6 +26,13 @@ import (
 var (
 	errLogtoEmailLinked     = errors.New("email belongs to a user with another logto account")
 	errLogtoEmailUnverified = errors.New("email of an existing user is not verified by logto")
+	errLogtoEmailMissing    = errors.New("logto account has no email")
+)
+
+const (
+	logtoCodeEmailTaken      = "email_taken"
+	logtoCodeEmailUnverified = "email_unverified"
+	logtoCodeEmailMissing    = "email_missing"
 )
 
 type LogtoStrategy struct {
@@ -93,6 +100,7 @@ func (s LogtoStrategy) Metadata() AuthenticatorMeta {
 	return AuthenticatorMeta{
 		Enabled:                logtoEnabled(s.runtime.AppEnv()),
 		SigninPath:             "/logto/signin",
+		SignoutPath:            "/logto/signout",
 		ErrorQueryKey:          "logto_error",
 		LoggedOutQueryKey:      "logged_out",
 		SkipRedirectSessionKey: "logto_skip_redirect",
@@ -100,6 +108,11 @@ func (s LogtoStrategy) Metadata() AuthenticatorMeta {
 		ErrorRedirectMax:       3,
 		ErrorMessage:           "Logto sign-in failed. Please try again.",
 		SignedOutMessage:       "You have been signed out.",
+		RefusedMessages: map[string]string{
+			logtoCodeEmailTaken:      "This email address already belongs to another account. Contact support to get access.",
+			logtoCodeEmailUnverified: "Verify your email address, then sign in again.",
+			logtoCodeEmailMissing:    "Your account needs an email address to sign in.",
+		},
 	}
 }
 
@@ -138,8 +151,11 @@ func NewLogtoClient(sess *session.Session, config *logto.LogtoConfig) (client *l
 }
 
 func NewLogtoUser(idClaims logtocore.IdTokenClaims) (LogtoUser, error) {
-	if idClaims.Sub == "" || idClaims.Email == "" {
+	if idClaims.Sub == "" {
 		return LogtoUser{}, errors.New("missing required id token claims")
+	}
+	if idClaims.Email == "" {
+		return LogtoUser{}, errLogtoEmailMissing
 	}
 
 	return LogtoUser{
@@ -197,6 +213,21 @@ func logtoRedirectURI(env *appenv.Env, path string) (string, error) {
 // user's sign-in at Logto.
 func clearLogtoSignIn(logtoClient *logto.LogtoClient) {
 	logtoClient.SetIdToken("")
+}
+
+// logtoErrorCode returns the error code of the sign-in page for err: its own
+// code when the account may not sign in, or fallback.
+func logtoErrorCode(err error, fallback string) string {
+	switch {
+	case errors.Is(err, errLogtoEmailLinked):
+		return logtoCodeEmailTaken
+	case errors.Is(err, errLogtoEmailUnverified):
+		return logtoCodeEmailUnverified
+	case errors.Is(err, errLogtoEmailMissing):
+		return logtoCodeEmailMissing
+	default:
+		return fallback
+	}
 }
 
 func logtoIDTokenClaimsJSON(logtoClient *logto.LogtoClient) string {
