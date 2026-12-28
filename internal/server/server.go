@@ -2,7 +2,6 @@
 package server
 
 import (
-	"context"
 	"errors"
 	"fmt"
 	"strconv"
@@ -376,23 +375,16 @@ func WithLoggerProvider(provider otellog.LoggerProvider) ServerOption {
 	}
 }
 
-// WithCache sets the cache. Without it, or with nil, the server uses
-// cache.Off, which stores nothing.
-func WithCache(cache Cache) ServerOption {
+// WithCache sets the cache and registers its health check. Without it, or with
+// nil or cache.Off, the server stores nothing and reports no cache.
+func WithCache(c Cache) ServerOption {
 	return func(server *Server) error {
-		if cache == nil {
+		if _, off := c.(cache.Off); off || c == nil {
 			return nil
 		}
 
-		server.Cache = cache
-		return nil
-	}
-}
-
-// WithHealthCheck registers check under name, as AddHealthCheck does.
-func WithHealthCheck(name string, check func(context.Context) error) ServerOption {
-	return func(server *Server) error {
-		server.AddHealthCheck(name, check)
+		server.Cache = c
+		server.AddHealthCheck("cache", c.Ping)
 		return nil
 	}
 }

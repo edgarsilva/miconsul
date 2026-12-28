@@ -189,7 +189,6 @@ func bootstrapServer(ctx context.Context) (bootstrapResult, error) {
 		server.WithLoggerProvider(telemetry.loggerProvider),
 		server.WithLocalizer(localize.New(preferences.LocaleSpanish, preferences.LocaleEnglish)),
 		server.WithCache(appCache),
-		server.WithHealthCheck("cache", appCache.Ping),
 	)
 	if err != nil {
 		log.Printf("failed to initialize server: %v", err)
