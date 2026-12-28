@@ -3,6 +3,7 @@
 package auth
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"errors"
@@ -364,7 +365,12 @@ func (s *service) saveLogtoUser(ctx context.Context, logtoUser LogtoUser) error 
 	userExists := user.ID != 0
 	extIDMatchesUID := user.ExtID == logtoUser.UID
 	if userExists && extIDMatchesUID {
-		return nil
+		name := logtoUser.profileName()
+		if user.Name != "" || name == "" {
+			return nil
+		}
+
+		return s.updateUserNameByID(ctx, user.ID, name)
 	}
 
 	if user.Password == "" {
@@ -375,14 +381,11 @@ func (s *service) saveLogtoUser(ctx context.Context, logtoUser LogtoUser) error 
 		user.Password = string(rndPwd)
 	}
 
-	user.Name = logtoUser.Name
+	user.Name = cmp.Or(logtoUser.profileName(), user.Name)
 	user.ExtID = logtoUser.UID
 	user.Email = logtoUser.Email
-	user.ProfilePic = logtoUser.Picture
-	if logtoUser.Picture == "" && logtoUser.Identities.Google.Details.Avatar != "" {
-		user.ProfilePic = logtoUser.Identities.Google.Details.Avatar
-	}
-	user.Phone = logtoUser.PhoneNumber
+	user.ProfilePic = cmp.Or(logtoUser.Picture, logtoUser.Identities.Google.Details.Avatar, user.ProfilePic)
+	user.Phone = cmp.Or(logtoUser.PhoneNumber, user.Phone)
 	if !userExists || user.Role == "" {
 		user.Role = models.UserRoleUser
 	}
@@ -409,6 +412,16 @@ func (s *service) saveLogtoUser(ctx context.Context, logtoUser LogtoUser) error 
 		)
 	if err != nil {
 		return fmt.Errorf("update user from logto claims: %w", err)
+	}
+
+	return nil
+}
+
+// updateUserNameByID writes the name of the user with userID.
+func (s *service) updateUserNameByID(ctx context.Context, userID uint, name string) error {
+	u := models.Users
+	if _, err := s.DB.Users.Where(ant.Eq(&u.ID, userID)).Update(ctx, ant.Set(&u.Name, name)); err != nil {
+		return fmt.Errorf("update user name: %w", err)
 	}
 
 	return nil
