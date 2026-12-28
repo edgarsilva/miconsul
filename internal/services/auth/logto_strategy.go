@@ -144,6 +144,7 @@ func NewLogtoUser(idClaims logtocore.IdTokenClaims) (LogtoUser, error) {
 		Username:      idClaims.Username,
 		Picture:       idClaims.Picture,
 		Email:         idClaims.Email,
+		EmailVerified: idClaims.EmailVerified,
 		PhoneNumber:   idClaims.PhoneNumber,
 		Roles:         idClaims.Roles,
 		Organizations: idClaims.Organizations,
