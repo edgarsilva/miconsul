@@ -139,6 +139,7 @@ func (s *service) HandleLogtoCallback(c fiber.Ctx) error {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, "claims mapping failed")
 		log.Error("failed to build user from id token claims:", err)
+		logtoClient.SetIdToken("")
 		return s.Redirect(c, "/signin?logto_error=claims")
 	}
 
@@ -154,6 +155,7 @@ func (s *service) HandleLogtoCallback(c fiber.Ctx) error {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, "user sync failed")
 		log.Error(err)
+		logtoClient.SetIdToken("")
 		return s.Redirect(c, "/signin?logto_error=user_sync")
 	}
 

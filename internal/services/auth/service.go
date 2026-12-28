@@ -42,6 +42,8 @@ var (
 	errAuthInvalidCredentials  = errors.New("invalid credentials")
 	errAuthPendingConfirmation = errors.New("email pending confirmation")
 	errAuthSessionCreate       = errors.New("create session")
+	errLogtoEmailLinked        = errors.New("email belongs to a user with another logto account")
+	errLogtoEmailUnverified    = errors.New("email of an existing user is not verified by logto")
 	errAuthSignupEmailSend     = errors.New("send signup email")
 
 	// ErrLogtoPartiallyConfigured is returned by New when some, but not all,
@@ -355,7 +357,8 @@ func (s *service) resetPasswordVerifyToken(ctx context.Context, token string) (e
 
 // saveLogtoUser stores the user of a Logto sign-in. The user linked to the
 // Logto account keeps their profile, except for a blank name and the email.
-// Without one, the user with the email is linked, or a new user is created.
+// Without one, the user with the email is linked, or a new user is created. It
+// links no user who has another Logto account, and none by an unverified email.
 func (s *service) saveLogtoUser(ctx context.Context, logtoUser LogtoUser) error {
 	ctx, span := s.Trace(ctx, "auth/logto:saveLogtoUser")
 	defer span.End()
@@ -374,6 +377,13 @@ func (s *service) saveLogtoUser(ctx context.Context, logtoUser LogtoUser) error 
 	}
 
 	userExists := user.ID != 0
+	if userExists && user.ExtID != "" {
+		return errLogtoEmailLinked
+	}
+	if userExists && !logtoUser.EmailVerified {
+		return errLogtoEmailUnverified
+	}
+
 	if user.Password == "" {
 		rndPwd, err := bcrypt.GenerateFromPassword([]byte(rand.Text()), 8)
 		if err != nil {
