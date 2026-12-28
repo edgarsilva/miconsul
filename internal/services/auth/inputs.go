@@ -2,7 +2,9 @@ package auth
 
 import (
 	"errors"
+	"miconsul/internal/models"
 	"strings"
+	"unicode/utf8"
 )
 
 // signinInput is the API sign-in request body.
@@ -38,7 +40,7 @@ func (in signupInput) validate() error {
 		return errors.New("passwords don't match")
 	}
 
-	if !isEmail(in.Email) {
+	if !isEmail(in.Email) || utf8.RuneCountInString(in.Email) > models.EmailMaxLen {
 		return errors.New("email address is invalid")
 	}
 
