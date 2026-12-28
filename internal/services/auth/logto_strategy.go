@@ -23,6 +23,11 @@ import (
 	logtocore "github.com/logto-io/go/core"
 )
 
+var (
+	errLogtoEmailLinked     = errors.New("email belongs to a user with another logto account")
+	errLogtoEmailUnverified = errors.New("email of an existing user is not verified by logto")
+)
+
 type LogtoStrategy struct {
 	runtime Runtime
 }
@@ -144,6 +149,7 @@ func NewLogtoUser(idClaims logtocore.IdTokenClaims) (LogtoUser, error) {
 		Username:      idClaims.Username,
 		Picture:       idClaims.Picture,
 		Email:         idClaims.Email,
+		EmailVerified: idClaims.EmailVerified,
 		PhoneNumber:   idClaims.PhoneNumber,
 		Roles:         idClaims.Roles,
 		Organizations: idClaims.Organizations,
@@ -185,6 +191,12 @@ func logtoRedirectURI(env *appenv.Env, path string) (string, error) {
 
 	uri := url.URL{Scheme: protocol, Host: domain, Path: path}
 	return uri.String(), nil
+}
+
+// clearLogtoSignIn signs the session out of Logto locally, without ending the
+// user's sign-in at Logto.
+func clearLogtoSignIn(logtoClient *logto.LogtoClient) {
+	logtoClient.SetIdToken("")
 }
 
 func logtoIDTokenClaimsJSON(logtoClient *logto.LogtoClient) string {

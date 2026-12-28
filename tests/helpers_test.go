@@ -101,23 +101,13 @@ func newTestHarness(t *testing.T, envOpts ...func(*appenv.Env)) *testHarness {
 		t.Fatalf("apply migrations: %v", err)
 	}
 
-	createdPublicDir := false
-	if _, err := os.Stat("public"); os.IsNotExist(err) {
-		createdPublicDir = true
-	}
+	t.Chdir(tmpDir)
 	if err := os.MkdirAll("public/.well-known", 0o755); err != nil {
 		t.Fatalf("create test public dir: %v", err)
 	}
 	if err := os.WriteFile("public/favicon.ico", []byte("ico"), 0o644); err != nil {
 		t.Fatalf("create test favicon: %v", err)
 	}
-	t.Cleanup(func() {
-		if createdPublicDir {
-			_ = os.RemoveAll("public")
-			return
-		}
-		_ = os.Remove("public/favicon.ico")
-	})
 
 	objectStore, err := objstore.NewDisk(env.AssetsDir)
 	if err != nil {

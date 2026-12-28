@@ -40,6 +40,7 @@ type LogtoUser struct {
 	Username      string     `json:"username"`
 	Picture       string     `json:"picture"`
 	Email         string     `json:"email"`
+	EmailVerified bool       `json:"email_verified"`
 	PhoneNumber   string     `json:"phoneNumber"`
 	Roles         []string   `json:"roles"`
 	Organizations []string   `json:"organizations"`

@@ -53,4 +53,19 @@ func TestAntReadsDriverErrors(t *testing.T) {
 			t.Errorf("update error = %v, want a unique violation", err)
 		}
 	})
+
+	t.Run("two users can share a blank ext id but not a Logto one", func(t *testing.T) {
+		db := newMigratedDB(t)
+		ana := models.User{UID: models.NewUID(), Email: "ana@example.com", Password: "hash"}
+		bob := models.User{UID: models.NewUID(), Email: "bob@example.com", Password: "hash"}
+		eve := models.User{UID: models.NewUID(), Email: "eve@example.com", Password: "hash", ExtID: "ext_1"}
+		if err := db.Users.Insert(t.Context(), &ana, &bob, &eve); err != nil {
+			t.Fatalf("seed users: %v", err)
+		}
+
+		again := models.User{UID: models.NewUID(), Email: "again@example.com", Password: "hash", ExtID: eve.ExtID}
+		if err := db.Users.Insert(t.Context(), &again); !ant.IsUniqueViolation(err) {
+			t.Errorf("insert error = %v, want a unique violation", err)
+		}
+	})
 }
