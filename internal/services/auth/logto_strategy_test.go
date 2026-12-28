@@ -10,6 +10,7 @@ import (
 	"math/big"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -119,6 +120,88 @@ func TestHandleLogtoSignin(t *testing.T) {
 	}
 }
 
+func TestLogtoSignInEndsSignedInOrWithAnError(t *testing.T) {
+	tests := []struct {
+		name     string
+		sub      string
+		email    string
+		wantPath string
+		wantText string
+	}{
+		{"home for the linked account", "logto_sub_1", "logto@example.com", "/", "signed in"},
+		{"home for a new account", "logto_sub_2", "new@example.com", "/", "signed in"},
+		{"sign-in error for the email of another account", "logto_sub_2", "logto@example.com", "/signin", "Logto sign-in failed. Please try again."},
+		{"sign-in error for an account without an email", "logto_sub_2", "", "/signin", "Logto sign-in failed. Please try again."},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc, _, logtoServer := newLogtoTestService(t)
+			logtoServer.sub, logtoServer.email = tt.sub, tt.email
+
+			app := fiber.New()
+			app.Get("/signin", svc.HandleSigninPage)
+			app.Get("/logto/signin", svc.HandleLogtoSignin)
+			app.Get("/logto/callback", svc.HandleLogtoCallback)
+			app.Get("/", func(c fiber.Ctx) error {
+				if _, err := NewLogtoStrategy(svc).Authenticate(c); err != nil {
+					return c.SendString("landing page")
+				}
+				return c.SendString("signed in")
+			})
+
+			path, body := followLogtoSignIn(t, app, logtoServer)
+			if path != tt.wantPath || !strings.Contains(body, tt.wantText) {
+				t.Fatalf("sign-in ended at %q, want %q with %q", path, tt.wantPath, tt.wantText)
+			}
+		})
+	}
+}
+
+// followLogtoSignIn opens /signin and follows the redirects as a browser does,
+// with Logto approving every sign-in. It returns the path and body of the page
+// where they end, and fails the test after 30 redirects.
+func followLogtoSignIn(t *testing.T, app *fiber.App, logtoServer *fakeLogto) (path, body string) {
+	t.Helper()
+
+	cookies := map[string]*http.Cookie{}
+	target := "/signin"
+	for range 30 {
+		req := httptest.NewRequest(http.MethodGet, target, nil)
+		req.Host = "localhost:3000"
+		for _, cookie := range cookies {
+			req.AddCookie(cookie)
+		}
+		resp, err := app.Test(req)
+		if err != nil {
+			t.Fatalf("get %s: %v", target, err)
+		}
+		for _, cookie := range resp.Cookies() {
+			cookies[cookie.Name] = cookie
+		}
+
+		location := resp.Header.Get("Location")
+		if location == "" {
+			page, err := io.ReadAll(resp.Body)
+			if err != nil {
+				t.Fatalf("read %s: %v", target, err)
+			}
+			return req.URL.Path, string(page)
+		}
+
+		next, err := url.Parse(location)
+		if err != nil {
+			t.Fatalf("parse redirect %q: %v", location, err)
+		}
+		target = location
+		if strings.HasPrefix(location, logtoServer.srv.URL) {
+			target = "/logto/callback?code=code_1&state=" + url.QueryEscape(next.Query().Get("state"))
+		}
+	}
+
+	t.Fatalf("sign-in still redirects after 30 requests, last to %s", target)
+	return "", ""
+}
+
 // fakeLogto is a Logto server whose token endpoint either rejects every
 // refresh token (revoke) or issues new tokens.
 type fakeLogto struct {
@@ -126,6 +209,7 @@ type fakeLogto struct {
 	key    *rsa.PrivateKey
 	appID  string
 	sub    string
+	email  string
 	revoke bool
 	calls  atomic.Int32
 }
@@ -196,6 +280,9 @@ func (fl *fakeLogto) idToken(t *testing.T) string {
 		"sub": fl.sub,
 		"iat": now.Unix(),
 		"exp": now.Add(time.Hour).Unix(),
+
+		"email":          fl.email,
+		"email_verified": fl.email != "",
 	})
 	token.Header["kid"] = "test"
 

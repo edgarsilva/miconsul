@@ -769,6 +769,40 @@ func TestSaveLogtoUserFindsTheAccountByItsLogtoID(t *testing.T) {
 	}
 }
 
+func TestSaveLogtoUserRefusesToLinkAnAccount(t *testing.T) {
+	tests := []struct {
+		name     string
+		extID    string
+		verified bool
+	}{
+		{"with an unverified email", "", false},
+		{"that is linked to another Logto account", "ext_ana", true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc := newAuthServiceForTests(t)
+			ana := models.User{Email: "ana@example.com", ExtID: tt.extID, Name: "Dr. Ana", Password: "hash", Role: models.UserRoleUser}
+			dbtest.Insert(t, &svc.DB.Users, &ana)
+
+			err := svc.saveLogtoUser(t.Context(), LogtoUser{UID: "ext_eve", Name: "Eve", Email: "ana@example.com", EmailVerified: tt.verified})
+			if err == nil {
+				t.Error("saveLogtoUser = nil, want an error")
+			}
+
+			got, err := svc.takeUserByEmail(t.Context(), "ana@example.com")
+			if err != nil {
+				t.Fatalf("take ana: %v", err)
+			}
+			if got.ExtID != tt.extID || got.Name != "Dr. Ana" {
+				t.Errorf("ana = ext id %q name %q, want %q Dr. Ana", got.ExtID, got.Name, tt.extID)
+			}
+			if count, err := svc.DB.Users.Count(t.Context()); err != nil || count != 1 {
+				t.Errorf("users = %d (%v), want 1", count, err)
+			}
+		})
+	}
+}
+
 func TestSignupInputRefusesAnEmailOverTheLimit(t *testing.T) {
 	domain := "@example.com"
 	atLimit := strings.Repeat("a", models.EmailMaxLen-len(domain)) + domain
