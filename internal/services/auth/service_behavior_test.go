@@ -157,7 +157,7 @@ func TestSaveLogtoUserPaths(t *testing.T) {
 		u := models.User{Email: "logto-update@example.com", Password: "", Role: models.UserRoleUser}
 		dbtest.Insert(t, &svc.DB.Users, &u)
 
-		err := svc.saveLogtoUser(context.Background(), LogtoUser{UID: "logto_updated", Email: "logto-update@example.com", Name: "Updated"})
+		err := svc.saveLogtoUser(context.Background(), LogtoUser{UID: "logto_updated", Email: "logto-update@example.com", EmailVerified: true, Name: "Updated"})
 		if err != nil {
 			t.Fatalf("expected update success, got %v", err)
 		}
@@ -179,7 +179,7 @@ func TestSaveLogtoUserPaths(t *testing.T) {
 		seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "logto-save-error@example.com", Password: "Password1!"})
 		forceUsersUpdateError(t, svc)
 
-		err := svc.saveLogtoUser(context.Background(), LogtoUser{UID: "logto_err", Email: "logto-save-error@example.com"})
+		err := svc.saveLogtoUser(context.Background(), LogtoUser{UID: "logto_err", Email: "logto-save-error@example.com", EmailVerified: true})
 		if err == nil {
 			t.Fatalf("expected save error")
 		}
@@ -226,7 +226,7 @@ func TestSaveLogtoUserPaths(t *testing.T) {
 		svc := newAuthServiceForTests(t)
 		seeded := seedAuthUserWithOptions(t, svc, authUserSeedOptions{Email: "logto-keep@example.com", Password: "Password1!"})
 
-		if err := svc.saveLogtoUser(context.Background(), LogtoUser{UID: "ext_keep", Email: "logto-keep@example.com", Name: "Kept"}); err != nil {
+		if err := svc.saveLogtoUser(context.Background(), LogtoUser{UID: "ext_keep", Email: "logto-keep@example.com", EmailVerified: true, Name: "Kept"}); err != nil {
 			t.Fatalf("saveLogtoUser: %v", err)
 		}
 
@@ -564,7 +564,7 @@ func TestSaveLogtoUserGivesAnExistingUserWithoutARoleTheUserRole(t *testing.T) {
 		t.Fatalf("insert user: %v", err)
 	}
 
-	if err := svc.saveLogtoUser(context.Background(), LogtoUser{UID: "ext_roleless", Email: "roleless@example.com"}); err != nil {
+	if err := svc.saveLogtoUser(context.Background(), LogtoUser{UID: "ext_roleless", Email: "roleless@example.com", EmailVerified: true}); err != nil {
 		t.Fatalf("saveLogtoUser: %v", err)
 	}
 
@@ -635,7 +635,7 @@ func TestUserWritesLeaveOtherUsersUntouched(t *testing.T) {
 	t.Run("a Logto sign-in only updates that user", func(t *testing.T) {
 		svc, _, bob := setup(t)
 
-		if err := svc.saveLogtoUser(context.Background(), LogtoUser{UID: "ext_ana", Email: "ana@example.com", Name: "Ana"}); err != nil {
+		if err := svc.saveLogtoUser(context.Background(), LogtoUser{UID: "ext_ana", Email: "ana@example.com", EmailVerified: true, Name: "Ana"}); err != nil {
 			t.Fatalf("saveLogtoUser: %v", err)
 		}
 
@@ -708,7 +708,7 @@ func TestSaveLogtoUserFillsTheProfile(t *testing.T) {
 			if tt.existing.Email != "" {
 				dbtest.Insert(t, &svc.DB.Users, &tt.existing)
 			}
-			tt.logto.UID, tt.logto.Email = "ext_ana", "ana@example.com"
+			tt.logto.UID, tt.logto.Email, tt.logto.EmailVerified = "ext_ana", "ana@example.com", true
 
 			if err := svc.saveLogtoUser(t.Context(), tt.logto); err != nil {
 				t.Fatalf("saveLogtoUser: %v", err)
@@ -720,6 +720,50 @@ func TestSaveLogtoUserFillsTheProfile(t *testing.T) {
 			}
 			if got.Name != tt.want.Name || got.Phone != tt.want.Phone || got.ProfilePic != tt.want.ProfilePic || got.ExtID != "ext_ana" {
 				t.Errorf("name=%q phone=%q pic=%q ext=%q, want name=%q phone=%q pic=%q", got.Name, got.Phone, got.ProfilePic, got.ExtID, tt.want.Name, tt.want.Phone, tt.want.ProfilePic)
+			}
+		})
+	}
+}
+
+func TestSaveLogtoUserFindsTheAccountByItsLogtoID(t *testing.T) {
+	ana := models.User{Email: "ana@example.com", ExtID: "ext_ana", Name: "Dr. Ana", Password: "hash", Role: models.UserRoleUser}
+	bob := models.User{Email: "bob@example.com", ExtID: "ext_bob", Name: "Dr. Bob", Password: "hash", Role: models.UserRoleUser}
+
+	tests := []struct {
+		name      string
+		logto     LogtoUser
+		wantEmail string
+	}{
+		{"a new verified email replaces the old one", LogtoUser{Email: "ana.new@example.com", EmailVerified: true}, "ana.new@example.com"},
+		{"a new unverified email is ignored", LogtoUser{Email: "ana.new@example.com"}, "ana@example.com"},
+		{"a new email that another user has is ignored", LogtoUser{Email: "bob@example.com", EmailVerified: true}, "ana@example.com"},
+		{"the same email stays", LogtoUser{Email: "ana@example.com", EmailVerified: true}, "ana@example.com"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc := newAuthServiceForTests(t)
+			ana, bob := ana, bob
+			dbtest.Insert(t, &svc.DB.Users, &ana)
+			dbtest.Insert(t, &svc.DB.Users, &bob)
+			tt.logto.UID = "ext_ana"
+
+			if err := svc.saveLogtoUser(t.Context(), tt.logto); err != nil {
+				t.Fatalf("saveLogtoUser: %v", err)
+			}
+
+			got, err := TakeUserByExtID(t.Context(), svc, "ext_ana")
+			if err != nil {
+				t.Fatalf("take ana: %v", err)
+			}
+			if got.ID != ana.ID || got.Email != tt.wantEmail || got.Name != "Dr. Ana" {
+				t.Errorf("ana = id %d email %q name %q, want id %d email %q name Dr. Ana", got.ID, got.Email, got.Name, ana.ID, tt.wantEmail)
+			}
+			other, err := TakeUserByExtID(t.Context(), svc, "ext_bob")
+			if err != nil || other.ID != bob.ID || other.Email != "bob@example.com" {
+				t.Errorf("bob = id %d email %q (%v), want untouched", other.ID, other.Email, err)
+			}
+			if count, err := svc.DB.Users.Count(t.Context()); err != nil || count != 2 {
+				t.Errorf("users = %d (%v), want 2", count, err)
 			}
 		})
 	}
