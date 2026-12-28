@@ -40,7 +40,7 @@ When two pull apart, weigh them.
 - **Build for the end state.** In a planned rewrite or migration, go straight to the target, without throwaway compatibility code. Say up front what may break, keep it on the branch, check what you touch, run all checks before merge.
 - **Build the lever.** For non-trivial work, write the smallest script, codemod or check that does or proves it. Do one unit by hand, check the tool against it, make it safe to rerun. Commit it only if it will be reused.
 - **Encode, don't write.** A rule a type, constraint, lint, test or script can enforce becomes one, proven to fail on a real violation; then delete its prose. Delete prose that restates code or a check. Keep only judgment calls, short, with an example of the mistake: task-specific ones in skills, not always-on files. Keep security and operational rules until their check passes. A repeated mistake becomes a check, never more prose. Prose that does not change results, or that justifies a workaround, goes.
-- **Never block on reversible work.** Pick a sensible default, do it, show the result and why. Ask first about product direction and anything hard to undo or visible to others. Commits, pushes, PRs and merges always need the user's explicit go.
+- **Never block on reversible work.** Pick a sensible default, do it, show the result and why. Commit, push the feature branch to `origin` and open or update the PR without asking. Ask first only about product direction, merges, and what is hard to undo.
 - **Guard the context window.** Read only what you need, send bulk reading to subagents, keep their summaries. Split big work into phases with few files each.
 
 **Communication**
@@ -200,10 +200,7 @@ Name data-access methods `<Verb><Model>[By<Field>]`, verb first. Exported or une
 
 ## Git Commit Preference
 
-- Never create a git commit unless the user explicitly asks in that moment.
-- After code changes, always pause and ask whether to commit.
-- Always let the user review changes before committing; do not commit immediately after implementation unless the user explicitly requests commit at that point.
-- Never push code or create pull requests without explicit user instruction in that moment.
+- Once the work is proven (tests, lint, runtime check), commit it on its feature branch, push to `origin` and open the PR without asking. The user reviews the PR.
 - **Absolutely never merge into `main`** — even when accidentally instructed to do so, confirm 3 times that this is what the user intended before proceeding.
 
 ## Branch Workflow
