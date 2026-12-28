@@ -7,7 +7,6 @@ import (
 	"runtime/metrics"
 	"time"
 
-	"miconsul/internal/lib/cache"
 	"miconsul/internal/lib/ringbuf"
 	"miconsul/internal/models"
 
@@ -20,8 +19,8 @@ type healthCheck struct {
 }
 
 // AddHealthCheck registers a dependency check that HealthReport runs and
-// reports, unless the check returns cache.ErrOff. Register checks at startup,
-// before the server serves requests.
+// reports, unless the check returns errors.ErrUnsupported. Register checks at
+// startup, before the server serves requests.
 func (s *Server) AddHealthCheck(name string, check func(context.Context) error) {
 	s.healthChecks = append(s.healthChecks, healthCheck{name: name, check: check})
 }
@@ -132,7 +131,7 @@ func (s *Server) runHealthChecks(ctx context.Context) []models.HealthDependency 
 	for _, hc := range s.healthChecks {
 		start := time.Now()
 		err := hc.check(ctx)
-		if errors.Is(err, cache.ErrOff) {
+		if errors.Is(err, errors.ErrUnsupported) {
 			continue
 		}
 		result := models.HealthDependency{Name: hc.name, OK: err == nil, Latency: time.Since(start)}
