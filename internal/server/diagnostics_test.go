@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
@@ -197,21 +198,22 @@ func TestRuntimeHistoryIsEmptyBeforeTheSamplerStarts(t *testing.T) {
 	}
 }
 
-func TestHealthReportListsTheCacheOnlyWhenItIsOn(t *testing.T) {
+func TestHealthReportLeavesOutUnsupportedChecks(t *testing.T) {
 	tests := []struct {
 		name   string
-		ping   func(context.Context) error
+		check  func(context.Context) error
 		listed bool
 		wantOK bool
 	}{
-		{"off", cache.Off{}.Ping, false, false},
-		{"on", func(context.Context) error { return nil }, true, true},
-		{"on and not answering", func(context.Context) error { return errors.New("connection refused") }, true, false},
+		{"cache that is off", cache.Off{}.Ping, false, false},
+		{"wrapped", func(context.Context) error { return fmt.Errorf("jobs: %w", errors.ErrUnsupported) }, false, false},
+		{"passing", func(context.Context) error { return nil }, true, true},
+		{"failing", func(context.Context) error { return errors.New("connection refused") }, true, false},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			s := &Server{}
-			if err := WithHealthCheck("cache", tt.ping)(s); err != nil {
+			if err := WithHealthCheck("dependency", tt.check)(s); err != nil {
 				t.Fatalf("WithHealthCheck() error = %v", err)
 			}
 
