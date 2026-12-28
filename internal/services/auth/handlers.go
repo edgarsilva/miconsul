@@ -29,13 +29,18 @@ func (s *service) HandleSigninPage(c fiber.Ctx) error {
 
 	email := c.Query("email", "")
 
+	vc := view.NewCtx(c)
+	meta := selectAuthenticator(s).Metadata()
+	if msg, refused := meta.RefusedMessages[c.Query(meta.ErrorQueryKey)]; refused {
+		return view.Render(c, view.AuthProviderSigninPage(vc, msg, meta.SignoutPath))
+	}
+
 	redirectURL, msg := s.providerSigninRedirect(c)
 	if redirectURL != "" {
 		return s.Redirect(c, redirectURL)
 	}
 
-	vc := view.NewCtx(c)
-	if meta := selectAuthenticator(s).Metadata(); meta.Enabled {
+	if meta.Enabled {
 		return view.Render(c, view.AuthProviderSigninPage(vc, msg, meta.SigninPath))
 	}
 

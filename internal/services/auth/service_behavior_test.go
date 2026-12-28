@@ -774,9 +774,10 @@ func TestSaveLogtoUserRefusesToLinkAnAccount(t *testing.T) {
 		name     string
 		extID    string
 		verified bool
+		wantText string
 	}{
-		{"with an unverified email", "", false},
-		{"that is linked to another Logto account", "ext_ana", true},
+		{"with an unverified email", "", false, "Verify your email address"},
+		{"that is linked to another Logto account", "ext_ana", true, "belongs to another account"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -787,6 +788,10 @@ func TestSaveLogtoUserRefusesToLinkAnAccount(t *testing.T) {
 			err := svc.saveLogtoUser(t.Context(), LogtoUser{UID: "ext_eve", Name: "Eve", Email: "ana@example.com", EmailVerified: tt.verified})
 			if err == nil {
 				t.Error("saveLogtoUser = nil, want an error")
+			}
+			msg := NewLogtoStrategy(svc).Metadata().RefusedMessages[logtoErrorCode(err, "user_sync")]
+			if !strings.Contains(msg, tt.wantText) {
+				t.Errorf("message = %q, want %q", msg, tt.wantText)
 			}
 
 			got, err := svc.takeUserByEmail(t.Context(), "ana@example.com")

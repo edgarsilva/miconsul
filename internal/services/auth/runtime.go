@@ -39,6 +39,7 @@ type Authenticator interface {
 type AuthenticatorMeta struct {
 	Enabled                bool
 	SigninPath             string
+	SignoutPath            string
 	ErrorQueryKey          string
 	LoggedOutQueryKey      string
 	SkipRedirectSessionKey string
@@ -46,6 +47,9 @@ type AuthenticatorMeta struct {
 	ErrorRedirectMax       int
 	ErrorMessage           string
 	SignedOutMessage       string
+	// RefusedMessages maps the error codes of accounts that may not sign in,
+	// which a retry does not change, to the message for the user.
+	RefusedMessages map[string]string
 }
 
 // Authenticate resolves request identity (bearer JWT or session)
