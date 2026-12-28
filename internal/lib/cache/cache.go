@@ -12,8 +12,12 @@ import (
 	"miconsul/internal/lib/valkey"
 )
 
-// ErrMiss is returned by Get when the cache holds no value for the key.
-var ErrMiss = errors.New("cache miss")
+var (
+	// ErrMiss is returned by Get when the cache holds no value for the key.
+	ErrMiss = errors.New("cache miss")
+	// ErrOff is returned by Ping when there is no cache.
+	ErrOff = errors.New("cache is off")
+)
 
 // Cache is the cache New returns: Valkey or Off.
 type Cache interface {
@@ -49,8 +53,8 @@ func New(ctx context.Context, env *appenv.Env) (c Cache, shutdownFn func() error
 	return valkeyCache, valkeyCache.Close, nil
 }
 
-// Off is a cache that stores nothing: Get always misses, and the other methods
-// do nothing.
+// Off is a cache that stores nothing: Get always misses, Ping returns ErrOff,
+// and the other methods do nothing.
 type Off struct{}
 
 // Get returns ErrMiss.
@@ -62,5 +66,5 @@ func (Off) Set(context.Context, string, []byte, time.Duration) error { return ni
 // Delete does nothing.
 func (Off) Delete(context.Context, ...string) error { return nil }
 
-// Ping does nothing.
-func (Off) Ping(context.Context) error { return nil }
+// Ping returns ErrOff.
+func (Off) Ping(context.Context) error { return ErrOff }
