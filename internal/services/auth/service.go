@@ -42,8 +42,6 @@ var (
 	errAuthInvalidCredentials  = errors.New("invalid credentials")
 	errAuthPendingConfirmation = errors.New("email pending confirmation")
 	errAuthSessionCreate       = errors.New("create session")
-	errLogtoEmailLinked        = errors.New("email belongs to a user with another logto account")
-	errLogtoEmailUnverified    = errors.New("email of an existing user is not verified by logto")
 	errAuthSignupEmailSend     = errors.New("send signup email")
 
 	// ErrLogtoPartiallyConfigured is returned by New when some, but not all,

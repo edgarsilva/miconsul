@@ -122,7 +122,7 @@ func (s *service) HandleLogtoCallback(c fiber.Ctx) error {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, "session regenerate failed")
 		log.Error("failed to regenerate session in logto callback:", err)
-		logtoClient.SetIdToken("")
+		clearLogtoSignIn(logtoClient)
 		return s.Redirect(c, "/signin?logto_error=session")
 	}
 
@@ -139,7 +139,7 @@ func (s *service) HandleLogtoCallback(c fiber.Ctx) error {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, "claims mapping failed")
 		log.Error("failed to build user from id token claims:", err)
-		logtoClient.SetIdToken("")
+		clearLogtoSignIn(logtoClient)
 		return s.Redirect(c, "/signin?logto_error=claims")
 	}
 
@@ -155,7 +155,7 @@ func (s *service) HandleLogtoCallback(c fiber.Ctx) error {
 		span.RecordError(err)
 		span.SetStatus(codes.Error, "user sync failed")
 		log.Error(err)
-		logtoClient.SetIdToken("")
+		clearLogtoSignIn(logtoClient)
 		return s.Redirect(c, "/signin?logto_error=user_sync")
 	}
 
