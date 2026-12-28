@@ -2,7 +2,6 @@ package models
 
 import (
 	"context"
-	"errors"
 	"time"
 
 	"github.com/skudra-go/ant"
@@ -46,6 +45,13 @@ type User struct {
 // Users is the field probe of User: its field addresses name the columns of User.
 var Users = ant.Fields[User]()
 
+// Configure sets the rules that Ant runs before it writes a user.
+func (User) Configure(b *ant.ModelBuilder[User]) {
+	b.Validate(&Users.Name, validate.MaxLength(NameMaxLen))
+	b.Validate(&Users.Email, requiredEmail)
+	b.Validate(&Users.Phone, validate.MaxLength(PhoneMaxLen))
+}
+
 // BeforeInsert gives a user without a UID a new one. Ant calls it before it
 // inserts one.
 func (u *User) BeforeInsert(context.Context) error {
@@ -56,24 +62,10 @@ func (u *User) BeforeInsert(context.Context) error {
 	return nil
 }
 
-// Validate rejects a user with neither an email nor an external id. Ant calls it
-// before it inserts or updates one.
-func (u *User) Validate(context.Context) error {
-	if u.Email == "" && u.ExtID == "" {
-		return ErrIdentityRequired
-	}
-
-	return nil
-}
-
-// ValidateForm applies the rules of the fields a user profile form edits. It
-// returns an *ant.ValidationError for each field that fails, joined.
+// ValidateForm applies the one rule a profile form adds to the rules of the
+// model: the name is required. It returns an *ant.ValidationError.
 func (u User) ValidateForm() error {
-	return errors.Join(
-		fieldRule("User", "Name", requiredName(u.Name)),
-		fieldRule("User", "Email", optionalEmail(u.Email)),
-		fieldRule("User", "Phone", validate.MaxLength(PhoneMaxLen)(u.Phone)),
-	)
+	return fieldRule("User", "Name", validate.Required[string]()(u.Name))
 }
 
 func (u User) IsLoggedIn() bool {

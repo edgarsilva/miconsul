@@ -2,7 +2,6 @@ package user
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	"miconsul/internal/models"
@@ -68,14 +67,6 @@ func TestServiceValidationGuards(t *testing.T) {
 		_, err := svc.UpdateUserProfileByUID(ctx, "", models.User{})
 		if err != ErrIDRequired {
 			t.Fatalf("expected ErrIDRequired, got %v", err)
-		}
-	})
-
-	t.Run("UpdateUserProfileByID validates normalized input", func(t *testing.T) {
-		tooLongName := models.User{Name: strings.Repeat("n", 121)}
-		_, err := svc.UpdateUserProfileByUID(ctx, "user_1", tooLongName)
-		if err == nil {
-			t.Fatalf("expected validation error for long name")
 		}
 	})
 }

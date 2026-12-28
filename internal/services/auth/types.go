@@ -1,5 +1,12 @@
 package auth
 
+import (
+	"cmp"
+	"strings"
+
+	"miconsul/internal/models"
+)
+
 type RawData struct {
 	Sub           string `json:"sub"`
 	Name          string `json:"name"`
@@ -45,4 +52,20 @@ type LogtoUser struct {
 	ClientID      string     `json:"client_id"`
 	ISS           string     `json:"iss"`
 	AUD           string     `json:"aud"`
+}
+
+// profileName returns the user's name from the first source that has one: the
+// name claim, the Google identity, then the username. It is cut to
+// models.NameMaxLen characters, and blank when no source has a name.
+func (u LogtoUser) profileName() string {
+	google := u.Identities.Google.Details
+	name := cmp.Or(
+		strings.TrimSpace(u.Name),
+		strings.TrimSpace(google.Name),
+		strings.TrimSpace(google.RawData.GivenName+" "+google.RawData.FamilyName),
+		strings.TrimSpace(u.Username),
+	)
+	characters := []rune(name)
+
+	return string(characters[:min(len(characters), models.NameMaxLen)])
 }

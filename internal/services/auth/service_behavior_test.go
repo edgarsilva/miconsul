@@ -676,3 +676,62 @@ func TestTokenWritesKeepTheDatabaseError(t *testing.T) {
 		}
 	}
 }
+
+func TestSaveLogtoUserFillsTheProfile(t *testing.T) {
+	google := func(details Details) Identities { return Identities{Google: GoogleIdentity{Details: details}} }
+	saved := models.User{Email: "ana@example.com", Password: "hash", Role: models.UserRoleUser, Name: "Dr. Ana", Phone: "555", ProfilePic: "own.png"}
+	linked := saved
+	linked.ExtID = "ext_ana"
+	linkedNameless := linked
+	linkedNameless.Name = ""
+
+	tests := []struct {
+		name     string
+		existing models.User
+		logto    LogtoUser
+		want     models.User
+	}{
+		{"new user from the claims", models.User{}, LogtoUser{Name: "Ana", PhoneNumber: "1", Picture: "a.png"}, models.User{Name: "Ana", Phone: "1", ProfilePic: "a.png"}},
+		{"new user named by Google", models.User{}, LogtoUser{Name: " ", Username: "ana7", Identities: google(Details{Name: "Ana Google"})}, models.User{Name: "Ana Google"}},
+		{"new user named by Google's given and family name", models.User{}, LogtoUser{Identities: google(Details{RawData: RawData{GivenName: "Ana", FamilyName: "Ruiz"}})}, models.User{Name: "Ana Ruiz"}},
+		{"new user named by the username", models.User{}, LogtoUser{Username: "ana7"}, models.User{Name: "ana7"}},
+		{"new user without any name or phone", models.User{}, LogtoUser{}, models.User{}},
+		{"new user with a name over the limit", models.User{}, LogtoUser{Name: strings.Repeat("ñ", models.NameMaxLen+8)}, models.User{Name: strings.Repeat("ñ", models.NameMaxLen)}},
+		{"first link keeps what Logto leaves blank", saved, LogtoUser{}, models.User{Name: "Dr. Ana", Phone: "555", ProfilePic: "own.png"}},
+		{"first link takes what Logto sends", saved, LogtoUser{Name: "Ana", PhoneNumber: "1", Picture: "a.png"}, models.User{Name: "Ana", Phone: "1", ProfilePic: "a.png"}},
+		{"later sign-in keeps the user's own profile", linked, LogtoUser{Name: "Ana", PhoneNumber: "1", Picture: "a.png"}, models.User{Name: "Dr. Ana", Phone: "555", ProfilePic: "own.png"}},
+		{"later sign-in fills only a blank name", linkedNameless, LogtoUser{Name: "Ana", PhoneNumber: "1", Picture: "a.png"}, models.User{Name: "Ana", Phone: "555", ProfilePic: "own.png"}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			svc := newAuthServiceForTests(t)
+			if tt.existing.Email != "" {
+				dbtest.Insert(t, &svc.DB.Users, &tt.existing)
+			}
+			tt.logto.UID, tt.logto.Email = "ext_ana", "ana@example.com"
+
+			if err := svc.saveLogtoUser(t.Context(), tt.logto); err != nil {
+				t.Fatalf("saveLogtoUser: %v", err)
+			}
+
+			got, err := svc.takeUserByEmail(t.Context(), "ana@example.com")
+			if err != nil {
+				t.Fatalf("take user: %v", err)
+			}
+			if got.Name != tt.want.Name || got.Phone != tt.want.Phone || got.ProfilePic != tt.want.ProfilePic || got.ExtID != "ext_ana" {
+				t.Errorf("name=%q phone=%q pic=%q ext=%q, want name=%q phone=%q pic=%q", got.Name, got.Phone, got.ProfilePic, got.ExtID, tt.want.Name, tt.want.Phone, tt.want.ProfilePic)
+			}
+		})
+	}
+}
+
+func TestSignupInputRefusesAnEmailOverTheLimit(t *testing.T) {
+	domain := "@example.com"
+	atLimit := strings.Repeat("a", models.EmailMaxLen-len(domain)) + domain
+	for email, wantErr := range map[string]bool{atLimit: false, "a" + atLimit: true} {
+		err := signupInput{Email: email, Password: "Password1!", Confirm: "Password1!"}.validate()
+		if (err != nil) != wantErr {
+			t.Errorf("validate() with %d characters = %v, want error %t", len(email), err, wantErr)
+		}
+	}
+}
