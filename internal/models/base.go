@@ -1,7 +1,6 @@
 package models
 
 import (
-	"errors"
 	"fmt"
 	"regexp"
 	"strings"
@@ -10,11 +9,6 @@ import (
 
 	"github.com/skudra-go/ant"
 	"github.com/skudra-go/ant/validate"
-)
-
-var (
-	// ErrIdentityRequired means a user has neither an email nor an external id.
-	ErrIdentityRequired = errors.New("email or external id is required")
 )
 
 // Limits of the fields that a form edits. Prices are in cents.

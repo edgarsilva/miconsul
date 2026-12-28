@@ -83,6 +83,10 @@ func TestUserServiceDBFlows(t *testing.T) {
 		if got := models.ValidationMessage(err); got != "Email must be an email address" {
 			t.Fatalf("bad email message = %q (err=%v), want %q", got, err, "Email must be an email address")
 		}
+		_, err = svc.UpdateUserProfileByUID(ctx, seededUser.UID, models.User{Name: " " + strings.Repeat("n", models.NameMaxLen+1), Phone: "1"})
+		if got := models.ValidationMessage(err); got != "Name must have at most 120 characters" {
+			t.Fatalf("long name message = %q (err=%v), want %q", got, err, "Name must have at most 120 characters")
+		}
 		kept, err := svc.TakeUserByUID(ctx, seededUser.UID)
 		if err != nil {
 			t.Fatalf("reload user: %v", err)

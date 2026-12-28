@@ -497,7 +497,7 @@ func TestCreateRefusesALoadedAppointmentWithBlankRelations(t *testing.T) {
 			loaded.ID, loaded.Token = 0, "tok_again"
 
 			err = svc.CreateAppointment(ctx, &loaded)
-			if ant.KindOf(err) != ant.KindInvalid && !errors.Is(err, models.ErrIdentityRequired) {
+			if ant.KindOf(err) != ant.KindInvalid {
 				t.Errorf("create = %v, want the blank relation refused", err)
 			}
 			if after := queryString(t, svc, rows); after != before {
