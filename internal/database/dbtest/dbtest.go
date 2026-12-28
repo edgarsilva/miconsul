@@ -11,9 +11,6 @@ import (
 	"miconsul/internal/models"
 
 	"github.com/skudra-go/ant"
-
-	lognoop "go.opentelemetry.io/otel/log/noop"
-	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
 // New opens a SQLite database in a temporary directory, applies every
@@ -21,7 +18,7 @@ import (
 func New(t testing.TB) *database.Database {
 	t.Helper()
 
-	db, err := database.New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "test.sqlite")}, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
+	db, err := database.New(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "test.sqlite")})
 	if err != nil {
 		t.Fatalf("open database: %v", err)
 	}

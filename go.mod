@@ -23,7 +23,7 @@ require (
 	github.com/redis/go-redis/v9 v9.23.0
 	github.com/skudra-go/ant v0.12.0
 	github.com/skudra-go/ant/contrib/otel v0.12.0
-	github.com/uptrace/opentelemetry-go-extra/otelsql v0.4.0
+	go.opentelemetry.io/contrib/bridges/otelslog v0.21.1
 	go.opentelemetry.io/contrib/propagators/aws v1.48.0
 	go.opentelemetry.io/otel v1.48.0
 	go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploggrpc v0.24.0

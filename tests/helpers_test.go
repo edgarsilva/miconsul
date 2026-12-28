@@ -78,7 +78,7 @@ func newTestHarness(t *testing.T, envOpts ...func(*appenv.Env)) *testHarness {
 		opt(env)
 	}
 
-	db, err := database.New(env, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), dbOpts)
+	db, err := database.New(env, database.WithSQLiteOptions(dbOpts))
 	if err != nil {
 		t.Fatalf("create test database: %v", err)
 	}
