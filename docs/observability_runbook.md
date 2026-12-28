@@ -155,7 +155,17 @@ OTel logs export errors to stderr.
   `http_server_request_duration_seconds_*`. There is no `/metrics` scrape
   endpoint.
 - HTTP logs (`event=http_request`): emitted by request logging middleware.
-- DB logs (`event=db_query`): emitted by the database logger wrapper.
+- DB metrics: the OpenTelemetry semconv `db.client.operation.duration`
+  histogram (by operation and table), `db.client.connection.count` and
+  `db.client.connection.limit`, plus `ant.pool.waits` and `ant.pool.wait_time`,
+  recorded by Ant's `contrib/otel`. Prometheus stores them as
+  `db_client_operation_duration_seconds_*`, `db_client_connection_count`,
+  `db_client_connection_limit`, `ant_pool_waits_total` and
+  `ant_pool_wait_time_seconds_total`.
+- DB logs (`scope_name=github.com/skudra-go/ant`): one record per statement from Ant's
+  logger, without values. The body is `ant: statement` (DEBUG),
+  `ant: slow statement` (WARN, 150 ms or more) or `ant: statement failed`
+  (ERROR).
 - Traces: emitted by Fiber OTEL middleware and service spans.
 
 Useful log fields for correlation:
@@ -163,8 +173,8 @@ Useful log fields for correlation:
 - `trace_id`
 - `route`
 - `status`
-- `duration_ms`
-- `db_operation`
+- `duration_ms` (HTTP)
+- `sql`, `duration` (nanoseconds), `rows` and `error` (DB)
 
 ## Traffic Generation
 
@@ -292,7 +302,7 @@ histogram_quantile(
 - DB query events:
 
 ```logql
-{service_name="miconsul"} | event=`db_query`
+{service_name="miconsul"} | scope_name=`github.com/skudra-go/ant`
 ```
 
 - HTTP route filter:
@@ -301,10 +311,16 @@ histogram_quantile(
 {service_name="miconsul"} | event=`http_request` | route=`/appointments/`
 ```
 
-- DB operation filter:
+- DB statements over 50 ms (`duration` is in nanoseconds):
 
 ```logql
-{service_name="miconsul"} | event=`db_query` | db_operation=`SELECT`
+{service_name="miconsul"} | scope_name=`github.com/skudra-go/ant` | duration > 50000000
+```
+
+- Failed DB statements:
+
+```logql
+{service_name="miconsul"} | scope_name=`github.com/skudra-go/ant` | severity_text=`ERROR`
 ```
 
 - Correlate logs by trace id:

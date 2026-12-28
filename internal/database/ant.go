@@ -7,14 +7,15 @@ import (
 	"os"
 	"time"
 
-	"miconsul/internal/database/telemetry"
 	"miconsul/internal/lib/appenv"
 	"miconsul/internal/models"
 
 	"github.com/skudra-go/ant"
 	"github.com/skudra-go/ant/contrib/otel"
 	"github.com/skudra-go/ant/dialect/sqlite"
+	"go.opentelemetry.io/contrib/bridges/otelslog"
 	otellog "go.opentelemetry.io/otel/log"
+	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -30,7 +31,11 @@ type AppDB struct {
 	Assets        ant.Table[models.Asset]
 }
 
-const tracerName = "github.com/skudra-go/ant/contrib/otel"
+const (
+	scopeName              = "github.com/skudra-go/ant/contrib/otel"
+	logScopeName           = "github.com/skudra-go/ant"
+	slowStatementThreshold = 150 * time.Millisecond
+)
 
 func newAppDB(pool *sql.DB, options ...ant.Option) (*AppDB, error) {
 	appDB, err := ant.Wrap[AppDB](sqlite.Dialect, pool, options...)
@@ -45,7 +50,7 @@ func newAppDB(pool *sql.DB, options ...ant.Option) (*AppDB, error) {
 // line for every statement, with its values, in development, and structured
 // lines for only slow and failed ones otherwise.
 func withStdoutLogger(env *appenv.Env, level *slog.LevelVar) ant.Option {
-	slow := ant.SlowThreshold(150 * time.Millisecond)
+	slow := ant.SlowThreshold(slowStatementThreshold)
 	if env.IsDevelopment() {
 		level.Set(slog.LevelDebug)
 
@@ -61,12 +66,26 @@ func withStdoutLogger(env *appenv.Env, level *slog.LevelVar) ant.Option {
 // withTracer records every Ant statement as a SQLite client span in namespace,
 // without its values.
 func withTracer(provider trace.TracerProvider, namespace string) ant.Option {
-	tracer := provider.Tracer(tracerName)
+	tracer := provider.Tracer(scopeName)
 
 	return ant.WithInterceptor(otel.New(tracer, otel.WithDialect(sqlite.Dialect), otel.WithNamespace(namespace)))
 }
 
-// withOtelLogger emits every Ant statement as a db_query OTel log record.
-func withOtelLogger(logger otellog.Logger) ant.Option {
-	return ant.WithInterceptor(telemetry.NewAntLogger(logger))
+// withMetrics records how long every Ant statement takes in the
+// db.client.operation.duration histogram of namespace.
+func withMetrics(provider metric.MeterProvider, namespace string) (ant.Option, error) {
+	metrics, err := otel.NewMetrics(provider.Meter(scopeName), otel.WithDialect(sqlite.Dialect), otel.WithNamespace(namespace))
+	if err != nil {
+		return nil, fmt.Errorf("database: statement metrics: %w", err)
+	}
+
+	return ant.WithInterceptor(metrics), nil
+}
+
+// withOtelLogger emits every Ant statement as an OTel log record, without its
+// values: slow ones as warnings and failed ones as errors.
+func withOtelLogger(provider otellog.LoggerProvider) ant.Option {
+	logger := otelslog.NewLogger(logScopeName, otelslog.WithLoggerProvider(provider))
+
+	return ant.WithLogger(logger, ant.SlowThreshold(slowStatementThreshold))
 }

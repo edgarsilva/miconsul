@@ -14,8 +14,6 @@ import (
 	"miconsul/internal/lib/appenv"
 
 	"github.com/joho/godotenv"
-	lognoop "go.opentelemetry.io/otel/log/noop"
-	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
 const (
@@ -56,7 +54,7 @@ func defaultSeedRuntimeDeps() seedRuntimeDeps {
 		loadDotEnv: godotenv.Load,
 		loadEnv:    appenv.New,
 		openDB: func(env *appenv.Env) (*database.Database, error) {
-			return database.New(env, lognoop.NewLoggerProvider(), tracenoop.NewTracerProvider(), nil)
+			return database.New(env)
 		},
 		applyMigrations: func(db *database.Database) error {
 			return database.ApplyMigrationsSilent(db)

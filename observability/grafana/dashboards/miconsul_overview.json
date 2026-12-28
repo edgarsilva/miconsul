@@ -420,7 +420,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(go_sql_connections_in_use)",
+          "expr": "sum(db_client_connection_count{service_name=\"miconsul\", deployment_environment_name=~\"$env\", db_client_connection_state=\"used\"})",
           "legendFormat": ""
         }
       ],
@@ -846,7 +846,7 @@
     {
       "id": 15,
       "type": "row",
-      "title": "Database (query spans and connection pool)",
+      "title": "Database (statements and connection pool)",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -859,7 +859,7 @@
     {
       "id": 16,
       "type": "timeseries",
-      "title": "Queries / s by operation",
+      "title": "Statements / s by operation and table",
       "description": "",
       "datasource": {
         "type": "prometheus",
@@ -878,8 +878,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum by (span_name) (rate(traces_spanmetrics_calls_total{service=\"miconsul\", span_name=~\"(gorm|db)\\\\..*\"}[$window]))",
-          "legendFormat": "{{span_name}}"
+          "expr": "sum by (db_operation_name, db_collection_name) (rate(db_client_operation_duration_seconds_count{service_name=\"miconsul\", deployment_environment_name=~\"$env\"}[$window]))",
+          "legendFormat": "{{db_operation_name}} {{db_collection_name}}"
         }
       ],
       "fieldConfig": {
@@ -917,7 +917,7 @@
     {
       "id": 17,
       "type": "timeseries",
-      "title": "Query latency p95 by operation",
+      "title": "Statement duration p95 by operation",
       "description": "",
       "datasource": {
         "type": "prometheus",
@@ -936,8 +936,8 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, span_name) (rate(traces_spanmetrics_latency_bucket{service=\"miconsul\", span_name=~\"(gorm|db)\\\\..*\"}[$window])))",
-          "legendFormat": "{{span_name}}"
+          "expr": "histogram_quantile(0.95, sum by (le, db_operation_name) (rate(db_client_operation_duration_seconds_bucket{service_name=\"miconsul\", deployment_environment_name=~\"$env\"}[$window])))",
+          "legendFormat": "{{db_operation_name}}"
         }
       ],
       "fieldConfig": {
@@ -995,7 +995,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(go_sql_connections_open)",
+          "expr": "sum(db_client_connection_count{service_name=\"miconsul\", deployment_environment_name=~\"$env\"})",
           "legendFormat": "open"
         },
         {
@@ -1004,7 +1004,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(go_sql_connections_in_use)",
+          "expr": "sum(db_client_connection_count{service_name=\"miconsul\", deployment_environment_name=~\"$env\", db_client_connection_state=\"used\"})",
           "legendFormat": "in use"
         },
         {
@@ -1013,7 +1013,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(go_sql_connections_idle)",
+          "expr": "sum(db_client_connection_count{service_name=\"miconsul\", deployment_environment_name=~\"$env\", db_client_connection_state=\"idle\"})",
           "legendFormat": "idle"
         },
         {
@@ -1022,7 +1022,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(go_sql_connections_max_open)",
+          "expr": "sum(db_client_connection_limit{service_name=\"miconsul\", deployment_environment_name=~\"$env\"})",
           "legendFormat": "max open"
         }
       ],
@@ -1081,7 +1081,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(go_sql_connections_wait_count_total[$window]))",
+          "expr": "sum(rate(ant_pool_waits_total{service_name=\"miconsul\", deployment_environment_name=~\"$env\"}[$window]))",
           "legendFormat": "waits / s"
         },
         {
@@ -1090,7 +1090,7 @@
             "type": "prometheus",
             "uid": "prometheus"
           },
-          "expr": "sum(rate(go_sql_connections_wait_duration_nanoseconds_total[$window])) / 1e9",
+          "expr": "sum(rate(ant_pool_wait_time_seconds_total{service_name=\"miconsul\", deployment_environment_name=~\"$env\"}[$window]))",
           "legendFormat": "wait seconds / s"
         }
       ],
@@ -1367,7 +1367,7 @@
     {
       "id": 26,
       "type": "logs",
-      "title": "Slow DB queries (over 50 ms)",
+      "title": "Slow DB statements (over 50 ms)",
       "description": "",
       "datasource": {
         "type": "loki",
@@ -1386,7 +1386,7 @@
             "type": "loki",
             "uid": "loki"
           },
-          "expr": "{service_name=\"miconsul\", deployment_environment_name=~\"$env\"} | event=\"db_query\" | duration_ms > 50",
+          "expr": "{service_name=\"miconsul\", deployment_environment_name=~\"$env\"} | scope_name=\"github.com/skudra-go/ant\" | duration > 50000000",
           "queryType": "range",
           "maxLines": 200
         }

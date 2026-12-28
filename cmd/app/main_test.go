@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -18,7 +19,14 @@ import (
 
 	"miconsul/internal/lib/appenv"
 
+	otellog "go.opentelemetry.io/otel/log"
+	"go.opentelemetry.io/otel/log/embedded"
 	lognoop "go.opentelemetry.io/otel/log/noop"
+	metricnoop "go.opentelemetry.io/otel/metric/noop"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"go.opentelemetry.io/otel/sdk/trace/tracetest"
 	tracenoop "go.opentelemetry.io/otel/trace/noop"
 )
 
@@ -444,10 +452,72 @@ func skipIfNoFTS5(t *testing.T) {
 	_ = db.Close()
 }
 
+type recordCounter struct {
+	embedded.Logger
+	records int
+}
+
+func (c *recordCounter) Emit(context.Context, otellog.Record)                    { c.records++ }
+func (c *recordCounter) Enabled(context.Context, otellog.EnabledParameters) bool { return true }
+
+type recordCounterProvider struct {
+	embedded.LoggerProvider
+	logger *recordCounter
+}
+
+func (p recordCounterProvider) Logger(string, ...otellog.LoggerOption) otellog.Logger {
+	return p.logger
+}
+
+func TestSetupDBSendsStatementsToItsTelemetryProviders(t *testing.T) {
+	skipIfNoFTS5(t)
+
+	spans := tracetest.NewSpanRecorder()
+	reader := sdkmetric.NewManualReader()
+	logs := &recordCounter{}
+	telemetry := telemetryRuntime{
+		tracerProvider: sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(spans)),
+		meterProvider:  sdkmetric.NewMeterProvider(sdkmetric.WithReader(reader)),
+		loggerProvider: recordCounterProvider{logger: logs},
+	}
+
+	db, err := setupDB(&appenv.Env{DBPath: filepath.Join(t.TempDir(), "telemetry.sqlite")}, telemetry)
+	if err != nil {
+		t.Fatalf("setupDB() error: %v", err)
+	}
+	t.Cleanup(func() { _ = db.Close() })
+
+	if _, err := db.Users.Count(t.Context()); err != nil {
+		t.Fatalf("count users: %v", err)
+	}
+
+	if len(spans.Ended()) == 0 {
+		t.Error("no statement span reached the tracer provider")
+	}
+	if logs.records == 0 {
+		t.Error("no statement log record reached the logger provider")
+	}
+
+	var collected metricdata.ResourceMetrics
+	if err := reader.Collect(t.Context(), &collected); err != nil {
+		t.Fatalf("collect metrics: %v", err)
+	}
+	names := []string{}
+	for _, scope := range collected.ScopeMetrics {
+		for _, m := range scope.Metrics {
+			names = append(names, m.Name)
+		}
+	}
+	if !slices.Contains(names, "db.client.operation.duration") {
+		t.Errorf("no statement metric reached the meter provider: %v", names)
+	}
+}
+
 func noopTelemetry() telemetryRuntime {
 	return telemetryRuntime{
 		loggerProvider: lognoop.NewLoggerProvider(),
 		tracerProvider: tracenoop.NewTracerProvider(),
+		meterProvider:  metricnoop.NewMeterProvider(),
 	}
 }
 
