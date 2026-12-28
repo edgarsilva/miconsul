@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"runtime"
@@ -11,6 +12,7 @@ import (
 	"time"
 
 	"miconsul/internal/lib/appenv"
+	"miconsul/internal/lib/cache"
 	"miconsul/internal/models"
 
 	"github.com/gofiber/fiber/v3"
@@ -193,5 +195,35 @@ func TestRuntimeHistoryIsEmptyBeforeTheSamplerStarts(t *testing.T) {
 
 	if got := s.RuntimeHistory(); got == nil || len(got) != 0 {
 		t.Fatalf("expected an empty, non-nil history, got %v", got)
+	}
+}
+
+func TestHealthReportLeavesOutUnsupportedChecks(t *testing.T) {
+	tests := []struct {
+		name   string
+		check  func(context.Context) error
+		listed bool
+		wantOK bool
+	}{
+		{"cache that is off", cache.Off{}.Ping, false, false},
+		{"wrapped", func(context.Context) error { return fmt.Errorf("jobs: %w", errors.ErrUnsupported) }, false, false},
+		{"passing", func(context.Context) error { return nil }, true, true},
+		{"failing", func(context.Context) error { return errors.New("connection refused") }, true, false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			s := &Server{}
+			if err := WithHealthCheck("dependency", tt.check)(s); err != nil {
+				t.Fatalf("WithHealthCheck() error = %v", err)
+			}
+
+			got := s.runHealthChecks(t.Context())
+			if listed := len(got) == 1; listed != tt.listed {
+				t.Fatalf("dependencies = %+v, want listed %t", got, tt.listed)
+			}
+			if tt.listed && got[0].OK != tt.wantOK {
+				t.Errorf("OK = %t, want %t", got[0].OK, tt.wantOK)
+			}
+		})
 	}
 }
