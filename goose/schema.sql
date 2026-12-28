@@ -26,6 +26,7 @@ CREATE TABLE users (
 , locale TEXT NOT NULL DEFAULT '');
 CREATE INDEX idx_users_role ON users(role);
 CREATE INDEX idx_users_ext_id ON users(ext_id);
+CREATE UNIQUE INDEX idx_users_ext_id_unique ON users(ext_id) WHERE ext_id != '';
 CREATE TABLE clinics (
   id INTEGER PRIMARY KEY,
   uid TEXT NOT NULL UNIQUE,

@@ -353,9 +353,20 @@ func (s *service) resetPasswordVerifyToken(ctx context.Context, token string) (e
 	return user.Email, nil
 }
 
+// saveLogtoUser stores the user of a Logto sign-in. The user linked to the
+// Logto account keeps their profile, except for a blank name and the email.
+// Without one, the user with the email is linked, or a new user is created.
 func (s *service) saveLogtoUser(ctx context.Context, logtoUser LogtoUser) error {
 	ctx, span := s.Trace(ctx, "auth/logto:saveLogtoUser")
 	defer span.End()
+
+	linked, err := TakeUserByExtID(ctx, s, logtoUser.UID)
+	if err == nil {
+		return s.syncLinkedLogtoUser(ctx, linked, logtoUser)
+	}
+	if !errors.Is(err, ant.ErrNotFound) {
+		return fmt.Errorf("load linked user from logto claims: %w", err)
+	}
 
 	user, err := s.takeUserByEmail(ctx, logtoUser.Email)
 	if err != nil && !errors.Is(err, ant.ErrNotFound) {
@@ -363,16 +374,6 @@ func (s *service) saveLogtoUser(ctx context.Context, logtoUser LogtoUser) error 
 	}
 
 	userExists := user.ID != 0
-	extIDMatchesUID := user.ExtID == logtoUser.UID
-	if userExists && extIDMatchesUID {
-		name := logtoUser.profileName()
-		if user.Name != "" || name == "" {
-			return nil
-		}
-
-		return s.updateUserNameByID(ctx, user.ID, name)
-	}
-
 	if user.Password == "" {
 		rndPwd, err := bcrypt.GenerateFromPassword([]byte(rand.Text()), 8)
 		if err != nil {
@@ -412,6 +413,38 @@ func (s *service) saveLogtoUser(ctx context.Context, logtoUser LogtoUser) error 
 		)
 	if err != nil {
 		return fmt.Errorf("update user from logto claims: %w", err)
+	}
+
+	return nil
+}
+
+// syncLinkedLogtoUser fills a blank name of user and takes a new verified email
+// from Logto. An email that another user has is logged and skipped.
+func (s *service) syncLinkedLogtoUser(ctx context.Context, user models.User, logtoUser LogtoUser) error {
+	if name := logtoUser.profileName(); user.Name == "" && name != "" {
+		if err := s.updateUserNameByID(ctx, user.ID, name); err != nil {
+			return err
+		}
+	}
+
+	if logtoUser.Email == user.Email || !logtoUser.EmailVerified {
+		return nil
+	}
+
+	err := s.updateUserEmailByID(ctx, user.ID, logtoUser.Email)
+	if ant.IsUniqueViolation(err) {
+		s.LogError(ctx, "sync_logto_email", err)
+		return nil
+	}
+
+	return err
+}
+
+// updateUserEmailByID writes the email of the user with userID.
+func (s *service) updateUserEmailByID(ctx context.Context, userID uint, email string) error {
+	u := models.Users
+	if _, err := s.DB.Users.Where(ant.Eq(&u.ID, userID)).Update(ctx, ant.Set(&u.Email, email)); err != nil {
+		return fmt.Errorf("update user email: %w", err)
 	}
 
 	return nil
